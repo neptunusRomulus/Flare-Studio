@@ -357,6 +357,7 @@ export default function AppMain() {
           debugMode={debugMode}
           setDebugMode={setDebugMode}
           flarePath={flareEngine.flarePath}
+          flareError={flareEngine.lastError}
           isFlareRunning={flareEngine.isRunning}
           onConfigureFlarePath={flareEngine.configureFlarePath}
           onLaunchFlareMainMenu={() => { void flareEngine.launch('main-menu'); }}

@@ -403,6 +403,35 @@ describe("read permission outside the project", () => {
     }
   });
 
+  it("accepts the engine folder when its build/ holds the executable", async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "fs-flare-folder-"));
+    try {
+      fs.mkdirSync(path.join(base, "mods", "default"), { recursive: true });
+      const exe = path.join(base, "build", "flare");
+      fs.mkdirSync(path.dirname(exe), { recursive: true });
+      fs.writeFileSync(exe, "");
+      nextOpenPath = base;
+      expect(await invoke("select-flare-exe")).toEqual({ path: base });
+    } finally {
+      nextOpenPath = "";
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a folder with no engine and says why", async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "fs-flare-empty-"));
+    try {
+      nextOpenPath = path.join(base, "not-flare");
+      fs.mkdirSync(nextOpenPath);
+      const result = await invoke<{ path: string | null; error?: string }>("select-flare-exe");
+      expect(result.path).toBeNull();
+      expect(result.error).toMatch(/no Flare executable/i);
+    } finally {
+      nextOpenPath = "";
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   it("reads an engine text file in an install the user selected", async () => {
     const { base, dataPath } = makeFlareInstall();
     const modFile = path.join(dataPath, "mods", "fantasycore", "npcs", "guard.txt");
@@ -410,7 +439,7 @@ describe("read permission outside the project", () => {
     fs.writeFileSync(modFile, "name=Guard\n");
     try {
       nextOpenPath = path.join(base, "squashfs-root", "AppRun");
-      expect(await invoke("select-flare-exe")).toBe(nextOpenPath);
+      expect(await invoke("select-flare-exe")).toEqual({ path: nextOpenPath });
       expect(await invoke<string | null>("read-file", modFile)).toBe("name=Guard\n");
     } finally {
       nextOpenPath = "";

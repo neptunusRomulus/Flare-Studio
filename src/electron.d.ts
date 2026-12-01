@@ -128,7 +128,7 @@ declare global {
       onAppBeforeQuit: (callback: (() => void) | null) => void;
       appShutdownComplete: () => void;
       // Flare engine launcher
-      selectFlareExe: () => Promise<string | null>;
+      selectFlareExe: () => Promise<{ path: string | null; error?: string }>;
       ensureFlareModLink: (options: {
         flarePath: string;
         projectPath: string;

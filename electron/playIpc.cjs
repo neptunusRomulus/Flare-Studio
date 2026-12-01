@@ -58,24 +58,30 @@ let activeFlareProcess = null;
 const createdJunctions = new Set();
 
 ipcMain.handle("select-flare-exe", async () => {
+  // Windows and Linux cannot show files and folders in one dialog (Electron
+  // resolves openFile+openDirectory to a directory picker), so the folder is
+  // the choice there: it contains flare, build/flare or AppRun. macOS can show
+  // both kinds at once.
+  const bothKinds = process.platform === "darwin";
   const options = {
-    title: "Select the Flare executable",
-    properties: ["openFile"],
+    title: bothKinds ? "Select the Flare engine folder or executable" : "Select the Flare engine folder",
+    properties: bothKinds ? ["openFile", "openDirectory"] : ["openDirectory"],
   };
-  if (process.platform === "win32") {
-    options.filters = [
-      { name: "Flare executable", extensions: ["exe"] },
-      { name: "All files", extensions: ["*"] },
-    ];
-  }
   const result = await dialog.showOpenDialog(getMainWindow(), options);
-  if (!result.canceled && result.filePaths.length > 0) {
-    const selected = result.filePaths[0];
-    const target = flareLaunch.resolveFlareLaunchTarget(selected, flarePathProbe());
-    if (target && !target.error) rememberEngineRoot(target.dataPath);
-    return selected;
+  if (result.canceled || result.filePaths.length === 0) return { path: null };
+  const selected = result.filePaths[0];
+  const target = flareLaunch.resolveFlareLaunchTarget(selected, flarePathProbe());
+  if (target.error) {
+    // Do not save a path that cannot launch: the settings dialog shows this.
+    return { path: null, error: target.error };
   }
-  return null;
+  if (!flareLaunch.looksLikeFlareExecutable(target.exePath)) {
+    return { path: null, error: "That file is not a Flare executable." };
+  }
+  rememberEngineRoot(target.dataPath);
+  // Save the pick as-is: a folder keeps its mods/ discoverable for the panes
+  // that derive an engine data path from it, and launch resolves either shape.
+  return { path: selected };
 });
 
 function flarePathProbe() {
@@ -390,16 +396,18 @@ ipcMain.handle("write-flare-test-save", async (_event, options = {}) => {
 
 ipcMain.handle("launch-flare-engine", async (_event, options = {}) => {
   const flarePath = options.flarePath;
-  if (!flareLaunch.looksLikeFlareExecutable(flarePath)) {
-    // The renderer names this path, and launchFlareEngine spawns it, so a path
-    // that is not a Flare binary would be arbitrary code execution.
-    if (options.projectPath) cleanupPlaySession(options.projectPath);
-    return { success: false, error: "That path is not a Flare executable." };
-  }
+  // Resolve first: the stored path may be an engine folder or a launcher such
+  // as AppRun, and the resolved executable is what gets spawned.
   const target = flareLaunch.resolveFlareLaunchTarget(flarePath, flarePathProbe());
   if (target.error) {
     if (options.projectPath) cleanupPlaySession(options.projectPath);
     return { success: false, error: target.error };
+  }
+  if (!flareLaunch.looksLikeFlareExecutable(target.exePath)) {
+    // The renderer names this path and it is spawned, so refuse a name that is
+    // not Flare's. This narrows the risk; it is not proof of provenance.
+    if (options.projectPath) cleanupPlaySession(options.projectPath);
+    return { success: false, error: "That path is not a Flare executable." };
   }
   rememberEngineRoot(target.dataPath);
 

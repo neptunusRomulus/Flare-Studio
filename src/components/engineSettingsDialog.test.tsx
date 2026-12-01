@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AppProvider } from '@/context/AppContext';
 import EngineSettingsDialog from './EngineSettingsDialog';
 
@@ -41,5 +41,22 @@ describe('Engine Settings dialog', () => {
     expect(screen.getByRole('heading', { name: 'Engine Settings' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'World' })).toBeNull();
     expect(screen.queryByText('Cutscene')).toBeNull();
+  });
+
+  it('shows why a picked Flare location was refused', () => {
+    const onConfigureFlarePath = vi.fn();
+    render(
+      <AppProvider value={{ currentProjectPath: null }}>
+        <EngineSettingsDialog
+          {...props}
+          flareError="That folder has no Flare executable."
+          onConfigureFlarePath={onConfigureFlarePath}
+        />
+      </AppProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Flare' }));
+    expect(screen.getByText('That folder has no Flare executable.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Flare Location/ }));
+    expect(onConfigureFlarePath).toHaveBeenCalledTimes(1);
   });
 });

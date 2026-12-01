@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { dataPathFromFlareSelection } from '@/flare/playLaunch';
 import { FLARE_PATH_EVENT, getStoredFlarePath, setStoredFlarePath } from '@/flare/flarePathStore';
 
 export type FlareLaunchMode = 'current-map' | 'new-game' | 'main-menu';
@@ -48,26 +47,33 @@ export default function useFlareEngine({ currentProjectPath, mapName, onBeforeLa
     };
   }, []);
 
-  // Prompt user to pick flare.exe via native file dialog. Returns the path or null.
-  const promptSelectFlareExe = useCallback(async (): Promise<string | null> => {
-    const api = (window as unknown as { electronAPI?: typeof window.electronAPI }).electronAPI;
-    if (!api?.selectFlareExe) return null;
-    const selected = await api.selectFlareExe();
-    if (selected) {
-      setFlarePath(selected);
-      setStoredFlarePath(selected);
-    }
-    return selected;
-  }, []);
+  // Prompt user to pick the engine folder or flare.exe via a native dialog.
+  // The main process resolves the selection and reports why it was refused.
+  const promptSelectFlareExe = useCallback(
+    async (): Promise<{ path: string | null; error: string | null }> => {
+      const api = (window as unknown as { electronAPI?: typeof window.electronAPI }).electronAPI;
+      if (!api?.selectFlareExe) return { path: null, error: null };
+      let selection: { path: string | null; error?: string } | null = null;
+      try {
+        selection = await api.selectFlareExe();
+      } catch {
+        return { path: null, error: 'Could not open the Flare location picker.' };
+      }
+      if (selection?.path) {
+        setFlarePath(selection.path);
+        setStoredFlarePath(selection.path);
+      }
+      return { path: selection?.path ?? null, error: selection?.error ?? null };
+    },
+    []
+  );
 
   // Allow re-configuring the path from the UI (e.g. "Set Flare Location..." menu item)
   const configureFlarePath = useCallback(async () => {
     setLastError(null);
-    const selected = await promptSelectFlareExe();
-    if (!selected) {
-      setLastError('No flare.exe selected');
-    }
-    return selected;
+    const selection = await promptSelectFlareExe();
+    if (selection.error) setLastError(selection.error);
+    return selection.path;
   }, [promptSelectFlareExe]);
 
   const launch = useCallback(async (mode: FlareLaunchMode, launchOpts?: { mapName?: string }) => {
@@ -82,9 +88,10 @@ export default function useFlareEngine({ currentProjectPath, mapName, onBeforeLa
     // If flarePath is not set, prompt user to pick it now
     let activeFlarePath = flarePath || getStoredFlarePath();
     if (!activeFlarePath) {
-      activeFlarePath = await promptSelectFlareExe();
+      const selection = await promptSelectFlareExe();
+      activeFlarePath = selection.path;
       if (!activeFlarePath) {
-        setLastError('Flare engine path not configured. Please select flare.exe to continue.');
+        setLastError(selection.error || 'No Flare engine selected.');
         return;
       }
     }
@@ -100,15 +107,14 @@ export default function useFlareEngine({ currentProjectPath, mapName, onBeforeLa
 
     // data-path is the directory that contains the executable (mods/ lives there).
     // A legacy stored folder is kept as-is; the main process confirms with stat.
+    // The main process resolves the stored path itself (folder or executable).
     const options: {
       flarePath: string;
-      dataPath?: string;
       projectPath?: string;
       mods?: string[];
       loadSlot?: string;
     } = {
       flarePath: activeFlarePath,
-      dataPath: dataPathFromFlareSelection(activeFlarePath),
     };
 
     if (currentProjectPath) {

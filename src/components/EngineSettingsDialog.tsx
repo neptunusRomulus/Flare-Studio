@@ -25,6 +25,7 @@ type EngineSettingsDialogProps = {
   debugMode: boolean;
   setDebugMode: Dispatch<SetStateAction<boolean>>;
   flarePath?: string | null;
+  flareError?: string | null;
   isFlareRunning?: boolean;
   onConfigureFlarePath?: () => void;
   onLaunchFlareMainMenu?: () => void;
@@ -43,6 +44,7 @@ const EngineSettingsDialog = ({
   debugMode,
   setDebugMode,
   flarePath,
+  flareError,
   isFlareRunning,
   onConfigureFlarePath,
   onLaunchFlareMainMenu,
@@ -282,8 +284,11 @@ const EngineSettingsDialog = ({
                 {flarePath ? (
                   <p className="truncate text-xs text-muted-foreground" title={flarePath}>{flarePath}</p>
                 ) : (
-                  <p className="text-xs text-amber-600 dark:text-amber-400">Select flare.exe to enable play.</p>
+                  <p className="text-xs text-amber-600 dark:text-amber-400">No Flare engine selected.</p>
                 )}
+                {flareError ? (
+                  <p className="text-xs text-destructive">{flareError}</p>
+                ) : null}
               </div>
             </div>
           )}

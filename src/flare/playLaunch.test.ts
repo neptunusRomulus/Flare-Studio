@@ -102,6 +102,73 @@ describe('executable resolution', () => {
     });
     expect(target.error).toMatch(/folder/i);
   });
+
+  it('finds the built binary under build/ when the checkout folder is picked', () => {
+    const checkout = path.join('/src', 'flare-engine');
+    const exe = path.join(checkout, 'build', 'flare');
+    const target = flare.resolveFlareLaunchTarget(checkout, {
+      platform: 'linux',
+      exists: (p: string) => p === checkout || p === exe || p === path.join(checkout, 'mods', 'default'),
+      isDirectory: (p: string) => p === checkout,
+    });
+    expect(target).toMatchObject({
+      exePath: exe,
+      dataPath: checkout,
+      cwd: checkout,
+      passDataPath: true,
+    });
+  });
+
+  it('finds AppRun when the extracted one-click install folder is picked', () => {
+    const root = path.join('/opt', 'squashfs-root');
+    const exe = path.join(root, 'AppRun');
+    const data = path.join(root, 'usr', 'share', 'flare');
+    const target = flare.resolveFlareLaunchTarget(root, {
+      platform: 'linux',
+      exists: (p: string) =>
+        p === root || p === exe || p === data || p === path.join(data, 'mods', 'default'),
+      isDirectory: (p: string) => p === root || p === data,
+    });
+    expect(target).toMatchObject({
+      exePath: exe,
+      dataPath: data,
+      cwd: root,
+      passDataPath: true,
+    });
+  });
+});
+
+describe('executable looks like Flare', () => {
+  it('accepts flare, and rejects a folder or an unrelated binary', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flare-exe-'));
+    try {
+      const exe = path.join(dir, 'flare');
+      fs.writeFileSync(exe, '');
+      expect(flare.looksLikeFlareExecutable(exe)).toBe(true);
+      expect(flare.looksLikeFlareExecutable(dir)).toBe(false);
+      const other = path.join(dir, 'bash');
+      fs.writeFileSync(other, '');
+      expect(flare.looksLikeFlareExecutable(other)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('accepts the one-click AppRun only inside an extracted AppImage', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flare-apprun-'));
+    try {
+      const root = path.join(dir, 'squashfs-root');
+      fs.mkdirSync(path.join(root, 'usr', 'share', 'flare', 'mods', 'default'), { recursive: true });
+      const appRun = path.join(root, 'AppRun');
+      fs.writeFileSync(appRun, '');
+      expect(flare.looksLikeFlareExecutable(appRun)).toBe(true);
+      const stray = path.join(dir, 'AppRun');
+      fs.writeFileSync(stray, '');
+      expect(flare.looksLikeFlareExecutable(stray)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('path_user', () => {

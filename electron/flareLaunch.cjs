@@ -306,7 +306,7 @@ function resolveFlareLaunchTarget(flarePath, { platform, exists, isDirectory }) 
     // An extracted AppImage (Studio's one-click install): <root>/AppRun with
     // the data in <root>/usr/share/flare. AppRun sets up its own libraries.
     const appImageData = path.join(directory, "usr", "share", "flare");
-    if (path.basename(flarePath) === "AppRun" && exists(path.join(appImageData, "mods", "default"))) {
+    if (path.basename(flarePath).toLowerCase() === "apprun" && exists(path.join(appImageData, "mods", "default"))) {
       return { exePath: flarePath, dataPath: appImageData, cwd: directory, passDataPath: true };
     }
     // An out-of-source build (flare-engine/build/flare) keeps mods/ one level up.
@@ -328,16 +328,32 @@ function resolveFlareLaunchTarget(flarePath, { platform, exists, isDirectory }) 
   for (const name of names) {
     const candidate = path.join(flarePath, name);
     if (exists(candidate) && !isDirectory(candidate)) {
-      return {
-        exePath: candidate,
-        dataPath: flarePath,
-        cwd: flarePath,
-        passDataPath: exists(path.join(flarePath, "mods")),
-      };
+      // Reuse the executable branch: it finds mods/ one level up when the
+      // folder is a build directory (build/flare with mods in the checkout).
+      return resolveFlareLaunchTarget(candidate, { platform, exists, isDirectory });
     }
   }
+  // A CMake build puts the binary in <checkout>/build/flare. Picking the
+  // checkout folder is what users expect, so look one level down before
+  // failing, then let the executable branch work out cwd and --data-path.
+  for (const name of names) {
+    const candidate = path.join(flarePath, "build", name);
+    if (exists(candidate) && !isDirectory(candidate)) {
+      return resolveFlareLaunchTarget(candidate, { platform, exists, isDirectory });
+    }
+  }
+  // An extracted one-click install: <root>/AppRun with the data under usr/.
+  const appRun = path.join(flarePath, "AppRun");
+  if (
+    platform !== "win32" &&
+    exists(appRun) &&
+    !isDirectory(appRun) &&
+    exists(path.join(flarePath, "usr", "share", "flare", "mods", "default"))
+  ) {
+    return resolveFlareLaunchTarget(appRun, { platform, exists, isDirectory });
+  }
   return {
-    error: "That path is a folder. Select the Flare executable (flare on Linux, flare.exe on Windows).",
+    error: "That folder has no Flare executable. Select the folder that contains the built flare (Linux) or flare.exe (Windows), or the executable itself.",
   };
 }
 
@@ -617,14 +633,20 @@ module.exports = {
 /**
  * The renderer picks the launch target, so only an obviously-Flare binary may
  * be spawned: the file has to exist and its name has to start with "flare".
+ * The one exception is the one-click install's AppRun launcher, accepted only
+ * inside an extracted AppImage that actually carries the engine data.
  */
 function looksLikeFlareExecutable(flarePath) {
   if (typeof flarePath !== "string" || !flarePath.trim()) return false;
   const name = path.basename(flarePath).toLowerCase().replace(/\.(exe|app|bin|sh)$/, "");
-  if (!name.startsWith("flare")) return false;
   try {
-    return fs.statSync(flarePath).isFile();
+    if (!fs.statSync(flarePath).isFile()) return false;
   } catch {
     return false;
   }
+  if (name === "apprun") {
+    const directory = path.dirname(flarePath);
+    return fs.existsSync(path.join(directory, "usr", "share", "flare", "mods", "default"));
+  }
+  return name.startsWith("flare");
 }

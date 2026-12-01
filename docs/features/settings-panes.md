@@ -11,6 +11,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   project's own `menus/*.txt` — never in the template folder.
 - [ ] Repeated and nested keys (`slot`, `equipment_slot`, `tab.*`) are edited as rows, not as raw text.
 - [ ] Read-only panes (Status tracking) stay read-only and say where the data comes from.
+- [ ] Picking the Flare engine folder in the Flare tab enables Play in one step; a folder with no engine on disk
+  says why instead of silently doing nothing.
 
 ## Stats card
 
@@ -56,6 +58,24 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   `src/schema/attribute-reference.json` with the editors, so a new engine key fails until it is exposed or
   explicitly added to the unsupported list. The schema's `keybinds_bg_color` is the parser's
   `scrollpane_bg_color`.
+
+## Flare tab
+
+- **Set/Change Flare Location…** opens one native dialog: a folder picker on Windows/Linux (Electron cannot show
+  files and folders in one dialog there), files and folders together on macOS. The main process resolves the
+  choice (`electron/flareLaunch.cjs`, `resolveFlareLaunchTarget`) and only saves a path it can actually launch:
+  for a folder it looks for `flare`/`flare.exe` at the top, then `build/flare`/`build/flare.exe` (a CMake
+  checkout such as `../flare-engine`), then `AppRun` inside an extracted one-click install (`usr/share/flare`
+  data present). The pick is saved as chosen (folder or file): Play resolves it, and the panes that derive an
+  engine data path from it keep the folder's `mods/`. Selecting `/usr/bin` finds a distro-installed `flare` the
+  same way.
+- A path that cannot be used is not saved (the resolved file must also pass `looksLikeFlareExecutable`); the
+  reason appears under the location in the Flare tab (and in the Play popover). Cancelling the dialog changes
+  nothing and shows no error.
+- Launch resolves the stored path again before spawning, so an older saved folder still works, then checks
+  `looksLikeFlareExecutable` on the resolved file. That check accepts a `flare`-named file and the one-click
+  install's `AppRun` when the extracted AppImage layout is present. It checks only the name and layout, not the
+  file's origin — it narrows what can be spawned, it is not a provenance guarantee.
 
 ## World Settings card
 

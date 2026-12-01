@@ -51,7 +51,7 @@ test('runtime engine launch sets play button to running and passes correct launc
       ipcMain.removeHandler('ensure-flare-mod-link');
       ipcMain.removeHandler('prepare-flare-quick-launch');
       ipcMain.removeHandler('launch-flare-engine');
-      ipcMain.handle('select-flare-exe', async () => 'C:\\fake\\flare\\flare.exe');
+      ipcMain.handle('select-flare-exe', async () => ({ path: 'C:\\fake\\flare\\flare.exe' }));
       ipcMain.handle('ensure-flare-mod-link', async () => ({ success: true, junctionCreated: false }));
       ipcMain.handle('prepare-flare-quick-launch', async () => ({ success: true, slotNum: 1 }));
       ipcMain.handle('launch-flare-engine', async (_event, options) => {
@@ -85,7 +85,6 @@ test('runtime engine launch sets play button to running and passes correct launc
     expect(launchOptions).toBeTruthy();
     expect(typeof launchOptions.flarePath).toBe('string');
     expect(launchOptions.flarePath.length).toBeGreaterThan(0);
-    expect(launchOptions.dataPath).toBeTruthy();
     expect(Array.isArray(launchOptions.mods)).toBe(true);
     expect(launchOptions.mods).toContain(projectName);
   } finally {

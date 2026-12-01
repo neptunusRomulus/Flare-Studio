@@ -130,6 +130,14 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "license.md",
+        "to": "license.md"
       }
     ],
     "artifactName": "Flare-Studio-${version}-${arch}.${ext}"

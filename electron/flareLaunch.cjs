@@ -353,7 +353,7 @@ function resolveFlareLaunchTarget(flarePath, { platform, exists, isDirectory }) 
     return resolveFlareLaunchTarget(appRun, { platform, exists, isDirectory });
   }
   return {
-    error: "That folder has no Flare executable. Select the folder that contains the built flare (Linux) or flare.exe (Windows), or the executable itself.",
+    error: "That folder has no Flare executable. Pick the folder that holds flare (Linux), flare.exe (Windows) or the AppRun from a one-click install.",
   };
 }
 

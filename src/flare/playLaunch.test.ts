@@ -119,6 +119,22 @@ describe('executable resolution', () => {
     });
   });
 
+  it('finds build/flare.exe when the checkout folder is picked on Windows', () => {
+    const checkout = path.join('/src', 'flare-engine');
+    const exe = path.join(checkout, 'build', 'flare.exe');
+    const target = flare.resolveFlareLaunchTarget(checkout, {
+      platform: 'win32',
+      exists: (p: string) => p === checkout || p === exe || p === path.join(checkout, 'mods', 'default'),
+      isDirectory: (p: string) => p === checkout,
+    });
+    expect(target).toMatchObject({
+      exePath: exe,
+      dataPath: checkout,
+      cwd: checkout,
+      passDataPath: true,
+    });
+  });
+
   it('finds AppRun when the extracted one-click install folder is picked', () => {
     const root = path.join('/opt', 'squashfs-root');
     const exe = path.join(root, 'AppRun');

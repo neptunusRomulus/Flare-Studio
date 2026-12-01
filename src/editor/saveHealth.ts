@@ -44,6 +44,23 @@ export function isCrashBackupFresh(timestamp: unknown, now = Date.now(), maxAge 
   return now - timestamp <= maxAge;
 }
 
+/**
+ * Whether a crash-backup snapshot describes a real map grid.
+ *
+ * Snapshots taken before a map exists (blank pre-map editor) record `mapWidth`
+ * and `mapHeight` as 0; exporting those would create an empty map file. Older
+ * snapshots that never recorded a size are treated as usable so they still
+ * restore.
+ */
+export function hasMapGrid(backup: unknown): boolean {
+  if (!backup || typeof backup !== 'object') return false;
+  const { mapWidth, mapHeight } = backup as { mapWidth?: unknown; mapHeight?: unknown };
+  const width = Number(mapWidth);
+  const height = Number(mapHeight);
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return true;
+  return width > 0 && height > 0;
+}
+
 export function backupMapName(backup: unknown): string | null {
   if (!backup || typeof backup !== 'object') return null;
   const name = (backup as { mapName?: unknown }).mapName;

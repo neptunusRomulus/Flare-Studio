@@ -58,6 +58,13 @@ export default function useManualSave(args: {
       return;
     }
 
+    // Pre-map project: the editor is a blank 0×0 canvas and has no map file yet.
+    if (typeof (editor as unknown as { hasMap?: () => boolean }).hasMap === 'function'
+      && !(editor as unknown as { hasMap: () => boolean }).hasMap()) {
+      debugLog('[ManualSave] Skipping — no map is open yet');
+      return;
+    }
+
     // Skip if a tab switch is currently in progress. Between clearMapGrid() and loadProjectData()
     // the editor holds an empty grid, and saving now would overwrite the previously-saved map
     // file with zero tile data. The auto-save will fire again after the switch completes.

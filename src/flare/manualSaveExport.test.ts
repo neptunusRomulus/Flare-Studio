@@ -178,6 +178,51 @@ describe('exportFlareTextFiles', () => {
     await exportFlareTextFiles(textEditor(), null, { saveExportFiles });
     expect(saveExportFiles).not.toHaveBeenCalled();
   });
+
+  it('skips a pre-map editor that has no grid to export', async () => {
+    const saveExportFiles = vi.fn(async () => ({ success: true }));
+    const blankEditor = { ...textEditor(), hasMap: () => false } as unknown as TileMapEditor;
+    const ok = await exportFlareTextFiles(blankEditor, '/proj', { saveExportFiles });
+    expect(ok).toBe(false);
+    expect(saveExportFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe('exportMapSnapshotToProject', () => {
+  it('ignores a 0×0 pre-map snapshot without building an export editor', async () => {
+    const createEditor = vi.fn();
+    const ok = await exportMapSnapshotToProject(
+      { mapName: 'Untitled Map', mapWidth: 0, mapHeight: 0, layers: [] },
+      '/proj',
+      'Untitled Map',
+      { saveExportFiles: vi.fn() },
+      createEditor as never
+    );
+    expect(ok).toBe(false);
+    expect(createEditor).not.toHaveBeenCalled();
+  });
+});
+
+describe('writeInactiveMapDrafts', () => {
+  it('skips blank pre-map drafts but still exports real ones', async () => {
+    const exported: string[] = [];
+    const cleared: string[] = [];
+    await writeInactiveMapDrafts({
+      currentMapName: 'field',
+      projectPath: '/proj',
+      drafts: [
+        { mapName: 'Untitled Map', snapshot: { mapName: 'Untitled Map', mapWidth: 0, mapHeight: 0 } },
+        { mapName: 'cellar', snapshot: { mapName: 'cellar', mapWidth: 10, mapHeight: 8 } },
+      ],
+      clearMapDraft: (name) => cleared.push(name),
+      exportSnapshot: async (_snapshot, _projectPath, mapName) => {
+        exported.push(mapName);
+        return true;
+      },
+    });
+    expect(exported).toEqual(['cellar']);
+    expect(cleared).toEqual(['cellar']);
+  });
 });
 
 describe('npcObjectsFromSession', () => {

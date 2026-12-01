@@ -11,6 +11,9 @@ implementation detail. Verify against `src/` before trusting a line here — the
 - [ ] Zen mode starts the canvas at y=0 with no title bar, and the Flare mark stays out of the canvas.
 - [ ] Starting a project from the template imports the installed Flare's fantasycore tilesets, and a file chosen in
   a native picker (tileset upload, actor portrait) still loads.
+- [ ] Template tilesets import into the blank pre-map editor without writing a map file: saving before the first map
+  is a no-op, so the project never gets an empty `untitled_map.json` or `maps/untitled_map.txt` — including after
+  Play Current Map or closing the app.
 
 ## Right rail and palette card
 
@@ -52,6 +55,7 @@ implementation detail. Verify against `src/` before trusting a line here — the
 |---|---|
 | Shell layout, dialog wiring, help targets | `src/components/AppMain.tsx` (being split, one seam per commit) |
 | Background selection and template tileset import before the first map | `src/hooks/usePreMapSetup.ts` |
+| Save before the first map is a no-op (no phantom `untitled_map`), and a 0×0 crash draft is never exported | `src/editor/TileMapEditor.ts` (`hasMap`), `src/hooks/useManualSave.ts`, `src/flare/manualSaveExport.ts` (`hasMapGrid`), `src/hooks/useProjectBackup.ts` |
 | Read permission outside the project (Flare install, picked files) | `electron/main.cjs`, `src/editor/readPaths.cjs` |
 | Help "Go there": which target can open, which layer it switches to | `src/hooks/useHelpNavigation.ts`, `src/help/helpNavigation.ts` |
 | Rail, palette card | `src/components/PaletteDock.tsx`, `src/components/palette/` |

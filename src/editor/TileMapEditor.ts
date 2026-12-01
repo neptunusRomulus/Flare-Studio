@@ -5076,6 +5076,11 @@ export class TileMapEditor {
     this.manualSaveCallback = callback;
   }
 
+  /** True once the editor holds a map grid; a pre-map project is a 0×0 canvas. */
+  public hasMap(): boolean {
+    return this.mapWidth > 0 && this.mapHeight > 0;
+  }
+
   /**
    * Save current map's tileset data to its JSON file
    * Called after importing a tileset - ensures each map's unique tilesets are persisted independently
@@ -5087,6 +5092,13 @@ export class TileMapEditor {
     const targetPath = projectPath || this.currentProjectPath;
     
     if (!targetPath) {
+      return;
+    }
+
+    // Before the first map exists the editor is a blank pre-map canvas. Saving here
+    // would write an empty "Untitled Map" file the user never asked for.
+    if (!this.hasMap()) {
+      debugLog('saveTilesetToMapFile skipped: no map is open yet');
       return;
     }
 
@@ -5108,6 +5120,12 @@ export class TileMapEditor {
   public async saveProjectData(projectPath: string, options?: { mapName?: string }): Promise<boolean> {
     if (this.isTabSwitching) {
       console.warn('saveProjectData skipped because a tab switch is in progress');
+      return false;
+    }
+    // No map yet: there is nothing to save, and writing would create an empty
+    // "Untitled Map" file (the phantom map bug).
+    if (!this.hasMap()) {
+      console.warn('saveProjectData skipped because no map is open yet');
       return false;
     }
     try {

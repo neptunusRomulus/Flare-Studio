@@ -1,4 +1,4 @@
-import { backupMapName, isCrashBackupFresh } from '@/editor/saveHealth';
+import { backupMapName, hasMapGrid, isCrashBackupFresh } from '@/editor/saveHealth';
 
 export const PROJECT_BACKUP_VERSION = 2;
 
@@ -46,7 +46,7 @@ export function normalizeProjectBackup(raw: unknown): ProjectCrashBackup | null 
   const seen = new Set<string>();
   const push = (mapName: string, snapshot: Record<string, unknown>) => {
     const name = mapName.trim();
-    if (!name || seen.has(name.toLowerCase())) return;
+    if (!name || !hasMapGrid(snapshot) || seen.has(name.toLowerCase())) return;
     seen.add(name.toLowerCase());
     maps.push({ mapName: name, snapshot });
   };
@@ -92,9 +92,10 @@ export function buildProjectBackup(args: {
     maps.push({ mapName: name, snapshot: { ...draft.snapshot, mapName: name, timestamp } });
   };
 
-  if (args.currentSnapshot) {
-    const name = (args.currentMapName || backupMapName(args.currentSnapshot) || '').trim();
-    if (name) push({ mapName: name, snapshot: args.currentSnapshot });
+  const currentSnapshot = args.currentSnapshot && hasMapGrid(args.currentSnapshot) ? args.currentSnapshot : null;
+  if (currentSnapshot) {
+    const name = (args.currentMapName || backupMapName(currentSnapshot) || '').trim();
+    if (name) push({ mapName: name, snapshot: currentSnapshot });
   }
   for (const draft of args.mapDrafts ?? []) push(draft);
 
@@ -106,7 +107,7 @@ export function buildProjectBackup(args: {
   return {
     version: PROJECT_BACKUP_VERSION,
     timestamp,
-    mapName: args.currentMapName?.trim() || maps[0]?.mapName,
+    mapName: (currentSnapshot ? args.currentMapName?.trim() : undefined) || maps[0]?.mapName,
     maps,
     editors,
   };

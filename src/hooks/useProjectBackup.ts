@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { writeInactiveMapDrafts } from '@/flare/manualSaveExport';
-import { backupMapName } from '@/editor/saveHealth';
+import { backupMapName, hasMapGrid } from '@/editor/saveHealth';
 import { buildProjectBackup, normalizeProjectBackup, type MapSessionDraft } from '@/editor/projectSession';
 import type { TileMapEditor } from '@/editor/TileMapEditor';
 import { waitUntil } from '@/hooks/useCrashRecovery';
@@ -49,9 +49,12 @@ export function useProjectBackup(args: Args): {
   const rememberCurrentMap = useCallback(() => {
     const { editor, setMapDraft } = argsRef.current;
     if (!editor || typeof editor.buildCrashBackupSnapshot !== 'function') return;
+    // A blank pre-map editor has no map to remember; skipping it also keeps
+    // saveAll from exporting an empty "Untitled Map" file later.
+    if (typeof editor.hasMap === 'function' && !editor.hasMap()) return;
     const snapshot = editor.buildCrashBackupSnapshot();
     const name = backupMapName(snapshot) || (typeof editor.getMapName === 'function' ? editor.getMapName() : '');
-    if (name) setMapDraft(name, snapshot);
+    if (name && hasMapGrid(snapshot)) setMapDraft(name, snapshot);
   }, []);
 
   useEffect(() => {
@@ -60,7 +63,7 @@ export function useProjectBackup(args: Args): {
     editor.setCrashBackupEnricher(async (snapshot) => {
       const { paused, mapDrafts, collectEditorDrafts, setMapDraft } = argsRef.current;
       const name = backupMapName(snapshot) || '';
-      if (name) setMapDraft(name, snapshot);
+      if (name && hasMapGrid(snapshot)) setMapDraft(name, snapshot);
       if (paused) return snapshot;
       return buildProjectBackup({
         currentMapName: name,

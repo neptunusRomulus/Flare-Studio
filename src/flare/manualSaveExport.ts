@@ -14,6 +14,7 @@ import { propertyRecord, propertyText } from '@/editor/propertyText';
 import { writeEnemyDefinition } from '@/utils/enemyFileWrite';
 import { projectRoot, writeProjectFiles } from '@/editor/projectFiles';
 import { debugLog } from '@/lib/debugLog';
+import { hasMapGrid } from '@/editor/saveHealth';
 
 /** The filesystem bridge the export needs (subset of `window.electronAPI`). */
 export type ManualSaveFileApi = {
@@ -548,6 +549,10 @@ export async function exportMapSnapshotToProject(
   api: ManualSaveFileApi | undefined = manualSaveFileApi(),
   createEditor: () => DetachedMapExportEditor = createDetachedMapEditor,
 ): Promise<boolean> {
+  if (!hasMapGrid(snapshot)) {
+    debugLog('[ManualSave][TXT] Skipping draft export — snapshot has no map grid:', mapName);
+    return false;
+  }
   const editor = createEditor();
   try {
     editor.setCurrentProjectPath?.(projectPath);
@@ -581,7 +586,9 @@ export async function writeInactiveMapDrafts(args: {
 }): Promise<string[]> {
   const exportSnapshot = args.exportSnapshot ?? exportMapSnapshotToProject;
   const current = String(args.currentMapName || '').toLowerCase();
-  const others = args.drafts.filter((draft) => draft.mapName.toLowerCase() !== current);
+  const others = args.drafts.filter(
+    (draft) => draft.mapName.toLowerCase() !== current && hasMapGrid(draft.snapshot)
+  );
   const cleared: string[] = [];
   for (const draft of others) {
     const exported = await exportSnapshot(draft.snapshot, args.projectPath, draft.mapName);
@@ -609,6 +616,10 @@ export async function exportFlareTextFiles(
   }
   if (!projectPath) {
     console.warn('[ManualSave][TXT] Skipping — no project path');
+    return false;
+  }
+  if (typeof (editor as { hasMap?: () => boolean }).hasMap === 'function' && !(editor as { hasMap: () => boolean }).hasMap()) {
+    console.warn('[ManualSave][TXT] Skipping — no map is open yet');
     return false;
   }
   if (!api?.saveExportFiles) {

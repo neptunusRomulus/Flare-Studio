@@ -16,6 +16,29 @@ describe('multi-map backup restore contract', () => {
   });
 });
 
+describe('pre-map snapshots in backups', () => {
+  it('does not record or restore a 0×0 pre-map snapshot as a map', () => {
+    const packed = buildProjectBackup({
+      timestamp: Date.now(),
+      currentMapName: 'Untitled Map',
+      currentSnapshot: { mapName: 'Untitled Map', mapWidth: 0, mapHeight: 0, layers: [] },
+      mapDrafts: [{ mapName: 'cellar', snapshot: { mapName: 'cellar', mapWidth: 10, mapHeight: 8 } }],
+    });
+    expect(packed.maps.map((m) => m.mapName)).toEqual(['cellar']);
+    expect(packed.mapName).toBe('cellar');
+
+    const restored = normalizeProjectBackup({
+      version: 2,
+      timestamp: Date.now(),
+      maps: [
+        { mapName: 'Untitled Map', snapshot: { mapName: 'Untitled Map', mapWidth: 0, mapHeight: 0 } },
+        { mapName: 'cellar', snapshot: { mapName: 'cellar', mapWidth: 10, mapHeight: 8 } },
+      ],
+    });
+    expect(restored?.maps.map((m) => m.mapName)).toEqual(['cellar']);
+  });
+});
+
 describe('saveAll inactive map drafts', () => {
   it('exports every non-current map draft without loading them into the live editor', async () => {
     const { writeInactiveMapDrafts } = await import('@/flare/manualSaveExport');

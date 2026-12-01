@@ -3005,27 +3005,7 @@ export class TileMapEditor {
 
         // Record which tileset (tab) this painted cell came from so tabs don't collide
         try {
-          const layerType = layer.type;
-          let arr = this.layerCellTilesetKey.get(layerType);
-          if (!arr) {
-            arr = new Array(this.mapWidth * this.mapHeight).fill(null);
-            this.layerCellTilesetKey.set(layerType, arr);
-          }
-          // Determine current active tab tileset fileName if available
-          let tilesetFileName: string | null = null;
-          const activeTabId = this.layerActiveTabId.get(layerType);
-          const tabs = this.layerTabs.get(layerType) || [];
-          if (activeTabId) {
-            const tab = tabs.find(t2 => t2.id === activeTabId);
-            if (tab && tab.tileset && tab.tileset.fileName) tilesetFileName = tab.tileset.fileName;
-          }
-          // Fallback to layer tileset or global tileset
-          if (!tilesetFileName) {
-            const lt = this.layerTilesets.get(layerType);
-            if (lt && lt.fileName) tilesetFileName = lt.fileName;
-          }
-          if (!tilesetFileName && this.tilesetFileName) tilesetFileName = this.tilesetFileName;
-          arr[index] = tilesetFileName;
+          this.recordCellSlotKey(layer.type, index);
         } catch (_e) { void _e; }
 
         // Legacy map-object creation applies to event/enemy/npc layers only.
@@ -3096,6 +3076,7 @@ export class TileMapEditor {
     this.selection.tiles.forEach(tile => {
       const index = tile.y * this.mapWidth + tile.x;
       layer.data[index] = 0;
+      this.clearCellSlotKey(layer.type, index);
     });
 
     this.clearSelection();
@@ -3115,6 +3096,7 @@ export class TileMapEditor {
     this.selection.tiles.forEach(tile => {
       const index = tile.y * this.mapWidth + tile.x;
       layer.data[index] = this.activeGid;
+      this.recordCellSlotKey(layer.type, index);
     });
 
     this.markAsChanged();
@@ -3123,6 +3105,9 @@ export class TileMapEditor {
 
   // Bucket fill implementation using flood fill algorithm
   private bucketFill(layer: TileLayer, startX: number, startY: number, newValue: number): void {
+    // `inSelection` is only asked about cells that are actually filled, so we can
+    // collect the painted indices there and stamp the active slot on each of them.
+    const filledIndices: number[] = [];
     fillLayerRegion(
       layer.data,
       this.mapWidth,
@@ -3130,8 +3115,16 @@ export class TileMapEditor {
       startX,
       startY,
       newValue,
-      (x, y) => this.isInSelection(x, y),
+      (x, y) => {
+        const inSelection = this.isInSelection(x, y);
+        if (inSelection) filledIndices.push(y * this.mapWidth + x);
+        return inSelection;
+      },
     );
+    for (const index of filledIndices) {
+      if (newValue > 0) this.recordCellSlotKey(layer.type, index);
+      else this.clearCellSlotKey(layer.type, index);
+    }
   }
 
   // Selection algorithms
@@ -3771,7 +3764,7 @@ export class TileMapEditor {
   }
 
   private getGidFromAssetRecordId(assetRecordId: string): number {
-    const match = /^asset_(\d+)$/.exec(assetRecordId || '');
+    const match = /^asset_(\d+)(?:_\d+)?$/.exec(assetRecordId || '');
     if (!match) return 0;
     const gid = parseInt(match[1], 10);
     return Number.isFinite(gid) && gid > 0 ? gid : 0;
@@ -3780,11 +3773,15 @@ export class TileMapEditor {
   private resolveLocalGidFromAssetRecord(asset: AssetRecord | undefined, layerType: string, tilesetKey: string | null): number {
     if (!asset) return 0;
 
-    // Prefer exact detected-tiles mapping from the active tab keyed by source rect.
+    // Prefer the detected-tiles mapping of the slot the asset was painted from.
     const tabs = this.layerTabs.get(layerType) || [];
     const activeTabId = this.layerActiveTabId.get(layerType);
     const activeTab = tabs.find(t => t.id === activeTabId);
-    const detected = activeTab?.detectedTiles;
+    const assetTilesetKey = tilesetKey
+      ?? asset.tilesetKey
+      ?? this.inferTilesetKeyFromAssetProfileId(asset.profileId, layerType);
+    const assetTab = this.findTabForCellKey(tabs, assetTilesetKey);
+    const detected = assetTab?.detectedTiles ?? activeTab?.detectedTiles;
     if (detected && detected.size > 0) {
       for (const [gid, data] of detected.entries()) {
         if (
@@ -3800,7 +3797,7 @@ export class TileMapEditor {
 
     // Fallback to grid-based gid computed from source position for this tileset.
     const targetTileset =
-      (tilesetKey ? tabs.find(t => t.tileset?.fileName === tilesetKey)?.tileset : undefined)
+      (assetTilesetKey ? tabs.find(t => t.tileset?.fileName === assetTilesetKey)?.tileset : undefined)
       || activeTab?.tileset
       || this.layerTilesets.get(layerType)
       || this.getLayerTilesetOrFallback(layerType);
@@ -3845,6 +3842,42 @@ export class TileMapEditor {
     return findSlotForCellKey(tabs, key, k => this.normalizeTilesetKey(k));
   }
 
+  /**
+   * Tileset file name of the currently active slot for a layer.
+   * Painted cells store this so switching slots never repaints them.
+   */
+  public getActiveSlotTilesetKey(layerType: string): string | null {
+    const tabs = this.layerTabs.get(layerType) || [];
+    const activeTabId = this.layerActiveTabId.get(layerType);
+    const activeTab = tabs.find(t => t.id === activeTabId);
+    const tabKey = activeTab?.tileset?.fileName ?? null;
+    if (tabKey) return tabKey;
+    return this.layerTilesets.get(layerType)?.fileName ?? this.tilesetFileName ?? null;
+  }
+
+  /** Remember which slot a painted cell came from. */
+  public recordCellSlotKey(layerType: string, index: number): void {
+    this.writeCellSlotKey(layerType, index, this.getActiveSlotTilesetKey(layerType));
+  }
+
+  /** Forget the slot of a cell that was erased. */
+  public clearCellSlotKey(layerType: string, index: number): void {
+    this.writeCellSlotKey(layerType, index, null);
+  }
+
+  private writeCellSlotKey(layerType: string, index: number, key: string | null): void {
+    try {
+      const size = this.mapWidth * this.mapHeight;
+      if (index < 0 || index >= size) return;
+      let arr = this.layerCellTilesetKey.get(layerType);
+      if (!arr || arr.length !== size) {
+        arr = new Array(size).fill(null);
+        this.layerCellTilesetKey.set(layerType, arr);
+      }
+      arr[index] = key;
+    } catch (_e) { void _e; }
+  }
+
   /** Merge legacy per-slot data arrays (pre shared-grid format) into the layer grid. */
   private migrateLegacySlotData(): void {
     const size = this.mapWidth * this.mapHeight;
@@ -3870,7 +3903,7 @@ export class TileMapEditor {
       }
 
       const asset = this.getAssetRecord(instance.assetRecordId);
-      const tilesetKey = this.inferTilesetKeyFromAssetProfileId(asset?.profileId, layer.type);
+      const tilesetKey = asset?.tilesetKey ?? this.inferTilesetKeyFromAssetProfileId(asset?.profileId, layer.type);
       const localGid = this.resolveLocalGidFromAssetRecord(asset, layer.type, tilesetKey);
       if (localGid <= 0) {
         continue;
@@ -5664,23 +5697,33 @@ export class TileMapEditor {
   }
 
   private resolveOrCreateAssetRecordForGid(gid: number, layerType: string): AssetRecord | undefined {
-    const id = `asset_${gid}`;
-    const existing = this.getAssetRecord(id);
-    if (existing) return existing;
-
     const tabs = this.layerTabs.get(layerType) || [];
     const activeTabId = this.layerActiveTabId.get(layerType);
     const activeTab = tabs.find(t => t.id === activeTabId);
     const tileData = activeTab?.detectedTiles?.get(gid) || this.detectedTileData.get(gid);
     if (!tileData) return undefined;
 
-    const profileId = activeTab?.tileset?.fileName
-      ? `profile_${activeTab.tileset.fileName}`
-      : `profile_${layerType}`;
+    const tilesetKey = activeTab?.tileset?.fileName ?? this.getActiveSlotTilesetKey(layerType);
+    const profileId = tilesetKey ? `profile_${tilesetKey}` : `profile_${layerType}`;
+
+    // The same local gid exists in every slot with its own source rect, so a
+    // slot keeps its own asset record; only records from the same slot are reused.
+    // Ids are `asset_<gid>` or `asset_<gid>_<n>`, so walk them instead of the map.
+    let id = `asset_${gid}`;
+    for (let suffix = 1; ; suffix += 1) {
+      const existing = this.getAssetRecord(id);
+      if (!existing) break;
+      const sameSlot = existing.tilesetKey
+        ? existing.tilesetKey === tilesetKey
+        : existing.profileId === profileId;
+      if (sameSlot) return existing;
+      id = `asset_${gid}_${suffix + 1}`;
+    }
 
     const asset: AssetRecord = {
       id,
       profileId,
+      tilesetKey: tilesetKey ?? undefined,
       name: `Asset ${gid}`,
       sourceX: tileData.sourceX,
       sourceY: tileData.sourceY,
@@ -6482,6 +6525,15 @@ export class TileMapEditor {
   public loadProjectData(projectData: EditorProjectData): void {
     try {
       this.setMapName(typeof projectData.name === 'string' ? projectData.name : 'Untitled Map');
+
+      // Apply the saved dimensions up front: per-cell slot keys, tab data arrays and
+      // default layers are all sized from the map dimensions during loading.
+      if (typeof projectData.width === 'number' && projectData.width > 0) {
+        this.mapWidth = projectData.width;
+      }
+      if (typeof projectData.height === 'number' && projectData.height > 0) {
+        this.mapHeight = projectData.height;
+      }
       
       // Clear existing state before loading new data (essential for tab switching)
       // This ensures old data doesn't persist when switching between tabs

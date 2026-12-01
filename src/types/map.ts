@@ -132,6 +132,7 @@ export interface AssetRecord {
   id: string;                    // Unique identifier for this asset within the project
   name?: string;
   profileId: string;             // Reference to parent TilesetProfile that defines this asset
+  tilesetKey?: string;           // Tileset slot (file name) the asset was painted from
   
   // Source rectangle within the tileset image
   sourceX: number;               // X offset in tileset (pixels)

@@ -7,6 +7,7 @@ export interface ToolInputHost {
   activeStamp: import('@/types').Stamp | null;
   addObjectInstance(instance: ObjectInstance): void;
   bucketFill(layer: TileLayer, startX: number, startY: number, newValue: number): void;
+  clearCellSlotKey(layerType: string, index: number): void;
   clearSelection(): void;
   createObjectFromTile(x: number, y: number, layerType: string, _gid: number): void;
   currentSelectionTool: 'rectangular' | 'multi-cell' | 'magic-wand' | 'same-tile' | 'circular';
@@ -20,6 +21,7 @@ export interface ToolInputHost {
   drawRectangleShape(startX: number, startY: number, endX: number, endY: number): Array<{x: number, y: number}>;
   eyedropperCallback: (() => void) | null;
   getAllObjectInstances(): ObjectInstance[];
+  getActiveSlotTilesetKey(layerType: string): string | null;
   getCurrentLayerActiveGid(): number;
   getEffectivePaintModeForLayer(layerType: string): PaintMode;
   handleSelectionStart(x: number, y: number, isRightClick: boolean): void;
@@ -40,6 +42,7 @@ export interface ToolInputHost {
   placeMultiSelectionAt(gridX: number, gridY: number): void;
   placeStamp(gridX: number, gridY: number): void;
   raycastToTile(worldX: number, worldY: number): { x: number; y: number } | null;
+  recordCellSlotKey(layerType: string, index: number): void;
   removeObjectAtPosition(x: number, y: number): void;
   removeObjectInstance(id: string): boolean;
   removeSpriteObjectAt(layerType: string, x: number, y: number): void;
@@ -202,30 +205,10 @@ export function handleTileClick(host: ToolInputHost, x: number, y: number, isRig
           host.removeSpriteObjectAt(layer.type, x, y);
           
           layer.data[index] = newValue;
-          // Record which tileset (tab) this painted cell came from so tabs don't collide
-          try {
-            const layerType = layer.type;
-            let arr = host.layerCellTilesetKey.get(layerType);
-            if (!arr) {
-              arr = new Array(host.mapWidth * host.mapHeight).fill(null);
-              host.layerCellTilesetKey.set(layerType, arr);
-            }
-            // Determine current active tab tileset fileName if available
-            let tilesetFileName: string | null = null;
-            const activeTabId = host.layerActiveTabId.get(layerType);
-            const tabs = host.layerTabs.get(layerType) || [];
-            if (activeTabId) {
-              const tab = tabs.find(t => t.id === activeTabId);
-              if (tab && tab.tileset && tab.tileset.fileName) tilesetFileName = tab.tileset.fileName;
-            }
-            // Fallback to layer tileset or global tileset
-            if (!tilesetFileName) {
-              const lt = host.layerTilesets.get(layerType);
-              if (lt && lt.fileName) tilesetFileName = lt.fileName;
-            }
-            if (!tilesetFileName && host.tilesetFileName) tilesetFileName = host.tilesetFileName;
-            arr[index] = tilesetFileName;
-          } catch (_e) { void _e; }
+          // Record which tileset (slot) this cell was painted from so switching
+          // slots never repaints it with another slot's tileset.
+          if (newValue > 0) host.recordCellSlotKey(layer.type, index);
+          else host.clearCellSlotKey(layer.type, index);
           
           host.markAsChanged();
         }
@@ -388,6 +371,7 @@ export function handleShapeEnd(host: ToolInputHost): void {
     host.shapeDrawing.preview.forEach(point => {
       const index = point.y * host.mapWidth + point.x;
       layer.data[index] = currentLayerActiveGid;
+      host.recordCellSlotKey(layer.type, index);
     });
 
     host.markAsChanged();

@@ -10,6 +10,19 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [ ] Placing an event writes instance keys only (location, hotspot, activate, requires_*, cooldown/delay,
   tooltip) plus `script=scripts/<id>.txt` — never the action components.
 - [ ] The Events rail usage count reflects live placements, including unsaved ones on the open map.
+- [ ] A cell painted with one tileset slot keeps that slot's texture after switching to another slot, and the
+  selection survives save/load.
+
+## Tileset slots
+
+- Background and Object share their layer tabs ("Slots" in the brush toolbar). One grid holds every slot's
+  paintings: `layerCellTilesetKey` stores the slot's tileset file name per painted cell, and rendering resolves
+  the tileset per cell (`src/editor/tileMap/renderDraw.ts`). Switching the active slot only changes the palette,
+  never painted cells.
+- Every paint path records the slot (`recordCellSlotKey`): brush, rectangle/circle/line, bucket, fill selection,
+  stamp and paste; erasing clears it (`clearCellSlotKey`). Object placements store `tilesetKey` on the
+  `AssetRecord`, so the same gid painted from two slots keeps its own sprite rect.
+- Saved maps carry `layerCellTilesetKeys`; loading applies the saved width/height before restoring them.
 
 ## Entities
 

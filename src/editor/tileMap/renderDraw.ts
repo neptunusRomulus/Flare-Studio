@@ -234,21 +234,20 @@ export function drawTiles(host: RenderDrawHost): void {
           continue;
         }
 
-        // Try to find the tileset that contains this asset
+        // Resolve the tileset of the slot this asset was painted from.
         let tilesetForInstance = layerTilesetFallback;
-        const profile = asset.profileId ? asset.profileId : null;
-        if (profile) {
-          // Find tab with matching profile
-          const tab = tabs.find(t => (t.tileset as unknown as { profileId?: string })?.profileId === profile);
-          if (tab && tab.tileset) {
-            tilesetForInstance = {
-              image: tab.tileset.image ?? null,
-              fileName: tab.tileset.fileName ?? null,
-              columns: (typeof tab.tileset.columns === 'number' && tab.tileset.columns > 0) ? tab.tileset.columns : 1,
-              rows: (typeof tab.tileset.rows === 'number' && tab.tileset.rows > 0) ? tab.tileset.rows : 1,
-              count: (typeof tab.tileset.count === 'number' && tab.tileset.count > 0) ? tab.tileset.count : 1
-            };
-          }
+        const assetTilesetKey = asset.tilesetKey
+          ?? (asset.profileId?.startsWith('profile_') ? asset.profileId.slice('profile_'.length) : null)
+          ?? (asset.profileId?.startsWith('legacy_') ? asset.profileId.slice('legacy_'.length) : null);
+        const tab = assetTilesetKey ? host.findTabForCellKey(tabs, assetTilesetKey) : undefined;
+        if (tab && tab.tileset) {
+          tilesetForInstance = {
+            image: tab.tileset.image ?? null,
+            fileName: tab.tileset.fileName ?? null,
+            columns: (typeof tab.tileset.columns === 'number' && tab.tileset.columns > 0) ? tab.tileset.columns : 1,
+            rows: (typeof tab.tileset.rows === 'number' && tab.tileset.rows > 0) ? tab.tileset.rows : 1,
+            count: (typeof tab.tileset.count === 'number' && tab.tileset.count > 0) ? tab.tileset.count : 1
+          };
         }
 
         // Add instance to render queue with Y-sort key

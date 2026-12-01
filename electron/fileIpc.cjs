@@ -14,6 +14,8 @@ module.exports = function registerFileIpc({
   path,
   rememberProjectRoot,
   isAllowedProjectPath,
+  rememberPickedFile,
+  isAllowedReadPath,
   getMainWindow,
 }) {
 
@@ -43,6 +45,7 @@ ipcMain.handle("select-project-file", async (_event, options = {}) => {
   });
   if (result.canceled || !result.filePaths.length) return null;
   const abs = result.filePaths[0];
+  rememberPickedFile(abs);
   if (projectPath) {
     const rel = path.relative(projectPath, abs);
     if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) return rel.replace(/\\/g, "/");
@@ -131,6 +134,7 @@ ipcMain.handle("select-tileset-file", async () => {
   });
 
   if (!result.canceled && result.filePaths.length > 0) {
+    rememberPickedFile(result.filePaths[0]);
     return result.filePaths[0];
   }
 
@@ -140,7 +144,7 @@ ipcMain.handle("select-tileset-file", async () => {
 // Read an arbitrary image file and return as data URL (for renderer use)
 ipcMain.handle("read-file-dataurl", async (_event, filePath) => {
   try {
-    if (!filePath || !isAllowedProjectPath(filePath)) return null;
+    if (!filePath || !isAllowedReadPath(filePath)) return null;
     if (!fs.existsSync(filePath)) return null;
     const ext = (filePath.split(".").pop() || "png").toLowerCase();
     const mime = {
@@ -261,7 +265,7 @@ ipcMain.handle("get-file-stats", async (_event, filePath) => {
 
 ipcMain.handle("read-file", async (event, filePath) => {
   try {
-    if (!isAllowedProjectPath(filePath) || !fs.existsSync(filePath)) {
+    if (!isAllowedReadPath(filePath) || !fs.existsSync(filePath)) {
       return null;
     }
     return fs.readFileSync(filePath, "utf8");
@@ -351,7 +355,7 @@ ipcMain.handle("rename-project-file", async (_event, fromPath, toPath) => {
 
 ipcMain.handle("read-dir", async (_event, dirPath) => {
   try {
-    if (!isAllowedProjectPath(dirPath) || !fs.existsSync(dirPath)) {
+    if (!isAllowedReadPath(dirPath) || !fs.existsSync(dirPath)) {
       return [];
     }
     const entries = fs.readdirSync(dirPath, { withFileTypes: true });

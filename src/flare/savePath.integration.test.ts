@@ -19,6 +19,8 @@ const ipcHandlers = new Map<string, (...args: unknown[]) => unknown>();
 
 let userDataDir = "";
 let documentsDir = "";
+/** What the next native open dialog returns; empty means the user cancelled. */
+let nextOpenPath = "";
 
 const electronMock = {
   app: {
@@ -40,7 +42,13 @@ const electronMock = {
     buildFromTemplate: () => ({}),
     setApplicationMenu: () => {},
   },
-  dialog: { showMessageBox: async () => ({ response: 1 }) },
+  dialog: {
+    showMessageBox: async () => ({ response: 1 }),
+    showOpenDialog: async () => ({
+      canceled: !nextOpenPath,
+      filePaths: nextOpenPath ? [nextOpenPath] : [],
+    }),
+  },
   shell: { openExternal: async () => {} },
   screen: {
     getPrimaryDisplay: () => ({ workAreaSize: { width: 1920, height: 1080 } }),
@@ -340,4 +348,92 @@ describe("main-process save handlers write into a temp project", () => {
     }
   });
 
+});
+
+describe("read permission outside the project", () => {
+  /** An extracted AppImage install, the shape Studio's one-click install produces. */
+  function makeFlareInstall() {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "fs-flare-install-"));
+    const root = path.join(base, "squashfs-root");
+    const dataPath = path.join(root, "usr", "share", "flare");
+    const tilesetDir = path.join(dataPath, "mods", "fantasycore", "images", "tilesets");
+    fs.mkdirSync(tilesetDir, { recursive: true });
+    fs.mkdirSync(path.join(dataPath, "mods", "default"), { recursive: true });
+    fs.mkdirSync(path.join(dataPath, "saves"), { recursive: true });
+    fs.writeFileSync(path.join(dataPath, "saves", "quick.sav"), "save");
+    const exe = path.join(root, "AppRun");
+    fs.writeFileSync(exe, "");
+    const tileset = path.join(tilesetDir, "tileset_cave.png");
+    fs.writeFileSync(tileset, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    return { base, dataPath, exe, tileset };
+  }
+
+  it("lets a template project read the engine tilesets it just listed", async () => {
+    const { base, dataPath, exe, tileset } = makeFlareInstall();
+    const outsider = path.join(base, "secret.txt");
+    fs.writeFileSync(outsider, "secret");
+    try {
+      // The engine asset starts outside every allowed root: this is the bug.
+      expect(await invoke<string | null>("read-file-dataurl", tileset)).toBeNull();
+
+      const listing = await invoke<{ ok: boolean; files: { name: string; path: string }[] }>(
+        "list-template-tilesets",
+        exe,
+      );
+      expect(listing.ok, JSON.stringify(listing)).toBe(true);
+      expect(listing.files.map((file) => file.name)).toContain("tileset_cave.png");
+
+      const dataUrl = await invoke<string | null>("read-file-dataurl", tileset);
+      expect(dataUrl).toMatch(/^data:image\/png;base64,/);
+
+      // Listing the install must not open the rest of the disk.
+      expect(await invoke<string | null>("read-file-dataurl", outsider)).toBeNull();
+      expect(await invoke<string | null>("read-file", outsider)).toBeNull();
+      expect(await invoke<unknown[]>("read-dir", base)).toEqual([]);
+
+      const modsDir = path.join(dataPath, "mods", "fantasycore", "images", "tilesets");
+      expect(await invoke<{ name: string }[]>("read-dir", modsDir)).toEqual([
+        { name: "tileset_cave.png", isDirectory: false },
+      ]);
+      // The grant covers mods/ only, not the engine's saves next to it.
+      expect(await invoke<string | null>("read-file", path.join(dataPath, "saves", "quick.sav"))).toBeNull();
+      expect(await invoke<unknown[]>("read-dir", path.join(dataPath, "saves"))).toEqual([]);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("reads an engine text file in an install the user selected", async () => {
+    const { base, dataPath } = makeFlareInstall();
+    const modFile = path.join(dataPath, "mods", "fantasycore", "npcs", "guard.txt");
+    fs.mkdirSync(path.dirname(modFile), { recursive: true });
+    fs.writeFileSync(modFile, "name=Guard\n");
+    try {
+      nextOpenPath = path.join(base, "squashfs-root", "AppRun");
+      expect(await invoke("select-flare-exe")).toBe(nextOpenPath);
+      expect(await invoke<string | null>("read-file", modFile)).toBe("name=Guard\n");
+    } finally {
+      nextOpenPath = "";
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("reads exactly the file the user picked in a native dialog", async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "fs-picked-"));
+    const picked = path.join(base, "tileset.png");
+    const other = path.join(base, "other.png");
+    fs.writeFileSync(picked, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    fs.writeFileSync(other, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    try {
+      nextOpenPath = picked;
+      expect(await invoke("select-tileset-file")).toBe(picked);
+      expect(await invoke<string | null>("read-file-dataurl", picked)).toMatch(
+        /^data:image\/png;base64,/,
+      );
+      expect(await invoke<string | null>("read-file-dataurl", other)).toBeNull();
+    } finally {
+      nextOpenPath = "";
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
 });

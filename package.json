@@ -99,6 +99,7 @@
       "src/schema/attribute-reference.json",
       "src/editor/pathGuard.cjs",
       "src/editor/projectRoot.cjs",
+      "src/editor/readPaths.cjs",
       "package.json",
       "!**/*.map"
     ],

@@ -63,7 +63,12 @@ const deleteMatchingFile = (dir, filename) => {
 };
 const { isInsideRootReal } = require("../src/editor/pathGuard.cjs");
 const { isPlausibleProjectRoot } = require("../src/editor/projectRoot.cjs");
+const { looksLikeFlareDataRoot, realFile, isReadableOutsideProject } = require("../src/editor/readPaths.cjs");
 const allowedProjectRoots = new Set();
+// Read-only: the installed Flare (template and engine assets) and files the
+// user picked in a native dialog. Writes still go through allowedProjectRoots.
+const allowedEngineRoots = new Set();
+const allowedPickedFiles = new Set();
 
 function rememberProjectRoot(projectPath) {
   if (typeof projectPath !== "string" || !projectPath) return;
@@ -83,6 +88,39 @@ function isAllowedProjectPath(targetPath) {
     if (isInsideRootReal(root, targetPath)) return true;
   }
   return false;
+}
+
+/**
+ * Remember a Flare data directory (the folder that holds mods/). Main-process
+ * handlers learn it from a resolved install; the renderer names the install, so
+ * only a directory that looks like one may become a read root.
+ */
+function rememberEngineRoot(dataPath) {
+  if (typeof dataPath !== "string" || !dataPath) return false;
+  if (!looksLikeFlareDataRoot(dataPath)) {
+    console.warn("rememberEngineRoot: not a Flare data root, ignored:", dataPath);
+    return false;
+  }
+  // Assets live under <dataPath>/mods. Scoping the grant there keeps the
+  // engine's saves and settings (a sibling of mods) out of reach.
+  allowedEngineRoots.add(path.resolve(dataPath, "mods"));
+  return true;
+}
+
+/** Remember one file the user picked in a native dialog; never a whole folder. */
+function rememberPickedFile(filePath) {
+  const real = realFile(filePath);
+  if (!real) return false;
+  allowedPickedFiles.add(real);
+  return true;
+}
+
+function isAllowedReadPath(targetPath) {
+  if (isAllowedProjectPath(targetPath)) return true;
+  return isReadableOutsideProject(targetPath, {
+    engineRoots: allowedEngineRoots,
+    pickedFiles: allowedPickedFiles,
+  });
 }
 const isDev = !app.isPackaged;
 // Automated tests must not open DevTools: the extra devtools:// window steals
@@ -768,6 +806,8 @@ registerFileIpc({
   path,
   rememberProjectRoot,
   isAllowedProjectPath,
+  rememberPickedFile,
+  isAllowedReadPath,
   getMainWindow: () => mainWindow,
 });
 
@@ -785,6 +825,7 @@ registerPlayIpc({
   tilesetDefLookup,
   rememberProjectRoot,
   isAllowedProjectPath,
+  rememberEngineRoot,
   currentPathUser,
   playSessionPath,
   cleanupPlaySession,

@@ -9,6 +9,8 @@ implementation detail. Verify against `src/` before trusting a line here — the
   again after unhiding.
 - [ ] Clicking a rail target, a palette row or a pane never moves or resizes the palette card.
 - [ ] Zen mode starts the canvas at y=0 with no title bar, and the Flare mark stays out of the canvas.
+- [ ] Starting a project from the template imports the installed Flare's fantasycore tilesets, and a file chosen in
+  a native picker (tileset upload, actor portrait) still loads.
 
 ## Right rail and palette card
 
@@ -50,5 +52,6 @@ implementation detail. Verify against `src/` before trusting a line here — the
 |---|---|
 | Shell layout, dialog wiring, help targets | `src/components/AppMain.tsx` (being split, one seam per commit) |
 | Background selection and template tileset import before the first map | `src/hooks/usePreMapSetup.ts` |
+| Read permission outside the project (Flare install, picked files) | `electron/main.cjs`, `src/editor/readPaths.cjs` |
 | Help "Go there": which target can open, which layer it switches to | `src/hooks/useHelpNavigation.ts`, `src/help/helpNavigation.ts` |
 | Rail, palette card | `src/components/PaletteDock.tsx`, `src/components/palette/` |

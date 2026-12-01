@@ -19,6 +19,7 @@ module.exports = function registerPlayIpc({
   tilesetDefLookup,
   rememberProjectRoot,
   isAllowedProjectPath,
+  rememberEngineRoot,
   currentPathUser,
   playSessionPath,
   cleanupPlaySession,
@@ -36,7 +37,10 @@ ipcMain.handle("find-tileset-def", async (_event, imagePath, flarePath) => {
     const modsDirs = [];
     if (typeof flarePath === "string" && flarePath) {
       const target = flareLaunch.resolveFlareLaunchTarget(flarePath, flarePathProbe());
-      if (target && !target.error && target.dataPath) modsDirs.push(path.join(target.dataPath, "mods"));
+      if (target && !target.error && target.dataPath) {
+        rememberEngineRoot(target.dataPath);
+        modsDirs.push(path.join(target.dataPath, "mods"));
+      }
     }
     return tilesetDefLookup.findTilesetDefForImage(imagePath, modsDirs);
   } catch (error) {
@@ -66,7 +70,10 @@ ipcMain.handle("select-flare-exe", async () => {
   }
   const result = await dialog.showOpenDialog(getMainWindow(), options);
   if (!result.canceled && result.filePaths.length > 0) {
-    return result.filePaths[0];
+    const selected = result.filePaths[0];
+    const target = flareLaunch.resolveFlareLaunchTarget(selected, flarePathProbe());
+    if (target && !target.error) rememberEngineRoot(target.dataPath);
+    return selected;
   }
   return null;
 });
@@ -126,6 +133,7 @@ function readProjectMods(projectPath, flarePath) {
   const probe = flarePathProbe();
   const target = flarePath ? flareLaunch.resolveFlareLaunchTarget(flarePath, probe) : null;
   const dataPath = target && !target.error ? target.dataPath : flareLaunch.dataPathFromFlareSelection(flarePath || "");
+  if (dataPath) rememberEngineRoot(dataPath);
   const cwd = target && !target.error ? target.cwd : dataPath;
   const passDataPath = Boolean(target && !target.error && target.passDataPath);
   const missingMods = flareLaunch.findMissingMods(mods, {
@@ -393,6 +401,7 @@ ipcMain.handle("launch-flare-engine", async (_event, options = {}) => {
     if (options.projectPath) cleanupPlaySession(options.projectPath);
     return { success: false, error: target.error };
   }
+  rememberEngineRoot(target.dataPath);
 
   if (activeFlareProcess && !activeFlareProcess.killed) {
     try {
@@ -456,15 +465,19 @@ ipcMain.handle("install-flare", async (event, variant) => {
   const sender = event.sender;
   const controller = new AbortController();
   flareInstallControllers.set(variant, controller);
-  return flareInstaller.installFlare(variant, {
-    signal: controller.signal,
-    log: (message) => debugLog(message),
-    onProgress: ({ received, total }) => {
-      if (!sender.isDestroyed()) sender.send("install-flare-progress", { variant, received, total });
-    },
-  }).finally(() => {
+  try {
+    const result = await flareInstaller.installFlare(variant, {
+      signal: controller.signal,
+      log: (message) => debugLog(message),
+      onProgress: ({ received, total }) => {
+        if (!sender.isDestroyed()) sender.send("install-flare-progress", { variant, received, total });
+      },
+    });
+    if (result && result.ok) rememberEngineRoot(result.dataPath);
+    return result;
+  } finally {
     if (flareInstallControllers.get(variant) === controller) flareInstallControllers.delete(variant);
-  });
+  }
 });
 
 ipcMain.handle("cancel-install-flare", async (_event, variant) => {
@@ -477,7 +490,9 @@ ipcMain.handle("cancel-install-flare", async (_event, variant) => {
 // "Start with template": NPC looks and enemy definitions in the installed Flare's fantasycore (read-only).
 ipcMain.handle("list-template-actors", async (_event, flarePath) => {
   try {
-    return flareActorTemplate.listTemplateActors(typeof flarePath === "string" ? flarePath : "");
+    const result = flareActorTemplate.listTemplateActors(typeof flarePath === "string" ? flarePath : "");
+    if (result.ok && result.modDir) rememberEngineRoot(path.resolve(result.modDir, "..", ".."));
+    return result;
   } catch (err) {
     return { ok: false, error: err.message, npcLooks: [], portraits: [], enemyLooks: [], npcs: [], enemies: [], missing: [] };
   }
@@ -486,7 +501,9 @@ ipcMain.handle("list-template-actors", async (_event, flarePath) => {
 // "Start with template": PNGs in the installed Flare's fantasycore/images/tilesets.
 ipcMain.handle("list-template-tilesets", async (_event, flarePath) => {
   try {
-    return flareTemplate.listTemplateTilesets(typeof flarePath === "string" ? flarePath : "");
+    const result = flareTemplate.listTemplateTilesets(typeof flarePath === "string" ? flarePath : "");
+    if (result.ok) rememberEngineRoot(result.dataPath);
+    return result;
   } catch (err) {
     return { ok: false, error: err.message, files: [] };
   }

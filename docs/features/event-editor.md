@@ -9,6 +9,8 @@ Opened by double-clicking a placed event on the map (`src/components/EventDialog
 - Inspect and change a placed event: position, hotspot, `activate`, `requires_*`, cooldown/delay, tooltip.
 - Edit the reusable `scripts/<id>.txt` the instance points at, as a queue of `[event]` steps (set_status,
   reward_*, loot, spawn, msg, cutscene, book, script, …).
+- Add any event component to a step from a searchable card grid: every flare-engine component is a labeled
+  card with an inline value (booleans are switches), not a raw-key datalist.
 - Add engine keys the form has no field for, through the searchable extra-property palette.
 - Pick a `script=` target from the same suggestion list books and NPC dialogue use.
 - Create a beginner **Random dungeon** from an event: Studio writes the host map, its hidden openings map and
@@ -28,6 +30,10 @@ Written before the split below, one line per provable outcome; each is true toda
 - [x] Every event key flare-engine `c6772106` loads that the form has no field for is still editable and
   round-trips, including repeated values. Enforced by `src/editor/eventFormProperties.test.ts` ("round-trips
   every engine key" and "covers every event key … the form has no field for").
+- [x] A script step offers every EventManager component as a labeled card; the picker is a searchable card
+  grid, single-use components disappear once added, and an unknown key stays editable as a raw-key card.
+  Enforced by `src/editor/eventComponentCatalog.test.ts` and
+  `src/components/events/EventComponentsEditor.test.tsx`.
 - [x] The usage count in the Events rail counts live placements on the open map, including unsaved ones, and
   ignores that map's saved copy. Enforced by `src/editor/eventScripts.test.ts`.
 - [x] Random dungeon writes a host map, a hidden openings map and a rules file, and points the event at the
@@ -57,6 +63,8 @@ Written before the split below, one line per provable outcome; each is true toda
 | The map object an event save writes (pure, tested) | `src/components/events/eventInstanceUpdate.ts` |
 | Writing one `scripts/*.txt` with a merge base | `src/components/events/eventScriptSave.ts` |
 | Keys the form does not model | `src/editor/eventExtraProperties.ts` |
+| Step component cards and the add grid | `src/components/events/EventComponentsEditor.tsx` |
+| Every component key, label and engine description (pure, tested) | `src/editor/eventComponentCatalog.ts` |
 | Sections: information, positioning, requirements, script form | `src/components/events/` |
 | Activation ↔ Flare mapping, instance model | `src/components/events/eventDialogModel.ts` |
 | Usage counts | `src/hooks/useEventScripts.ts` |

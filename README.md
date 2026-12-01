@@ -4,21 +4,21 @@
   <img width="427" alt="Flare Studio" src="assets/brand/flare-studio-lockup-horizontal-light.png" />
 </picture>
 
-Flare studio is a graphical user interface for Flare Engine which aims to improve the user experience of the engine and encourage users to make more games with Flare Engine. Flare Studio is at its the Alpha Stage — expect incomplete features and active development and use it with your own risk. 
+Flare studio is a graphical user interface for Flare Engine which aims to improve the user experience of the engine and encourage users to make more games with Flare Engine. Flare Studio is at its Beta Stage — expect incomplete features and active development. Back up your projects before trying a new build. 
 
 ## Features
 - Creating isometrics maps
-- **Isometric Tile Editor** with 64x32 fixed tile size
+- **Isometric and orthogonal tile maps** with low-res/high-res presets and custom tile sizes
 - **Background Multi-layer Support** (Ground, Wall, Decor)
 - **Collision Layer** editing
-- Tilesetdefs, spawn, settings gets created automaticly.
-- Only tested in windows11 but potentially works on linux and macos.
+- Tileset definitions, spawn points and engine settings are created automatically.
+- Menus, events, NPCs, enemies, items, powers, quests and random dungeons can be edited without touching engine files.
 
 
 ## How to Install?
 
-*  Go to the Releases page
-*  Downloaded for your OS. (Warning! So far, It is only tested for Windows11)
+*  Go to the Releases page and download the build for your OS.
+*  Windows is the most tested platform; Linux and macOS builds are provided but need more testing.
 *  Run
 
 ## How to Use?

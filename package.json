@@ -1,10 +1,10 @@
 {
   "name": "flare-studio",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Tile map editor (Flare Studio fork)",
   "main": "electron/main.cjs",
-  "author": "",
+  "author": "Flare Studio contributors",
   "license": "GPL-3.0-or-later",
   "scripts": {
     "start": "electron .",
@@ -95,6 +95,10 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
+      "src/adapters/flare/**/*.cjs",
+      "src/schema/attribute-reference.json",
+      "src/editor/pathGuard.cjs",
+      "src/editor/projectRoot.cjs",
       "package.json",
       "!**/*.map"
     ],
@@ -108,7 +112,9 @@
     },
     "linux": {
       "target": "AppImage",
-      "icon": "build/icons/flare.png"
+      "icon": "build/icons/flare.png",
+      "category": "Development",
+      "syncDesktopName": true
     },
     "extraResources": [
       {
@@ -125,6 +131,8 @@
           "**/*"
         ]
       }
-    ]
-  }
+    ],
+    "artifactName": "Flare-Studio-${version}-${arch}.${ext}"
+  },
+  "desktopName": "com.flarestudio.editor"
 }

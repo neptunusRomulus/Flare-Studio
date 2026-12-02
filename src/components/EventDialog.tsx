@@ -48,6 +48,7 @@ import useFlareEngine from '@/hooks/useFlareEngine';
 import {
   actionPropertiesFrom,
   emptyEventScript,
+  eventScriptDisplayName,
   mergeEventScript,
   normalizeEventScriptPath,
   parseEventScript,
@@ -453,7 +454,7 @@ const EventDialog: React.FC<EventDialogProps> = ({
   const dialogContent = (
     <>
       <EventDialogFrame
-        title={isScript ? (scriptPath || 'Event') : isEditing ? 'Event instance' : 'Event'}
+        title={isScript ? (scriptPath ? eventScriptDisplayName(scriptPath) : 'Event') : isEditing ? 'Event instance' : 'Event'}
         position={position}
         size={size}
         dialogRef={dialogRef}

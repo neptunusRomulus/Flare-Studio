@@ -36,6 +36,8 @@ Written before the split below, one line per provable outcome; each is true toda
   `src/components/events/EventComponentsEditor.test.tsx`.
 - [x] The usage count in the Events rail counts live placements on the open map, including unsaved ones, and
   ignores that map's saved copy. Enforced by `src/editor/eventScripts.test.ts`.
+- [x] The event-script window is titled with the event name (`open_gate`), not its `scripts/open_gate.txt`
+  path. Enforced by `src/components/EventDialog.test.tsx`.
 - [x] Random dungeon writes a host map, a hidden openings map and a rules file, and points the event at the
   host. Enforced by `src/editor/randomDungeon.test.ts` and `src/components/engine/RandomDungeonDialog.test.tsx`.
 - [x] Beginner rules keep door chunks closed (`doors_max=0`), reuse the first room's size for later rooms and

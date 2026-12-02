@@ -12,6 +12,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [ ] The Events rail usage count reflects live placements, including unsaved ones on the open map.
 - [ ] A cell painted with one tileset slot keeps that slot's texture after switching to another slot, and the
   selection survives save/load.
+- [ ] Creating a new map in a project keeps the project's loaded slots (tilesets, detected tiles, brushes) but
+  starts with blank painting.
+- [ ] After a renderer reload (Ctrl+R) Studio reopens the last project with its map tabs and active map.
 
 ## Tileset slots
 
@@ -23,6 +26,13 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   stamp and paste; erasing clears it (`clearCellSlotKey`). Object placements store `tilesetKey` on the
   `AssetRecord`, so the same gid painted from two slots keeps its own sprite rect.
 - Saved maps carry `layerCellTilesetKeys`; loading applies the saved width/height before restoring them.
+- New maps carry the project's slots over: `resetForNewProject(width, height)` copies the shared
+  Background/Object `layerTabs` with fresh blank data sized to the new map (`src/editor/TileMapEditor.ts`).
+  Slots are project-level, not map-level; a new map never restores painting from the previous map.
+- Reload session: `useProjectSession` writes the open map tabs and active map to `.flare-session.json`
+  (`writeSession`) and keeps a `sessionStorage` marker; on reload `AppMain` reopens that project and the loader
+  picks the saved active map (`src/hooks/useProjectSession.ts`, `src/hooks/useProjectLoader.ts`). Unsaved edits
+  still come back through the crash-backup recovery dialog, not the session file.
 
 ## Entities
 

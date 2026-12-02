@@ -150,6 +150,16 @@ export interface LayerTilesetEntry {
   tileSource?: 'def' | 'grid';
 }
 
+/** One palette slot (a tab in the Background/Object shared slot rail). */
+export interface LayerTabState {
+  id: number;
+  name: string;
+  data?: number[];
+  tileset?: LayerTilesetEntry;
+  detectedTiles?: Map<number, { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number }>;
+  brushes?: Array<{ image: HTMLImageElement; fileName: string; width: number; height: number }>;
+}
+
 interface GlobalTilesetInfo extends LayerTilesetEntry {
   id: string;
   layerType: string;
@@ -435,14 +445,7 @@ export class TileMapEditor {
   
   // Layer tab system: each layer type may have multiple tabs, each with its own tileset, detected tiles/brushes, AND painted data
   private nextLayerTabId: number = 1;
-  private layerTabs: Map<string, Array<{
-    id: number;
-    name: string;
-    data?: number[]; // Painted tile data specific to this tab
-    tileset?: LayerTilesetEntry;
-    detectedTiles?: Map<number, { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number }>;
-    brushes?: Array<{ image: HTMLImageElement; fileName: string; width: number; height: number }>;
-  }>> = new SharedSlotMap();
+  private layerTabs: Map<string, LayerTabState[]> = new SharedSlotMap();
 
   // Active tab id per slot group (Background + Object share one)
   private layerActiveTabId: Map<string, number> = new SharedSlotMap();
@@ -6418,7 +6421,18 @@ export class TileMapEditor {
     this.draw();
   }
 
-  public resetForNewProject(): void {
+  public resetForNewProject(width?: number, height?: number): void {
+    // The palette slots (Background/Object tabs and their tilesets) belong to the
+    // project, not to one map: keep them so a new map starts with the tilesets the
+    // user already loaded. Their painted data is discarded with the old map.
+    const carriedSlots = this.capturePaletteSlotsForNewMap();
+    const carriedActiveTabId = this.layerActiveTabId.get('background') ?? null;
+
+    if (typeof width === 'number' && typeof height === 'number') {
+      this.mapWidth = width;
+      this.mapHeight = height;
+    }
+
     // Clear project crash backup to prevent loading old data
     this.clearCrashBackup();
     
@@ -6524,10 +6538,9 @@ export class TileMapEditor {
     
     // Create default layers for new project
     this.createDefaultLayers();
-    
-    // NOTE: Do NOT restore project-level tilesets for new maps
-    // New maps should start with an empty tileset palette
-    // Project-level tilesets are only restored when loading existing maps via loadProjectData()
+
+    // Put the project's palette slots back on the fresh map (empty painting data).
+    this.restorePaletteSlotsForNewMap(carriedSlots, carriedActiveTabId);
     
     // Clear undo/redo history and save initial state
     this.history = [];
@@ -6537,6 +6550,34 @@ export class TileMapEditor {
     // Clear canvas explicitly and redraw
     this.ctx.clearRect(0, 0, this.mapCanvas.width, this.mapCanvas.height);
     this.draw();
+  }
+
+  /** Snapshot the shared Background/Object palette slots before a new map replaces the old one. */
+  private capturePaletteSlotsForNewMap(): LayerTabState[] {
+    const tabs = this.layerTabs.get('background') ?? this.layerTabs.get('object') ?? [];
+    return tabs.map((tab) => ({
+      ...tab,
+      detectedTiles: tab.detectedTiles ? new Map(tab.detectedTiles) : undefined,
+      brushes: tab.brushes ? [...tab.brushes] : undefined,
+    }));
+  }
+
+  /** Re-create the project's palette slots on a fresh map, with empty painted data. */
+  private restorePaletteSlotsForNewMap(slots: LayerTabState[], activeTabId: number | null): void {
+    if (slots.length === 0) return;
+    const cells = Math.max(0, this.mapWidth * this.mapHeight);
+    const restored = slots.map((tab) => ({
+      ...tab,
+      data: new Array(cells).fill(0),
+    }));
+    this.layerTabs.clear();
+    this.layerTabs.set('background', restored);
+    const active = activeTabId !== null && restored.some((tab) => tab.id === activeTabId)
+      ? activeTabId
+      : restored[0].id;
+    this.layerActiveTabId.set('background', active);
+    this.nextLayerTabId = Math.max(this.nextLayerTabId, ...restored.map((tab) => tab.id + 1));
+    this.setActiveLayerTab('background', active);
   }
 
   // Load project data from saved configuration

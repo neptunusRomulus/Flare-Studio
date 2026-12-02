@@ -40,6 +40,7 @@ import SessionRecoveryDialog from '@/components/SessionRecoveryDialog';
 import useCrashRecovery from '@/hooks/useCrashRecovery';
 import useCloseGuard from '@/hooks/useCloseGuard';
 import { useProjectBackup } from '@/hooks/useProjectBackup';
+import { takeProjectToReopen, useProjectSession, type ProjectSessionTab } from '@/hooks/useProjectSession';
 import { npcObjectsFromSession, writeNpcDefinitionsForObjects } from '@/flare/manualSaveExport';
 import useManualSaveSetup from '@/hooks/useManualSaveSetup';
 import { useSaveHealth } from '@/context/SaveHealthContext';
@@ -115,6 +116,20 @@ export default function AppMain() {
     handleCloseStatusDialog,
     tooltip
   } = c;
+
+  // Remember the open project and map tabs, and reopen the project after a renderer reload (Ctrl+R).
+  useProjectSession({
+    projectPath: controls?.currentProjectPath ?? null,
+    tabs: (canvasCtx?.mapTabs?.tabs ?? []) as ProjectSessionTab[],
+    activeTabId: canvasCtx?.mapTabs?.activeTabId ?? null,
+  });
+  const didRestoreReloadedProject = useRef(false);
+  useEffect(() => {
+    if (didRestoreReloadedProject.current) return;
+    didRestoreReloadedProject.current = true;
+    const projectPath = takeProjectToReopen();
+    if (projectPath) handleOpenMap(projectPath);
+  }, [handleOpenMap]);
 
   // Crash recovery state
   const saveHealth = useSaveHealth();

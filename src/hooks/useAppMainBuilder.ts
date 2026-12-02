@@ -3,6 +3,7 @@ import { loadingOverlay } from '@/components/loadingOverlayStore';
 import { isProjectEmptyAfterDelete } from '@/hooks/mapDelete';
 import { markPreMapSlots } from '@/flare/projectTemplate';
 import { shouldCreatePreMapEditor } from '@/hooks/preMapEditor';
+import { clearProjectForReload } from '@/hooks/useProjectSession';
 import useDialogsCtx from './useDialogsCtx';
 import buildConfirmDialogProps from './buildConfirmDialogProps';
 import useAppMainState, { AssetOriginPreset, ImportReviewData } from './useAppMainState';
@@ -969,8 +970,8 @@ export default function useAppMainBuilder() {
     
     const defaultControls = {
       currentProjectPath: currentProjectPath,
-      onSaveAndQuit: async () => { if (pmForDefaults?.handleManualSave) await pmForDefaults.handleManualSave(); appState.setShowWelcome(true); },
-      onQuit: () => { appState.setShowWelcome(true); },
+      onSaveAndQuit: async () => { if (pmForDefaults?.handleManualSave) await pmForDefaults.handleManualSave(); clearProjectForReload(); appState.setShowWelcome(true); },
+      onQuit: () => { clearProjectForReload(); appState.setShowWelcome(true); },
       onShowProjectFolder: () => {
         if (currentProjectPath) {
           try { (window as unknown as { electronAPI?: { showItemInFolder?: (p: string) => Promise<boolean> } }).electronAPI?.showItemInFolder?.(currentProjectPath); } catch (e) { console.warn(e); }

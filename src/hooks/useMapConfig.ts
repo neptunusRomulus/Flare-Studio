@@ -341,7 +341,7 @@ const useMapConfig = ({
 
         // First map of a fresh project keeps slots imported before the map existed (template).
         if (!consumePreMapSlots(targetEditor)) {
-          targetEditor.resetForNewProject();
+          targetEditor.resetForNewProject(width, height);
         }
         targetEditor.setMapName(resolvedName);
         targetEditor.setMapSize(width, height);

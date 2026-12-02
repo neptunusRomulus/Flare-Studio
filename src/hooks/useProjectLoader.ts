@@ -4,6 +4,7 @@ import type { EditorProjectData, TileMapEditor } from '../editor/TileMapEditor';
 import type { TileLayer, MapObject, Stamp } from '../types';
 import { computeIntermapTarget, extractSpawnIntermapValue } from '../editor/mapSpawnUtils';
 import { resolveSaveMapName } from '../editor/mapSaveName';
+import { findSessionMapName } from './useProjectSession';
 
 type EditorTab = { id: string; name: string; projectPath?: string | null; config?: EditorProjectData | import('../editor/mapConfig').MapConfig | { enemy: MapObject } | null };
 
@@ -160,6 +161,9 @@ export default function useProjectLoader(params: Params) {
         }
       }
 
+      // Reopen the map the user had active, not just the first file on disk.
+      const sessionMapName = mapName ? undefined : findSessionMapName(savedSession, maps);
+
       const normalizedProjectDir = projectDir.replace(/\\/g, '/').toLowerCase();
       let tabToActivate: string | null = null;
 
@@ -213,7 +217,7 @@ export default function useProjectLoader(params: Params) {
       if (tabToActivate) setActiveTabId(tabToActivate);
 
       if (window.electronAPI?.openMapProject) {
-        const mapConfig = await (window.electronAPI.openMapProject as (path: string, mapName?: string) => Promise<EditorProjectData | null>)(projectDir, mapName);
+        const mapConfig = await (window.electronAPI.openMapProject as (path: string, mapName?: string) => Promise<EditorProjectData | null>)(projectDir, mapName ?? sessionMapName);
         if (mapConfig) {
           const resolvedName = mapConfig.name?.trim() ? mapConfig.name.trim() : 'Untitled Map';
           const starting = Boolean(mapConfig.isStartingMap);

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { ImportReviewData } from './useAppMainState';
 import { toast } from '@/hooks/use-toast';
+import { clearProjectForReload } from './useProjectSession';
 
 /** The slice of the project manager that the sidebar reads. */
 export type ProjectManagerView = {
@@ -276,9 +277,10 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
         exportProgress: exportProgressValue,
         onSaveAndQuit: async () => {
           if (handleManualSaveFn) await handleManualSaveFn();
+          clearProjectForReload();
           appState.setShowWelcome(true);
         },
-        onQuit: () => { appState.setShowWelcome(true); },
+        onQuit: () => { clearProjectForReload(); appState.setShowWelcome(true); },
         onShowProjectFolder: () => {
           if (currentProjectPath) {
             try { (window as unknown as { electronAPI?: { showItemInFolder?: (p: string) => Promise<boolean> } }).electronAPI?.showItemInFolder?.(currentProjectPath); } catch (e) { console.warn(e); }

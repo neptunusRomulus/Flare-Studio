@@ -7,10 +7,24 @@ type UseEventDragOptions = {
   setDraggingEventId: Dispatch<SetStateAction<string | null>>;
 };
 
+/**
+ * Placing a script on the map copies an instance, so both ends of the drag use "copy".
+ * Chromium refuses a drop whose dropEffect is not allowed by effectAllowed.
+ */
+export const EVENT_DRAG_EFFECT = 'copy';
+
+export function beginEventDrag(dataTransfer: DataTransfer, scriptPath: string): void {
+  dataTransfer.setData('event-script', scriptPath);
+  dataTransfer.effectAllowed = EVENT_DRAG_EFFECT;
+}
+
+export function acceptEventDrop(dataTransfer: DataTransfer): void {
+  dataTransfer.dropEffect = EVENT_DRAG_EFFECT;
+}
+
 export default function useEventDrag({ editor, setDraggingEventId }: UseEventDragOptions) {
   const handleEventDragStart = useCallback((e: React.DragEvent, scriptPath: string) => {
-    e.dataTransfer.setData('event-script', scriptPath);
-    e.dataTransfer.effectAllowed = 'copy';
+    beginEventDrag(e.dataTransfer, scriptPath);
     setDraggingEventId(scriptPath);
   }, [setDraggingEventId]);
 

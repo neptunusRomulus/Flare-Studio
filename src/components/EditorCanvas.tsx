@@ -15,6 +15,7 @@ import {
   useContextMenu,
 } from '@/components/contextMenu';
 import { clientToCanvas } from '@/editor/canvasCoords';
+import { acceptEventDrop } from '@/hooks/useEventDrag';
 import type { TileMapEditor } from '@/editor/TileMapEditor';
 
 type BottomToolbarProps = React.ComponentProps<typeof BottomToolbar>;
@@ -471,7 +472,7 @@ export default function EditorCanvas(props: Props) {
             canvasEditor?.setNpcDragHover(canvasX, canvasY);
           } else if (draggingEventId) {
             e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
+            acceptEventDrop(e.dataTransfer);
             canvasEditor?.setEventDragHover(canvasX, canvasY);
           }
         }

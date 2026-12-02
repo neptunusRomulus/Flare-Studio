@@ -38,6 +38,10 @@ Written before the split below, one line per provable outcome; each is true toda
   ignores that map's saved copy. Enforced by `src/editor/eventScripts.test.ts`.
 - [x] The event-script window is titled with the event name (`open_gate`), not its `scripts/open_gate.txt`
   path. Enforced by `src/components/EventDialog.test.tsx`.
+- [x] Dragging a script from the Events rail and dropping it on the map places an instance: the rail advertises
+  `effectAllowed='copy'` and the canvas accepts with `dropEffect='copy'`. Chromium refuses a drop whose
+  `dropEffect` is not allowed by `effectAllowed`, so the two sides share `EVENT_DRAG_EFFECT`. Enforced by
+  `src/hooks/useEventDrag.test.ts`.
 - [x] Random dungeon writes a host map, a hidden openings map and a rules file, and points the event at the
   host. Enforced by `src/editor/randomDungeon.test.ts` and `src/components/engine/RandomDungeonDialog.test.tsx`.
 - [x] Beginner rules keep door chunks closed (`doors_max=0`), reuse the first room's size for later rooms and
@@ -70,6 +74,7 @@ Written before the split below, one line per provable outcome; each is true toda
 | Sections: information, positioning, requirements, script form | `src/components/events/` |
 | Activation ↔ Flare mapping, instance model | `src/components/events/eventDialogModel.ts` |
 | Usage counts | `src/hooks/useEventScripts.ts` |
+| Rail-to-map drag effect shared by source and drop target (pure, tested) | `src/hooks/useEventDrag.ts` |
 | Random dungeon host, openings and rooms | `src/editor/randomDungeon.ts` |
 | Random dungeon beginner dialog | `src/components/engine/RandomDungeonDialog.tsx` |
 

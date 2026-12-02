@@ -38,7 +38,9 @@ import EventScriptForm from '@/components/events/EventScriptForm';
 import { FieldHint } from '@/components/ui/field-hint';
 import { askConfirm } from '@/components/ui/inlineConfirmCore';
 import { useRegisterDirty } from '@/context/SaveHealthContext';
-import { extraProcgenEvents } from '@/editor/procgenRules';
+import { extraProcgenEvents, PROCGEN_RULES_DIR } from '@/editor/procgenRules';
+import { RANDOM_MAP_LISTS_DIR } from '@/editor/randomMapList';
+import { listTxtUnder } from '@/hooks/useEventScripts';
 import RandomDungeonDialog from '@/components/engine/RandomDungeonDialog';
 import { parseMapHeader, type MapStyle } from '@/editor/randomDungeon';
 import { currentMapFile, dungeonRoomMapName, dungeonSlugForLink, mapStyleFrom } from '@/components/events/dungeonLink';
@@ -98,6 +100,8 @@ const EventDialog: React.FC<EventDialogProps> = ({
   const [dungeonSlug, setDungeonSlug] = useState<string | null>(null);
   const [mapStyle, setMapStyle] = useState<MapStyle>({});
   const [projectMaps, setProjectMaps] = useState<string[]>([]);
+  const [randomMapLists, setRandomMapLists] = useState<string[]>([]);
+  const [procgenRules, setProcgenRules] = useState<string[]>([]);
   const [extraRows, setExtraRows] = useState<EventExtraRow[]>([]);
 
   const isEditing = editingEventId != null;
@@ -322,19 +326,22 @@ const EventDialog: React.FC<EventDialogProps> = ({
     setScriptFile(parseEventScript(file.content));
   });
 
-  // Fetch project maps when dialog opens
+  // Fetch project maps and the value lists event components point at when the dialog opens.
   useEffect(() => {
     if (!open || !currentProjectPath) return;
     let cancelled = false;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const electronAPI = (window as any).electronAPI;
-    if (electronAPI?.listMaps) {
-      electronAPI.listMaps(currentProjectPath).then((maps: string[]) => {
-        if (!cancelled) setProjectMaps(maps ?? []);
-      }).catch(() => {
-        if (!cancelled) setProjectMaps([]);
-      });
-    }
+    void Promise.all([
+      electronAPI?.listMaps ? electronAPI.listMaps(currentProjectPath).catch(() => []) : Promise.resolve([]),
+      listTxtUnder(currentProjectPath, RANDOM_MAP_LISTS_DIR),
+      listTxtUnder(currentProjectPath, PROCGEN_RULES_DIR),
+    ]).then(([maps, randomLists, rules]) => {
+      if (cancelled) return;
+      setProjectMaps(Array.isArray(maps) ? maps : []);
+      setRandomMapLists(randomLists);
+      setProcgenRules(rules);
+    });
     return () => { cancelled = true; };
   }, [open, currentProjectPath]);
 
@@ -466,7 +473,7 @@ const EventDialog: React.FC<EventDialogProps> = ({
           {isScript ? (
             <div className="space-y-3">
               {scriptError ? <div className="text-xs text-destructive">{scriptError}</div> : null}
-              <EventScriptForm file={scriptFile} onChange={setScriptFile} scripts={scripts} books={books} cutscenes={cutscenes} />
+              <EventScriptForm file={scriptFile} onChange={setScriptFile} scripts={scripts} books={books} cutscenes={cutscenes} maps={projectMaps} randomMapLists={randomMapLists} procgenRules={procgenRules} />
             </div>
           ) : (
           <>

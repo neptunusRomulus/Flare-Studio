@@ -1,5 +1,5 @@
-import { useId, useMemo, useState } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FieldHint } from '@/components/ui/field-hint';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,13 @@ import {
   eventComponentEntry,
   type EventComponentCatalogEntry,
 } from '@/editor/eventComponentCatalog';
+import {
+  fileOptions,
+  mapOptionsFromProject,
+  parseIntermapValue,
+  serializeIntermapValue,
+  type EventChoiceOption,
+} from '@/editor/eventComponentValues';
 import { STORY_FLAG_LIST_ID } from '@/editor/powers/storyFlags';
 import { PROCGEN_RULES_LIST_ID } from '@/editor/procgenRules';
 import type { EventScriptComponent } from '@/editor/eventScripts';
@@ -20,18 +27,24 @@ type Props = {
   scripts?: string[];
   books?: string[];
   cutscenes?: string[];
+  /** Raw `listMaps` names (Cave.json / Cave.txt). */
+  maps?: string[];
+  /** `maps/random/lists/*.txt` paths for intermap_random. */
+  randomMapLists?: string[];
+  /** `maps/procgen_rules/*.txt` paths for procgen_filename. */
+  procgenRules?: string[];
 };
 
 const isOn = (value: string) => /^(true|1)$/i.test(String(value || '').trim());
 
-const suggestionsFor = (
-  entry: EventComponentCatalogEntry | undefined,
-  { scripts, books, cutscenes }: Pick<Props, 'scripts' | 'books' | 'cutscenes'>,
-) => {
-  if (entry?.list === 'script') return scripts || [];
-  if (entry?.list === 'book') return books || [];
-  if (entry?.list === 'cutscene') return cutscenes || [];
-  return [];
+const stemOf = (path: string) => (String(path || '').replace(/\\/g, '/').split('/').pop() || '').replace(/\.[^.]+$/, '');
+
+const searchLabelFor = (entry: EventComponentCatalogEntry) => {
+  if (entry.list === 'script') return 'scripts';
+  if (entry.list === 'book') return 'books';
+  if (entry.list === 'cutscene') return 'cutscenes';
+  if (entry.list === 'procgen') return 'procgen files';
+  return entry.label.toLowerCase();
 };
 
 const CardShell = ({
@@ -64,13 +77,278 @@ const CardShell = ({
   </div>
 );
 
+/** Searchable card list opened from a small trigger, used for project values. */
+function ChoicePopover({
+  options,
+  value,
+  searchLabel,
+  align = 'left',
+  trigger,
+  onSelect,
+}: {
+  options: EventChoiceOption[];
+  value: string;
+  searchLabel: string;
+  align?: 'left' | 'right';
+  trigger: (_open: boolean, _toggle: () => void) => React.ReactNode;
+  onSelect: (_value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    // Capture so Escape closes the list instead of the surrounding event dialog.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [open]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((option) => {
+      const haystack = `${option.label} ${option.value} ${option.hint || ''}`.toLowerCase();
+      return q.split(/\s+/).every((part) => haystack.includes(part));
+    });
+  }, [options, query]);
+
+  const choose = (next: string) => {
+    onSelect(next);
+    setOpen(false);
+    setQuery('');
+  };
+
+  return (
+    <div ref={rootRef} className="relative inline-block max-w-full">
+      {trigger(open, () => setOpen((current) => !current))}
+      {open ? (
+        <div
+          className={`absolute z-30 mt-1 w-56 rounded-md border border-border bg-popover p-2 text-popover-foreground shadow-md ${align === 'right' ? 'right-0' : 'left-0'}`}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              setOpen(false);
+            }
+          }}
+        >
+          <div className="flex items-center gap-1.5">
+            <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <Input
+              autoFocus
+              aria-label={`Search ${searchLabel}`}
+              className="h-7 text-xs"
+              placeholder="Search…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </div>
+          <div className="mt-1.5 max-h-56 space-y-1 overflow-y-auto">
+            {filtered.length === 0 ? (
+              <p className="px-1 py-2 text-xs text-muted-foreground">No matches</p>
+            ) : (
+              filtered.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`w-full rounded-md border px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted/50 ${
+                    option.value === value ? 'border-primary/60 bg-primary/10' : 'border-border bg-muted/20'
+                  }`}
+                  onClick={() => choose(option.value)}
+                >
+                  <span className="font-medium">{option.label}</span>
+                  {option.hint && option.hint !== option.label ? (
+                    <span className="mt-0.5 block truncate text-[10px] leading-snug text-muted-foreground">
+                      {option.hint}
+                    </span>
+                  ) : null}
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function MapValueField({
+  value,
+  options,
+  index,
+  onChange,
+}: {
+  value: string;
+  options: EventChoiceOption[];
+  index: number;
+  onChange: (_value: string) => void;
+}) {
+  const parsed = parseIntermapValue(value);
+  const selected = options.find((option) => option.value.toLowerCase() === parsed.map.toLowerCase());
+  const looksLikeMap = !parsed.map || !/^-?\d+$/.test(parsed.map);
+
+  if (!options.length || !looksLikeMap) {
+    return (
+      <Input
+        aria-label={`Travels to another map value ${index + 1}`}
+        width="path"
+        className="h-7 text-xs"
+        placeholder="maps/cave.txt, 10, 12"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    );
+  }
+
+  const set = (patch: Partial<ReturnType<typeof parseIntermapValue>>) => {
+    onChange(serializeIntermapValue({ ...parsed, ...patch }));
+  };
+
+  return (
+    <>
+      <ChoicePopover
+        options={options}
+        value={parsed.map}
+        searchLabel="maps"
+        align="right"
+        onSelect={(map) => set({ map })}
+        trigger={(open, toggle) => (
+          <button
+            type="button"
+            aria-label={`Choose map ${index + 1}`}
+            aria-expanded={open}
+            className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border border-input bg-background px-2 text-xs hover:bg-muted/50"
+            onClick={toggle}
+          >
+            <span className="truncate">{selected?.label || (parsed.map ? stemOf(parsed.map) : 'Choose a map')}</span>
+            <ChevronDown className="h-3 w-3 shrink-0" />
+          </button>
+        )}
+      />
+      <Input
+        aria-label={`Map X ${index + 1}`}
+        width="num"
+        className="h-7 text-xs"
+        placeholder="X"
+        value={parsed.x}
+        onChange={(event) => set({ x: event.target.value })}
+      />
+      <Input
+        aria-label={`Map Y ${index + 1}`}
+        width="num"
+        className="h-7 text-xs"
+        placeholder="Y"
+        value={parsed.y}
+        onChange={(event) => set({ y: event.target.value })}
+      />
+      <Input
+        aria-label={`Map spawn ID ${index + 1}`}
+        width="short"
+        className="h-7 text-xs"
+        placeholder="Spawn ID"
+        value={parsed.spawn}
+        onChange={(event) => set({ spawn: event.target.value })}
+      />
+    </>
+  );
+}
+
+function FileValueField({
+  entry,
+  value,
+  options,
+  index,
+  onChange,
+}: {
+  entry: EventComponentCatalogEntry;
+  value: string;
+  options: EventChoiceOption[];
+  index: number;
+  onChange: (_value: string) => void;
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-1">
+      <Input
+        aria-label={`${entry.label} value ${index + 1}`}
+        width="full"
+        className="h-7 min-w-0 flex-1 text-xs"
+        placeholder={entry.placeholder}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {options.length ? (
+        <ChoicePopover
+          options={options}
+          value={value}
+          searchLabel={searchLabelFor(entry)}
+          align="right"
+          onSelect={onChange}
+          trigger={(open, toggle) => (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-7 w-7 shrink-0"
+              aria-label={`Browse ${entry.label} ${index + 1}`}
+              aria-expanded={open}
+              onClick={toggle}
+            >
+              <Search className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 /** Event component cards: every EventManager component, picked from a card grid. */
-export default function EventComponentsEditor({ components, onChange, scripts, books, cutscenes }: Props) {
-  const uid = useId();
+export default function EventComponentsEditor({
+  components,
+  onChange,
+  scripts,
+  books,
+  cutscenes,
+  maps,
+  randomMapLists,
+  procgenRules,
+}: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState('');
 
   const used = useMemo(() => new Set(components.map((row) => row.key)), [components]);
+
+  const mapChoices = useMemo(() => mapOptionsFromProject(maps || []), [maps]);
+  const randomListChoices = useMemo(() => fileOptions(randomMapLists || []), [randomMapLists]);
+  const scriptChoices = useMemo(() => fileOptions(scripts || []), [scripts]);
+  const bookChoices = useMemo(
+    () => [{ value: 'close', label: 'Close the book', hint: 'close' }, ...fileOptions(books || [])],
+    [books],
+  );
+  const cutsceneChoices = useMemo(() => fileOptions(cutscenes || []), [cutscenes]);
+  const procgenChoices = useMemo(() => fileOptions(procgenRules || []), [procgenRules]);
+
+  const choicesFor = (entry: EventComponentCatalogEntry): EventChoiceOption[] => {
+    if (entry.list === 'script') return scriptChoices;
+    if (entry.list === 'book') return bookChoices;
+    if (entry.list === 'cutscene') return cutsceneChoices;
+    if (entry.list === 'procgen') return procgenChoices;
+    return [];
+  };
 
   const update = (index: number, patch: Partial<EventScriptComponent>) => {
     onChange(components.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -100,17 +378,9 @@ export default function EventComponentsEditor({ components, onChange, scripts, b
     <div className="space-y-2">
       {components.map((row, index) => {
         const entry = eventComponentEntry(row.key);
-        const suggestions = suggestionsFor(entry, { scripts, books, cutscenes });
-        const localListId = `${uid}-${index}`;
-        const listId = entry?.list === 'status'
-          ? STORY_FLAG_LIST_ID
-          : entry?.list === 'procgen'
-            ? PROCGEN_RULES_LIST_ID
-            : suggestions.length
-              ? localListId
-              : undefined;
         const label = entry?.label || 'Custom component';
         const tip = entry ? `${entry.description} · ${entry.key}` : 'Add a component by its Flare key.';
+        const fileChoices = entry ? choicesFor(entry) : [];
 
         return (
           <CardShell
@@ -128,6 +398,45 @@ export default function EventComponentsEditor({ components, onChange, scripts, b
                     checked={isOn(row.value)}
                     onCheckedChange={(checked) => update(index, { value: checked ? 'true' : 'false' })}
                   />
+                ) : entry.key === 'intermap' ? (
+                  <MapValueField
+                    value={row.value}
+                    options={mapChoices}
+                    index={index}
+                    onChange={(value) => update(index, { value })}
+                  />
+                ) : entry.key === 'intermap_random' && randomListChoices.length ? (
+                  <div className="flex min-w-0 flex-1 items-center gap-1">
+                    <ChoicePopover
+                      options={randomListChoices}
+                      value={row.value}
+                      searchLabel="random map lists"
+                      align="right"
+                      onSelect={(value) => update(index, { value })}
+                      trigger={(open, toggle) => (
+                        <button
+                          type="button"
+                          aria-label={`Choose random map list ${index + 1}`}
+                          aria-expanded={open}
+                          className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border border-input bg-background px-2 text-xs hover:bg-muted/50"
+                          onClick={toggle}
+                        >
+                          <span className="truncate">
+                            {row.value ? stemOf(row.value) : 'Choose a random map list'}
+                          </span>
+                          <ChevronDown className="h-3 w-3 shrink-0" />
+                        </button>
+                      )}
+                    />
+                  </div>
+                ) : entry.list === 'script' || entry.list === 'book' || entry.list === 'cutscene' || entry.list === 'procgen' ? (
+                  <FileValueField
+                    entry={entry}
+                    value={row.value}
+                    options={fileChoices}
+                    index={index}
+                    onChange={(value) => update(index, { value })}
+                  />
                 ) : (
                   <Input
                     aria-label={`${entry.label} value ${index + 1}`}
@@ -135,7 +444,13 @@ export default function EventComponentsEditor({ components, onChange, scripts, b
                     className="h-7 text-xs"
                     type={entry.inputType === 'number' ? 'number' : undefined}
                     placeholder={entry.placeholder}
-                    list={listId}
+                    list={
+                      entry.list === 'status'
+                        ? STORY_FLAG_LIST_ID
+                        : entry.list === 'procgen'
+                          ? PROCGEN_RULES_LIST_ID
+                          : undefined
+                    }
                     value={row.value}
                     onChange={(event) => update(index, { value: event.target.value })}
                   />
@@ -163,11 +478,6 @@ export default function EventComponentsEditor({ components, onChange, scripts, b
                 />
               </>
             )}
-            {suggestions.length ? (
-              <datalist id={localListId}>
-                {suggestions.map((path) => <option key={path} value={path} />)}
-              </datalist>
-            ) : null}
           </CardShell>
         );
       })}

@@ -73,3 +73,100 @@ describe('EventComponentsEditor', () => {
     expect(onChange).toHaveBeenCalledWith([{ key: '', value: '' }]);
   });
 });
+
+describe('EventComponentsEditor smart values', () => {
+  it('offers all project maps in a searchable picker', () => {
+    const onChange = vi.fn();
+    render(
+      <EventComponentsEditor
+        components={[{ key: 'intermap', value: '' }]}
+        onChange={onChange}
+        maps={['Cave.json', 'Town.txt']}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose map 1' }));
+    fireEvent.change(screen.getByLabelText('Search maps'), { target: { value: 'cav' } });
+    expect(screen.queryByRole('button', { name: /Town/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Cave/ }));
+    expect(onChange).toHaveBeenCalledWith([{ key: 'intermap', value: 'maps/Cave.txt' }]);
+  });
+
+  it('keeps X and Y when the map changes', () => {
+    const onChange = vi.fn();
+    render(
+      <EventComponentsEditor
+        components={[{ key: 'intermap', value: 'maps/Cave.txt,4,5' }]}
+        onChange={onChange}
+        maps={['Cave.json', 'Town.txt']}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose map 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /Town/ }));
+    expect(onChange).toHaveBeenCalledWith([{ key: 'intermap', value: 'maps/Town.txt,4,5' }]);
+  });
+
+  it('offers procgen rules in a searchable picker', () => {
+    const onChange = vi.fn();
+    render(
+      <EventComponentsEditor
+        components={[{ key: 'procgen_filename', value: '' }]}
+        onChange={onChange}
+        procgenRules={['maps/procgen_rules/cave.txt']}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Browse Generates a map 1' }));
+    fireEvent.change(screen.getByLabelText('Search procgen files'), { target: { value: 'cave' } });
+    fireEvent.click(screen.getByRole('button', { name: /cave/ }));
+    expect(onChange).toHaveBeenCalledWith([{ key: 'procgen_filename', value: 'maps/procgen_rules/cave.txt' }]);
+  });
+
+  it('edits X and Y on an existing map link without losing the map', () => {
+    const onChange = vi.fn();
+    render(
+      <EventComponentsEditor
+        components={[{ key: 'intermap', value: 'maps/Cave.txt,4,5' }]}
+        onChange={onChange}
+        maps={['Cave.json']}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Map X 1'), { target: { value: '9' } });
+    expect(onChange).toHaveBeenCalledWith([{ key: 'intermap', value: 'maps/Cave.txt,9,5' }]);
+  });
+
+  it('offers random map lists in a searchable picker', () => {
+    const onChange = vi.fn();
+    render(
+      <EventComponentsEditor
+        components={[{ key: 'intermap_random', value: '' }]}
+        onChange={onChange}
+        randomMapLists={['maps/random/lists/cave.txt', 'maps/random/lists/town.txt']}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose random map list 1' }));
+    fireEvent.change(screen.getByLabelText('Search random map lists'), { target: { value: 'town' } });
+    fireEvent.click(screen.getByRole('button', { name: /town/ }));
+    expect(onChange).toHaveBeenCalledWith([{ key: 'intermap_random', value: 'maps/random/lists/town.txt' }]);
+  });
+
+  it('offers a project file picker without removing free text', () => {
+    const onChange = vi.fn();
+    render(
+      <EventComponentsEditor
+        components={[{ key: 'script', value: '' }]}
+        onChange={onChange}
+        scripts={['scripts/door.txt', 'scripts/intro.txt']}
+      />,
+    );
+
+    expect(screen.getByLabelText('Runs a script value 1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Browse Runs a script 1' }));
+    fireEvent.change(screen.getByLabelText('Search scripts'), { target: { value: 'door' } });
+    fireEvent.click(screen.getByRole('button', { name: /door/ }));
+    expect(onChange).toHaveBeenCalledWith([{ key: 'script', value: 'scripts/door.txt' }]);
+  });
+});

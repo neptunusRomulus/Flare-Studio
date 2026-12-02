@@ -12,12 +12,18 @@ export default function EventScriptForm({
   scripts,
   books,
   cutscenes,
+  maps,
+  randomMapLists,
+  procgenRules,
 }: {
   file: EventScriptFile;
   onChange: (next: EventScriptFile) => void;
   scripts?: string[];
   books?: string[];
   cutscenes?: string[];
+  maps?: string[];
+  randomMapLists?: string[];
+  procgenRules?: string[];
 }) {
   const setStep = (index: number, next: EventScriptStep) => {
     onChange({ ...file, steps: file.steps.map((step, i) => (i === index ? next : step)) });
@@ -45,6 +51,9 @@ export default function EventScriptForm({
             scripts={scripts}
             books={books}
             cutscenes={cutscenes}
+            maps={maps}
+            randomMapLists={randomMapLists}
+            procgenRules={procgenRules}
           />
         </div>
       ))}

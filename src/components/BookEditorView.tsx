@@ -26,6 +26,8 @@ import {
   type BookTextBlock,
 } from '@/editor/bookFile';
 import { useRegisterDirty } from '@/context/SaveHealthContext';
+import { PROCGEN_RULES_DIR } from '@/editor/procgenRules';
+import { RANDOM_MAP_LISTS_DIR } from '@/editor/randomMapList';
 
 export const OPEN_BOOK_EVENT = 'flare-studio:open-book';
 
@@ -81,6 +83,9 @@ const BookEditorView = ({ projectPath }: Props) => {
   const [scripts, setScripts] = useState<string[]>([]);
   const [books, setBooks] = useState<string[]>([]);
   const [cutscenes, setCutscenes] = useState<string[]>([]);
+  const [maps, setMaps] = useState<string[]>([]);
+  const [randomMapLists, setRandomMapLists] = useState<string[]>([]);
+  const [procgenRules, setProcgenRules] = useState<string[]>([]);
   const frameRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async (path: string) => {
@@ -108,10 +113,16 @@ const BookEditorView = ({ projectPath }: Props) => {
       listTxtFiles(root, 'scripts'),
       listTxtFiles(root, 'books'),
       listTxtFiles(root, 'cutscenes'),
-    ]).then(([nextScripts, nextBooks, nextCutscenes]) => {
+      listTxtFiles(root, RANDOM_MAP_LISTS_DIR),
+      listTxtFiles(root, PROCGEN_RULES_DIR),
+      window.electronAPI?.listMaps ? window.electronAPI.listMaps(root).catch(() => []) : Promise.resolve([]),
+    ]).then(([nextScripts, nextBooks, nextCutscenes, nextRandomMapLists, nextProcgenRules, nextMaps]) => {
       setScripts(nextScripts);
       setBooks(nextBooks);
       setCutscenes(nextCutscenes);
+      setRandomMapLists(nextRandomMapLists);
+      setProcgenRules(nextProcgenRules);
+      setMaps(nextMaps);
     });
   }, [root]);
 
@@ -539,6 +550,9 @@ const BookEditorView = ({ projectPath }: Props) => {
                 scripts={scripts}
                 books={books}
                 cutscenes={cutscenes}
+                maps={maps}
+                randomMapLists={randomMapLists}
+                procgenRules={procgenRules}
               />
             </div>
           ) : null}
@@ -554,6 +568,9 @@ const BookEditorView = ({ projectPath }: Props) => {
                 scripts={scripts}
                 books={books}
                 cutscenes={cutscenes}
+                maps={maps}
+                randomMapLists={randomMapLists}
+                procgenRules={procgenRules}
               />
             </div>
           ) : null}

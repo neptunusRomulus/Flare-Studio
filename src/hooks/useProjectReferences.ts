@@ -15,9 +15,11 @@ export function useProjectReferences(projectPath: string | null | undefined, kin
     load();
     const refresh = () => load(true);
     window.addEventListener('focus', refresh);
+    window.addEventListener('flare-studio:story-flags', refresh);
     return () => {
       live = false;
       window.removeEventListener('focus', refresh);
+      window.removeEventListener('flare-studio:story-flags', refresh);
     };
   }, [projectPath, kind]);
   return options;

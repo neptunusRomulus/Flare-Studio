@@ -13,7 +13,7 @@ import { EVENT_INSTANCE_KEY_SET, normalizeEventScriptPath } from '@/editor/event
 import { placedOfType } from './entityPlacementRules';
 import { applyExportLocation, updatesWithSyncedLocation } from './actorLocation';
 import { MAP_TARGET_CURSOR } from '@/components/mapTargets';
-import { SharedSlotMap, slotGroup, mergeSharedSlotLists } from './sharedSlots';
+import { SharedSlotMap, SHARED_SLOT_LAYERS, slotGroup, mergeSharedSlotLists } from './sharedSlots';
 import { classifyWheel, pinchFactor, panForZoomAt } from './wheelNav'
 import { canvasToClient, clientToCanvas } from './canvasCoords';
 import { findSlotForCellKey, mergeLegacySlotData, clearSlotCells, type SlotLike } from './slotCells';
@@ -6393,6 +6393,50 @@ export class TileMapEditor {
     }
   }
 
+  /**
+   * Older saves list the slots without a tileset on each tab: the only trace of the
+   * slot's image is a legacy `tilesets[]` entry whose file name embeds the slot id
+   * (`background_tab2_tileset_grassland.png`). Putting that entry back on the layer is
+   * not enough: the first layer switch selects the slot, finds no tileset and takes the
+   * "empty slot" path, which drops the image and leaves the palette and the painted
+   * cells blank. Give the tileset back to the slot that owns it.
+   */
+  private adoptLegacyTilesetIntoSlotTabs(layerType: string, tilesetInfo: LayerTilesetEntry): void {
+    const group = slotGroup(layerType);
+    if (group !== layerType) {
+      // Background and Object share one slot list, so an entry restored for one of them
+      // must also fill in the other when that one has no image of its own.
+      for (const member of SHARED_SLOT_LAYERS) {
+        if (member === layerType) continue;
+        if (!this.tileLayers.some((l) => l.type === member)) continue;
+        if (!this.layerTilesets.get(member)?.image) this.layerTilesets.set(member, tilesetInfo);
+      }
+    }
+
+    const tabs = this.layerTabs.get(group);
+    if (!tabs || tabs.length === 0) return;
+
+    const withoutImage = (tab: LayerTabState) => !tab.tileset || !tab.tileset.image;
+    const slotIdFromFile = /(?:^|_)tab(\d+)_/i.exec(tilesetInfo.fileName || '');
+    let tab: LayerTabState | undefined;
+    if (slotIdFromFile) {
+      const wantedId = Number(slotIdFromFile[1]);
+      tab = tabs.find((t) => t.id === wantedId && withoutImage(t));
+    }
+    if (!tab && tabs.every(withoutImage)) {
+      // Nothing identifies the slot: only one pairing is possible.
+      const activeTabId = this.layerActiveTabId.get(group);
+      tab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
+    }
+    if (!tab) return;
+
+    tab.tileset = { ...tilesetInfo };
+    if (!tab.detectedTiles) {
+      const detected = this.layerTileData.get(layerType) ?? this.layerTileData.get(group);
+      if (detected && detected.size > 0) tab.detectedTiles = new Map(detected);
+    }
+  }
+
   // Reset editor for a new project - clears all data and crash backup file
   /**
    * The project's last map was deleted: drop all map content (cells, objects, hero, history, crash backup)
@@ -6967,6 +7011,12 @@ export class TileMapEditor {
                 } else {
                   // Legacy detected tiles: do not inject into global display state
                 }
+              }
+
+              // Maps saved by older builds kept the slot list but not the slot's tileset;
+              // give the tileset back to its slot so a layer switch cannot empty it.
+              if (tilesetData.layerType) {
+                this.adoptLegacyTilesetIntoSlotTabs(tilesetData.layerType, tilesetInfo);
               }
 
               // Check if all tilesets are loaded

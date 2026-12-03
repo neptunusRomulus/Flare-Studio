@@ -26,6 +26,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   stamp and paste; erasing clears it (`clearCellSlotKey`). Object placements store `tilesetKey` on the
   `AssetRecord`, so the same gid painted from two slots keeps its own sprite rect.
 - Saved maps carry `layerCellTilesetKeys`; loading applies the saved width/height before restoring them.
+- Older maps can list their slots without the slot's tileset: the tileset survives only as a legacy `tilesets[]`
+  entry whose file name embeds the slot id (`background_tab2_...`). Loading gives that tileset back to its slot
+  (`adoptLegacyTilesetIntoSlotTabs`); otherwise the first layer switch takes the empty-slot path and drops the
+  palette and the painted cells.
 - New maps carry the project's slots over: `resetForNewProject(width, height)` copies the shared
   Background/Object `layerTabs` with fresh blank data sized to the new map (`src/editor/TileMapEditor.ts`).
   Slots are project-level, not map-level; a new map never restores painting from the previous map.

@@ -12,6 +12,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [x] Project-backed property values (status, item, class, intro voice, shared NPC file, stat key, effect id)
   offer a searchable card list and still accept a typed custom value. Enforced by
   `src/editor/npcPropertyValues.test.ts` and `src/components/NpcPropertyList.test.tsx`.
+- [x] Vendor requirements, vendor unlock requirements, loot-group status and dialogue voice/portrait also pick
+  from the project while keeping typed values. Enforced by `src/components/VendorDialogs.test.tsx` and
+  `src/components/dialogue/ChatLineDetails.test.tsx`.
 
 ## Edit NPC
 
@@ -20,6 +23,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - Properties list shows only what is set; new keys go through the searchable Add property palette (synonym
   search). Project-backed values get a small search button beside the field and pick from the project's own
   statuses, items, classes, sounds, NPC files, stats and effects. Raw Flare keys belong in Tooltips only.
+- Shop and loot requirements pick statuses from the campaign list; dialogue voice and portrait pick from
+  `soundfx/` and `images/portraits/` (`src/editor/projectReferences.ts`).
 - No engine feature may be removed, only relocated.
 
 ## Dialogue

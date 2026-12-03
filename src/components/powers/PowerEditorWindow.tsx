@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Search, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -31,6 +31,8 @@ import { displayIdentity } from '@/editor/identityRename';
 import { HintLabel } from '@/components/ui/field-hint';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { EVENT_SCRIPT_LIST_ID } from '@/hooks/useEventScripts';
+import ChoicePopover from '@/components/ui/choice-popover';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 
 export type PowerTarget = { type: 'power' | 'effect' | 'flag' | 'new'; id: string };
 
@@ -114,6 +116,8 @@ function includeChain(data: PowerProjectFiles, includes: string[] = []) {
 }
 
 const PowerEditor = ({ target, data, onClose, onOpen }: Props) => {
+  const soundOptions = useProjectReferences(data.projectPath, 'sounds');
+  const animationOptions = useProjectReferences(data.projectPath, 'animations');
   const { project, kinds, textOf, writeFile, setKind } = data;
   const power = project.powers.find((p) => p.id === target.id);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -297,8 +301,44 @@ const PowerEditor = ({ target, data, onClose, onOpen }: Props) => {
 
       <Section title="How does it look and sound?">
         <Field label="Icon" flareKey="icon"><PowerIconField kind="power" id={power.id} value={v('icon')} onChange={(next) => set('icon', next)} /></Field>
-        <Field label="Animation" flareKey="animation"><DraftInput className="h-7 text-xs" value={v('animation')} placeholder="animations/powers/…" onChange={(e) => set('animation', e.target.value || null)} /></Field>
-        <Field label="Sound" flareKey="soundfx"><DraftInput className="h-7 text-xs" value={v('soundfx')} placeholder="soundfx/powers/…" onChange={(e) => set('soundfx', e.target.value || null)} /></Field>
+        <Field label="Animation" flareKey="animation">
+          <div className="flex items-center gap-1">
+            <DraftInput className="h-7 text-xs" value={v('animation')} placeholder="animations/powers/…" onChange={(e) => set('animation', e.target.value || null)} />
+            {animationOptions.length > 0 && (
+              <ChoicePopover
+                options={animationOptions}
+                value={v('animation') || ''}
+                searchLabel="animations"
+                align="right"
+                trigger={(open, toggle) => (
+                  <Button type="button" variant="ghost" size="icon" aria-label="Choose power animation" aria-expanded={open} onClick={toggle} className="h-7 w-7 shrink-0">
+                    <Search className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+                onSelect={(value) => set('animation', value)}
+              />
+            )}
+          </div>
+        </Field>
+        <Field label="Sound" flareKey="soundfx">
+          <div className="flex items-center gap-1">
+            <DraftInput className="h-7 text-xs" value={v('soundfx')} placeholder="soundfx/powers/…" onChange={(e) => set('soundfx', e.target.value || null)} />
+            {soundOptions.length > 0 && (
+              <ChoicePopover
+                options={soundOptions}
+                value={v('soundfx') || ''}
+                searchLabel="sounds"
+                align="right"
+                trigger={(open, toggle) => (
+                  <Button type="button" variant="ghost" size="icon" aria-label="Choose power sound" aria-expanded={open} onClick={toggle} className="h-7 w-7 shrink-0">
+                    <Search className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+                onSelect={(value) => set('soundfx', value)}
+              />
+            )}
+          </div>
+        </Field>
         <Field label="Caster animation" flareKey="new_state"><DraftInput className="h-7 text-xs" value={v('new_state')} placeholder="cast, swing, shoot, instant" onChange={(e) => set('new_state', e.target.value || null)} /></Field>
       </Section>
 

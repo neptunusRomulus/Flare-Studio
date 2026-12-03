@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image as ImageIcon, Volume2 } from 'lucide-react';
+import { Image as ImageIcon, Search, Volume2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,6 +8,8 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import Tooltip from '@/components/ui/tooltip';
 import type { DialogueLine } from '@/types';
+import ChoicePopover from '@/components/ui/choice-popover';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 
 const PORTRAIT_KEYS: Array<NonNullable<DialogueLine['portraitKey']>> = [
   'portrait_him',
@@ -19,12 +21,16 @@ const PORTRAIT_KEYS: Array<NonNullable<DialogueLine['portraitKey']>> = [
 const ChatLineDetails = ({
   line,
   npc,
+  projectPath,
   onPatch,
 }: {
   line: DialogueLine;
   npc: boolean;
+  projectPath?: string | null;
   onPatch: (patch: Partial<DialogueLine>) => void;
 }) => {
+  const sounds = useProjectReferences(projectPath, 'sounds');
+  const portraits = useProjectReferences(projectPath, 'portraits');
   const defaultKey = npc ? 'portrait_him' : 'portrait_you';
   const hasMeta = Boolean(line.voice || line.portrait || line.key || (line.portraitKey && line.portraitKey !== defaultKey));
 
@@ -53,6 +59,20 @@ const ChatLineDetails = ({
             placeholder="sound id"
             onChange={(e) => onPatch({ voice: e.target.value || undefined })}
           />
+          {sounds.length > 0 && (
+            <ChoicePopover
+              options={sounds}
+              value={line.voice || ''}
+              searchLabel="sounds"
+              align="right"
+              trigger={(open, toggle) => (
+                <Button type="button" variant="ghost" size="icon" aria-label="Choose voice sound" aria-expanded={open} onClick={toggle} className="h-6 w-6 shrink-0">
+                  <Search className="h-3 w-3" />
+                </Button>
+              )}
+              onSelect={(value) => onPatch({ voice: value })}
+            />
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           <Label htmlFor={`portrait-${line.id}`} className="w-16 shrink-0 text-[11px] font-normal text-muted-foreground">Portrait</Label>
@@ -63,6 +83,20 @@ const ChatLineDetails = ({
             placeholder="image path"
             onChange={(e) => onPatch({ portrait: e.target.value || undefined })}
           />
+          {portraits.length > 0 && (
+            <ChoicePopover
+              options={portraits}
+              value={line.portrait || ''}
+              searchLabel="portraits"
+              align="right"
+              trigger={(open, toggle) => (
+                <Button type="button" variant="ghost" size="icon" aria-label="Choose portrait" aria-expanded={open} onClick={toggle} className="h-6 w-6 shrink-0">
+                  <Search className="h-3 w-3" />
+                </Button>
+              )}
+              onSelect={(value) => onPatch({ portrait: value })}
+            />
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           <Label className="w-16 shrink-0 text-[11px] font-normal text-muted-foreground">Key</Label>

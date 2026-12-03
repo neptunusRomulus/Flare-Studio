@@ -1,5 +1,5 @@
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,6 +13,9 @@ import ResizeHandle from '@/components/ResizeHandle';
 import LootChancePicker from '@/components/LootChancePicker';
 import LootRowsEditor from '@/components/LootRowsEditor';
 import { HintLabel } from '@/components/ui/field-hint';
+import ChoicePopover from '@/components/ui/choice-popover';
+import AppContext from '@/context/AppContext';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 import {
   formatLootChance,
   formatLootRow,
@@ -84,6 +87,10 @@ const CollapsibleSection = ({
 
 function LootGroupEditDialog(props: LootGroupEditDialogProps) {
   const { open, lootGroupItem, lootGroupData, itemsList = [], updateLootGroupField, onClose, onSave } = props;
+  const appContext = useContext(AppContext);
+  const projectPath = typeof appContext?.currentProjectPath === 'string' ? appContext.currentProjectPath : null;
+  const statusOptions = useProjectReferences(projectPath, 'statuses');
+  const appendStatus = (current: string, next: string) => current.trim() ? `${current.trim()}, ${next}` : next;
   const { position, size, dialogRef, handleHeaderMouseDown, handleResizeMouseDown } = useDraggableResizable({ id: 'loot_group_edit_dialog', initialWidth: 700, initialHeight: 500 });
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -407,12 +414,28 @@ function LootGroupEditDialog(props: LootGroupEditDialogProps) {
                 <div className="flex items-center gap-2">
                   <HintLabel className="text-xs font-medium text-muted-foreground" hint={"Enter a campaign status ID that must be active for this loot to drop."}>requires_status</HintLabel>
                 </div>
-                <Input
-                  value={requiresStatus}
-                  onChange={(event) => updateLootGroupField('requires_status', event.target.value)}
-                  placeholder="status id"
-                  className="h-10"
-                />
+                <div className="flex items-center gap-1">
+                  <Input
+                    value={requiresStatus}
+                    onChange={(event) => updateLootGroupField('requires_status', event.target.value)}
+                    placeholder="status id"
+                    className="h-10"
+                  />
+                  {statusOptions.length > 0 && (
+                    <ChoicePopover
+                      options={statusOptions}
+                      value=""
+                      searchLabel="statuses"
+                      align="right"
+                      trigger={(open, toggle) => (
+                        <Button type="button" variant="outline" size="icon" aria-label="Choose loot requires status" aria-expanded={open} onClick={toggle}>
+                          <Search className="h-4 w-4" />
+                        </Button>
+                      )}
+                      onSelect={(value) => updateLootGroupField('requires_status', appendStatus(requiresStatus, value))}
+                    />
+                  )}
+                </div>
               </div>
               <div className="space-y-2">
                 <div className="flex items-center gap-2">

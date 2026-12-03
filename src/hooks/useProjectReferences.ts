@@ -1,0 +1,24 @@
+import { useEffect, useState } from 'react';
+import type { ChoiceOption } from '@/components/ui/choice-popover';
+import { loadProjectList, type ProjectReferenceKind } from '@/editor/projectReferences';
+
+/** Project-backed values for one field, cached per project and kind. */
+export function useProjectReferences(projectPath: string | null | undefined, kind: ProjectReferenceKind): ChoiceOption[] {
+  const [options, setOptions] = useState<ChoiceOption[]>([]);
+  useEffect(() => {
+    let live = true;
+    const load = (force = false) => {
+      void loadProjectList(projectPath, kind, undefined, force).then((next) => {
+        if (live) setOptions(next);
+      });
+    };
+    load();
+    const refresh = () => load(true);
+    window.addEventListener('focus', refresh);
+    return () => {
+      live = false;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [projectPath, kind]);
+  return options;
+}

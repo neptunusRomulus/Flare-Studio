@@ -10,7 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import * as SliderPrimitive from '@radix-ui/react-slider';
-import { Sword, X, Save, Plus, FolderOpen, Shield, Footprints, Swords, Feather } from 'lucide-react';
+import { Sword, X, Save, Plus, FolderOpen, Shield, Footprints, Swords, Feather, Search } from 'lucide-react';
 import NameField from '@/components/NameField';
 import NpcAssetThumb from '@/components/NpcAssetThumb';
 import { statsFromStrength, strengthFromStats, strengthLabel, STRENGTH_TIERS, type StrengthTier } from '@/editor/enemyStrength';
@@ -39,6 +39,8 @@ import { SPAWN_CONDITION_KEYS } from '@/editor/enemySpawnConditions';
 import { BEHAVIOR_ICONS, enemyPropertyTooltips } from '@/components/enemies/enemyModel';
 import { EditorSection, Flag, LabelWithTooltip, MoreToggle, enemyInputCls } from '@/components/enemies/enemyFormPrimitives';
 import { HintIcon } from '@/components/ui/field-hint';
+import ChoicePopover from '@/components/ui/choice-popover';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 import { useRegisterDirty } from '@/context/SaveHealthContext';
 import {
   formatLootProperty,
@@ -100,6 +102,7 @@ const TIER_COLOR = { weak: 'text-muted-foreground', balanced: 'text-sky-500', st
 export default function EditEnemyWindow({ open, onOpenChange, enemy, onSave, projectPath = '', inline = false, showCloseConfirm = false, onCloseDecision }: EditEnemyWindowProps) {
   const { toast } = useToast();
   const itemsHook = useItems({ currentProjectPath: projectPath || null, toast, normalizeItemsForState });
+  const powerOptions = useProjectReferences(projectPath, 'powers');
   const { itemsList = [], refreshItemsList } = itemsHook;
   // The window stays mounted, so reload items each time it opens; otherwise items made after the project loaded never show up in Loot.
   useEffect(() => {
@@ -1116,6 +1119,25 @@ const [name, setName] = useState(() => enemy?.name || '');
                     setPowersList('');
                     setPowers(next);
                   }} className={`${inputCls} flex-1`} />
+                  {powerOptions.length > 0 && (
+                    <ChoicePopover
+                      options={powerOptions}
+                      value={pow.id}
+                      searchLabel="powers"
+                      align="right"
+                      trigger={(open, toggle) => (
+                        <Button type="button" variant="ghost" size="icon" aria-label={`Choose power ${index + 1}`} aria-expanded={open} onClick={toggle} className="h-7 w-7 shrink-0">
+                          <Search className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      onSelect={(value) => {
+                        const next = [...powers];
+                        next[index] = { ...next[index], id: value };
+                        setPowersList('');
+                        setPowers(next);
+                      }}
+                    />
+                  )}
                   <Input type="number" aria-label="Power chance" value={pow.chance} onChange={(e) => {
                     const next = [...powers];
                     next[index] = { ...next[index], chance: Number(e.target.value) };

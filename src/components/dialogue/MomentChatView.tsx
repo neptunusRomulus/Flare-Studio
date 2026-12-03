@@ -211,7 +211,7 @@ const Bubble = ({
 
   const actions = (
     <div className={cn('flex items-center self-center transition-opacity', confirm ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100')}>
-      <ChatLineDetails line={line} npc={npc} onPatch={onPatchLine} />
+      <ChatLineDetails line={line} npc={npc} projectPath={projectPath} onPatch={onPatchLine} />
       <Button type="button" variant="ghost" size="icon" className="h-5 w-5 cursor-grab text-muted-foreground active:cursor-grabbing" aria-label="Reorder line" {...dragHandle}>
         <GripVertical className="h-3 w-3" />
       </Button>

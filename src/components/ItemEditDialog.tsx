@@ -11,7 +11,7 @@ import Tooltip from '@/components/ui/tooltip';
 import EditorPropertyList from '@/components/EditorPropertyList';
 import { extraItemPropertyKeys, ITEM_EXTRA_CATALOG } from '@/editor/itemFileHydrate';
 import { useDraggableResizable } from '@/hooks/useDraggableResizable';
-import { Apple, Book, Box, Check, ChevronDown, ChevronRight, Coins, Folder, Gift, Hammer, Key, Layers, Save, Shield, Sparkles, Sword, Tag, Trash2, Volume2, X, Zap } from 'lucide-react';
+import { Apple, Book, Box, Check, ChevronDown, ChevronRight, Coins, Folder, Gift, Hammer, Key, Layers, Save, Search, Shield, Sparkles, Sword, Tag, Trash2, Volume2, X, Zap } from 'lucide-react';
 import { ITEM_ROLE_META, ITEM_ROLE_SELECTIONS, RESOURCE_SUBTYPE_META } from '@/editor/itemRoles'
 import { bookRelPath, DEFAULT_BOOK_TEMPLATE } from '@/editor/bookFile'
 import { OPEN_BOOK_EVENT } from '@/components/BookEditorView';
@@ -23,6 +23,8 @@ import { projectRoot } from '@/editor/projectFiles';
 import { askConfirm } from '@/components/ui/inline-confirm';
 import ResizeHandle from '@/components/ResizeHandle';
 import { FieldHint, HintIcon } from '@/components/ui/field-hint';
+import ChoicePopover from '@/components/ui/choice-popover';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 
 const EMPTY_POWER = '__empty__';
 
@@ -162,6 +164,8 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   const [powerNames, setPowerNames] = useState<Record<string, string>>({});
   const ctx = useAppContext();
   const currentProjectPath = typeof ctx.currentProjectPath === 'string' ? ctx.currentProjectPath : null;
+  const effectOptions = useProjectReferences(currentProjectPath, 'effects');
+  const soundOptions = useProjectReferences(currentProjectPath, 'sounds');
   const itemBaseline = React.useRef('');
   const itemOpen = React.useRef(false);
   const itemDeleteBusy = React.useRef(false);
@@ -678,7 +682,23 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">Crafting sound</Label>
-                <Input aria-label="Crafting sound" value={editingItem.soundfx_craft || ''} onChange={(e) => updateEditingItemField('soundfx_craft', e.target.value)} placeholder="Default" className="h-8" />
+                <div className="flex items-center gap-1">
+                  <Input aria-label="Crafting sound" value={editingItem.soundfx_craft || ''} onChange={(e) => updateEditingItemField('soundfx_craft', e.target.value)} placeholder="Default" className="h-8" />
+                  {soundOptions.length > 0 && (
+                    <ChoicePopover
+                      options={soundOptions}
+                      value={editingItem.soundfx_craft || ''}
+                      searchLabel="sounds"
+                      align="right"
+                      trigger={(open, toggle) => (
+                        <Button type="button" variant="ghost" size="icon" aria-label="Choose crafting sound" aria-expanded={open} onClick={toggle} className="h-7 w-7 shrink-0">
+                          <Search className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      onSelect={(value) => updateEditingItemField('soundfx_craft', value)}
+                    />
+                  )}
+                </div>
               </div>
               <Label className="flex items-center gap-2 text-xs font-normal text-foreground mt-6">
                 <Checkbox aria-label="Override crafting sound" className="h-4 w-4" checked={editingItem.soundfx_craft_override === true || editingItem.soundfx_craft_override === 'true'} onCheckedChange={(checked) => updateEditingItemField('soundfx_craft_override', checked === true)} />
@@ -869,12 +889,32 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
             </div>
             <div className="sm:col-span-2">
               <Label className="text-xs text-muted-foreground font-normal">Post Effect</Label>
-              <Input
-                value={editingItem.post_effect ?? ''}
-                onChange={(e) => updateEditingItemField('post_effect', e.target.value)}
-                placeholder="effect_id,delay,duration"
-                className="h-8"
-              />
+              <div className="flex items-center gap-1">
+                <Input
+                  value={editingItem.post_effect ?? ''}
+                  onChange={(e) => updateEditingItemField('post_effect', e.target.value)}
+                  placeholder="effect_id,delay,duration"
+                  className="h-8"
+                />
+                {effectOptions.length > 0 && (
+                  <ChoicePopover
+                    options={effectOptions}
+                    value=""
+                    searchLabel="effects"
+                    align="right"
+                    trigger={(open, toggle) => (
+                      <Button type="button" variant="ghost" size="icon" aria-label="Choose post effect" aria-expanded={open} onClick={toggle} className="h-7 w-7 shrink-0">
+                        <Search className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    onSelect={(value) => {
+                      const parts = String(editingItem.post_effect || '').split(',').map((part) => part.trim());
+                      parts[0] = value;
+                      updateEditingItemField('post_effect', parts.filter((part, i) => part !== '' || i === 0).join(','));
+                    }}
+                  />
+                )}
+              </div>
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Requires HP/MP State</Label>

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react';
-import { Coins, Flag, Gift, Package, Plus, Sparkles, X } from 'lucide-react';
+import { ChevronDown, Coins, Flag, Gift, Package, Plus, Search, Sparkles, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,8 @@ import AppContext from '@/context/AppContext';
 import { loadProjectTextMap } from '@/editor/projectFiles';
 import { findTurnInTarget, listMapEvents } from '@/editor/questRewards';
 import { FieldHint } from '@/components/ui/field-hint';
+import ChoicePopover from '@/components/ui/choice-popover';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 
 export type WhenDoneRewards = {
   set_status?: string;
@@ -52,6 +54,8 @@ const WhenDoneRow = ({ completeStatus, onCompleteStatusChange, rewards = {}, onR
     })();
     return () => { cancelled = true; };
   }, [projectPath, questId, completeStatus]);
+  const lootTables = useProjectReferences(projectPath, 'lootTables');
+  const itemChoices = items.map((item) => ({ value: String(item.id), label: item.name || String(item.id), hint: String(item.id) }));
   const flags = splitStatusList(completeStatus);
   const setFlags = splitStatusList(rewards.set_status);
   const itemTokens = splitStatusList(rewards.reward_item);
@@ -137,24 +141,24 @@ const WhenDoneRow = ({ completeStatus, onCompleteStatusChange, rewards = {}, onR
         <Panel onClose={() => setOpen(null)}>
           {itemTokens.map((token, index) => (
             <div key={`i-${index}`} className="flex items-center gap-1">
-              <Select
-                value={token.split(':')[0] || '__empty__'}
-                onValueChange={(value) => {
-                  const qty = token.includes(':') ? token.slice(token.indexOf(':')) : '';
-                  const next = value === '__empty__' ? '' : value;
-                  onRewardsChange({ ...rewards, reward_item: joinStatusList(itemTokens.map((entry, i) => (i === index ? `${next}${qty}` : entry))) });
-                }}
-              >
-                <SelectTrigger className="h-6 flex-1 text-[11px]">
-                  <SelectValue placeholder="Item" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__empty__">Item</SelectItem>
-                  {items.map((item) => (
-                    <SelectItem key={item.id} value={String(item.id)}>{item.name || item.id}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="min-w-0 flex-1">
+                <ChoicePopover
+                  options={itemChoices}
+                  value={token.split(':')[0] || ''}
+                  searchLabel="items"
+                  trigger={(open, toggle) => (
+                    <Button type="button" variant="outline" aria-label="Choose reward item" aria-expanded={open} onClick={toggle} className="h-6 w-full justify-between px-2 text-[11px] font-normal">
+                      <span className="truncate">{items.find((item) => String(item.id) === token.split(':')[0])?.name || token.split(':')[0] || 'Item'}</span>
+                      <ChevronDown className="ml-1 h-3 w-3 shrink-0 opacity-60" />
+                    </Button>
+                  )}
+                  onSelect={(value) => {
+                    const qty = token.includes(':') ? token.slice(token.indexOf(':')) : '';
+                    const next = value || '';
+                    onRewardsChange({ ...rewards, reward_item: joinStatusList(itemTokens.map((entry, i) => (i === index ? `${next}${qty}` : entry))) });
+                  }}
+                />
+              </div>
               <Input
                 className="h-6 w-12 text-[11px]"
                 type="number"
@@ -188,7 +192,23 @@ const WhenDoneRow = ({ completeStatus, onCompleteStatusChange, rewards = {}, onR
       )}
       {open === 'loot' && (
         <Panel onClose={() => setOpen(null)}>
-          <Input className="h-7 font-mono text-xs" value={rewards.reward_loot || ''} placeholder="loot/table.txt" onChange={(e) => onRewardsChange({ ...rewards, reward_loot: e.target.value })} />
+          <div className="flex items-center gap-1">
+            <Input className="h-7 font-mono text-xs" value={rewards.reward_loot || ''} placeholder="loot/table.txt" onChange={(e) => onRewardsChange({ ...rewards, reward_loot: e.target.value })} />
+            {lootTables.length > 0 && (
+              <ChoicePopover
+                options={lootTables}
+                value={rewards.reward_loot || ''}
+                searchLabel="loot tables"
+                align="right"
+                trigger={(open, toggle) => (
+                  <Button type="button" variant="ghost" size="icon" aria-label="Choose loot table" aria-expanded={open} onClick={toggle} className="h-7 w-7 shrink-0">
+                    <Search className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+                onSelect={(value) => onRewardsChange({ ...rewards, reward_loot: value })}
+              />
+            )}
+          </div>
         </Panel>
       )}
     </div>

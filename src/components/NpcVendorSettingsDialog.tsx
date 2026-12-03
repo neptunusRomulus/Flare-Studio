@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -9,12 +9,15 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { useDraggableResizable } from '@/hooks/useDraggableResizable';
 import { parseRandomStockCount } from '@/utils/parsers';
-import { Gift, HandCoins, Hammer, Package, Save, Sparkles, ChevronDown, X } from 'lucide-react';
+import { Gift, HandCoins, Hammer, Package, Save, Search, Sparkles, ChevronDown, X } from 'lucide-react';
 import type { ItemSummary } from '@/utils/items';
 import { parseVendorTabs, formatVendorTabs, type VendorTab } from '@/utils/npcFileUpdate';
 import NpcVendorShelves from '@/components/NpcVendorShelves';
 import ResizeHandle from '@/components/ResizeHandle';
 import { HintIcon } from '@/components/ui/field-hint';
+import ChoicePopover from '@/components/ui/choice-popover';
+import AppContext from '@/context/AppContext';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 
 /** Flare 1.15 NPC.cpp craft keys; repeatable ones take one value per line. */
 const CRAFT_FIELDS = [
@@ -62,6 +65,10 @@ const NpcVendorSettingsDialog = ({
     handleResizeMouseDown,
   } = useDraggableResizable({ id: 'npc_vendor_settings_dialog', initialWidth: 700, initialHeight: 520, minWidth: 560, minHeight: 420 });
 
+  const appContext = useContext(AppContext);
+  const projectPath = typeof appContext?.currentProjectPath === 'string' ? appContext.currentProjectPath : null;
+  const statusOptions = useProjectReferences(projectPath, 'statuses');
+  const appendStatus = (current: string, next: string) => current.trim() ? `${current.trim()}, ${next}` : next;
   const itemGroups = itemsList.filter((item) => item.role === 'loot_groups');
   const constantStockGroup = getEditingObjectProperty('constant_stock_group', '') || 'none';
   const statusStockGroup = getEditingObjectProperty('status_stock_group', '') || 'none';
@@ -204,24 +211,56 @@ const NpcVendorSettingsDialog = ({
                     Vendor Requires Status
                     <HintIcon hint={"vendor_requires_status — The player must have these statuses in order to use this NPC as a vendor."} className="w-4 h-4 text-muted-foreground cursor-pointer" />
                   </Label>
-                  <Input
-                    className="h-10 text-sm"
-                    value={getEditingObjectProperty('vendor_requires_status', '')}
-                    onChange={(e) => updateEditingObjectProperty('vendor_requires_status', e.target.value)}
-                    placeholder="e.g. hero_status"
-                  />
+                  <div className="flex items-center gap-1">
+                    <Input
+                      className="h-10 text-sm"
+                      value={getEditingObjectProperty('vendor_requires_status', '')}
+                      onChange={(e) => updateEditingObjectProperty('vendor_requires_status', e.target.value)}
+                      placeholder="e.g. hero_status"
+                    />
+                    {statusOptions.length > 0 && (
+                      <ChoicePopover
+                        options={statusOptions}
+                        value=""
+                        searchLabel="statuses"
+                        align="right"
+                        trigger={(open, toggle) => (
+                          <Button type="button" variant="ghost" size="icon" aria-label="Choose vendor requires status" aria-expanded={open} onClick={toggle} className="h-8 w-8 shrink-0">
+                            <Search className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                        onSelect={(value) => updateEditingObjectProperty('vendor_requires_status', appendStatus(getEditingObjectProperty('vendor_requires_status', ''), value))}
+                      />
+                    )}
+                  </div>
                 </div>
                 <div>
                   <Label className="flex items-center gap-2 text-sm font-medium mb-1">
                     Vendor Requires Not Status
                     <HintIcon hint={"vendor_requires_not_status — The player must not have these statuses in order to use this NPC as a vendor."} className="w-4 h-4 text-muted-foreground cursor-pointer" />
                   </Label>
-                  <Input
-                    className="h-10 text-sm"
-                    value={getEditingObjectProperty('vendor_requires_not_status', '')}
-                    onChange={(e) => updateEditingObjectProperty('vendor_requires_not_status', e.target.value)}
-                    placeholder="e.g. thief_status"
-                  />
+                  <div className="flex items-center gap-1">
+                    <Input
+                      className="h-10 text-sm"
+                      value={getEditingObjectProperty('vendor_requires_not_status', '')}
+                      onChange={(e) => updateEditingObjectProperty('vendor_requires_not_status', e.target.value)}
+                      placeholder="e.g. thief_status"
+                    />
+                    {statusOptions.length > 0 && (
+                      <ChoicePopover
+                        options={statusOptions}
+                        value=""
+                        searchLabel="statuses"
+                        align="right"
+                        trigger={(open, toggle) => (
+                          <Button type="button" variant="ghost" size="icon" aria-label="Choose vendor requires not status" aria-expanded={open} onClick={toggle} className="h-8 w-8 shrink-0">
+                            <Search className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                        onSelect={(value) => updateEditingObjectProperty('vendor_requires_not_status', appendStatus(getEditingObjectProperty('vendor_requires_not_status', ''), value))}
+                      />
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

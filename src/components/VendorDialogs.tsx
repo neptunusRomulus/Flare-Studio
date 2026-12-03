@@ -4,8 +4,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import type { ItemResourceSubtype, ItemRole } from '@/editor/itemRoles';
-import { Gift, Package, Save, Sparkles, X } from 'lucide-react';
+import { Gift, Package, Save, Search, Sparkles, X } from 'lucide-react';
 import { FieldHint, HintIcon } from '@/components/ui/field-hint';
+import ChoicePopover from '@/components/ui/choice-popover';
+import AppContext from '@/context/AppContext';
+import { useContext } from 'react';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 
 type ItemSummary = {
   id: number;
@@ -88,6 +92,9 @@ const VendorDialogs = (props: VendorDialogsProps) => {
   const vh = props.vendorHandlers;
 
   const itemsList = vs?.itemsList ?? props.itemsList ?? [];
+  const appContext = useContext(AppContext);
+  const projectPath = typeof appContext?.currentProjectPath === 'string' ? appContext.currentProjectPath : null;
+  const statusOptions = useProjectReferences(projectPath, 'statuses');
   const showVendorUnlockDialog = vs?.showVendorUnlockDialog ?? props.showVendorUnlockDialog ?? false;
   const setShowVendorUnlockDialog = vs?.setShowVendorUnlockDialog ?? props.setShowVendorUnlockDialog ?? (() => {});
   const vendorUnlockEntries = vs?.vendorUnlockEntries ?? props.vendorUnlockEntries ?? [];
@@ -147,6 +154,20 @@ const VendorDialogs = (props: VendorDialogsProps) => {
                     value={entry.requirement}
                     onChange={(e) => handleUpdateVendorUnlockRequirement(entry.id, e.target.value)}
                   />
+                  {statusOptions.length > 0 && (
+                    <ChoicePopover
+                      options={statusOptions}
+                      value={entry.requirement}
+                      searchLabel="statuses"
+                      align="right"
+                      trigger={(open, toggle) => (
+                        <Button type="button" variant="outline" size="icon" aria-label="Choose requirement status" aria-expanded={open} onClick={toggle}>
+                          <Search className="h-4 w-4" />
+                        </Button>
+                      )}
+                      onSelect={(value) => handleUpdateVendorUnlockRequirement(entry.id, value)}
+                    />
+                  )}
                   <Button
                     type="button"
                     variant="outline"

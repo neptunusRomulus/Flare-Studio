@@ -25,6 +25,14 @@ function mapNameFromIntermap(value: string): string {
   return String(value || '').replace(/^\/?(maps\/)/i, '').replace(/\.txt$/i, '');
 }
 
+type Rect = { x: number; y: number; width: number; height: number };
+
+function parseRect(value: string | string[] | undefined): Rect | null {
+  const parts = String(value ?? '').split(',').map((part) => parseInt(part.trim(), 10));
+  if (parts.length !== 4 || parts.some((part) => isNaN(part))) return null;
+  return { x: parts[0], y: parts[1], width: parts[2], height: parts[3] };
+}
+
 export type EventObjectSource = {
   properties: PropertyBag;
   name?: string;
@@ -43,10 +51,13 @@ export type EventObjectSource = {
  */
 export function eventDataFromObject(source: EventObjectSource): EventData {
   const p = source.properties || {};
-  const hotParts = String(p.hotspot || '').split(',').map(Number);
-  const hotspot = hotParts.length === 4 && hotParts.every((n) => !isNaN(n))
-    ? { x: hotParts[0], y: hotParts[1], width: hotParts[2], height: hotParts[3] }
-    : { x: 0, y: 0, width: 1, height: 1 };
+  // `hotspot=location` is how the engine and its map saver spell "the whole event area is clickable".
+  // Reading it literally would show 0,0,1,1 and a save would shrink the hotspot to that stray cell.
+  const locationRect = parseRect(p.location)
+    ?? { x: source.x ?? 0, y: source.y ?? 0, width: source.width ?? 1, height: source.height ?? 1 };
+  const hotspot = String(p.hotspot ?? '').trim().toLowerCase() === 'location'
+    ? locationRect
+    : parseRect(p.hotspot) ?? { x: 0, y: 0, width: 1, height: 1 };
 
   const itemRequirements: EventItemRequirement[] = [
     ...asList(p.requires_item).map((item) => {

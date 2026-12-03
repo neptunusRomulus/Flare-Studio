@@ -47,6 +47,23 @@ describe('eventDataFromObject', () => {
     expect(data.engine).toEqual({ chance: 40, autoSave: true, script: 'scripts/chest.txt' });
   });
 
+  it('expands a hotspot=location token into the placed area', () => {
+    const data = eventDataFromObject({
+      properties: { activate: 'on_trigger', location: '12,34,2,2', hotspot: 'location' },
+      x: 12,
+      y: 34,
+      width: 2,
+      height: 2,
+    });
+    expect(data.positioning.hotspot).toEqual({ x: 12, y: 34, width: 2, height: 2 });
+    expect(buildEventInstanceProps(data, []).hotspot).toBe('12,34,2,2');
+  });
+
+  it('uses the object rectangle for hotspot=location when no location property exists', () => {
+    const data = eventDataFromObject({ properties: { hotspot: 'location' }, x: 5, y: 6, width: 2, height: 1 });
+    expect(data.positioning.hotspot).toEqual({ x: 5, y: 6, width: 2, height: 1 });
+  });
+
   it('falls back to the new-event defaults for an empty object', () => {
     const data = eventDataFromObject({ properties: {} });
     expect(data.positioning.hotspot).toEqual({ x: 0, y: 0, width: 1, height: 1 });

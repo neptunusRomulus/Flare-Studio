@@ -1,7 +1,7 @@
 # Event editor — a placed event instance and its script file
 
 Hints, not contracts: verify against `src/` before trusting a line.
-Opened by double-clicking a placed event on the map (`src/components/EventDialog.tsx`, helper modules in
+Opened by clicking a placed event on the map (`src/components/EventDialog.tsx`, helper modules in
 `src/editor/eventScripts.ts` and `src/editor/eventFormProperties.ts`).
 
 ## What the user can do
@@ -30,6 +30,13 @@ Written before the split below, one line per provable outcome; each is true toda
 - [x] Instance keys and action keys stay apart: the map file receives only `location`, `hotspot`, `activate`,
   `requires_*`, `cooldown`/`delay`, tooltip and `script=scripts/<id>.txt`; the action components stay in the
   script file. Enforced by `src/editor/eventScripts.test.ts` ("splits instance keys from action keys").
+- [x] An instance's area survives a read and a save: `hotspot=location` opens as the placed area instead of
+  `0,0,1,1`, every placed activation writes `location` (engine components such as soundfx, power and stash
+  read the event position), and only `on_interact`/`on_trigger` write `hotspot`. Enforced by
+  `src/components/events/eventDataFromObject.test.ts` and `src/components/events/eventInstanceProps.test.ts`.
+- [x] Moving a placed event carries a custom hotspot with it (same offset) and keeps `hotspot=location`
+  tied to the area, instead of flattening the hotspot to the whole area. Enforced by
+  `src/editor/tileMap/pointerInput.test.ts`.
 - [x] Every event key flare-engine `c6772106` loads that the form has no field for is still editable and
   round-trips, including repeated values. Enforced by `src/editor/eventFormProperties.test.ts` ("round-trips
   every engine key" and "covers every event key … the form has no field for").

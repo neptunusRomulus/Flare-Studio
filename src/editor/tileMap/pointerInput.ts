@@ -630,8 +630,17 @@ export function handleEventDrag(host: PointerInputHost, x: number, y: number): v
     props.location = `${x},${y},${ev.width},${ev.height}`;
   }
   if (props.hotspot) {
-    // Keep hotspot relative: reset to event origin
-    props.hotspot = `${x},${y},${ev.width},${ev.height}`;
+    // Move a custom hotspot with the event instead of resetting it to the whole area;
+    // `hotspot=location` stays tied to the area.
+    const hotspot = String(props.hotspot).trim();
+    const parts = hotspot.split(',').map((part) => Number(part.trim()));
+    if (hotspot.toLowerCase() === 'location') {
+      props.hotspot = 'location';
+    } else if (parts.length === 4 && parts.every((value) => Number.isFinite(value))) {
+      props.hotspot = `${parts[0] + (x - ev.x)},${parts[1] + (y - ev.y)},${parts[2]},${parts[3]}`;
+    } else {
+      props.hotspot = `${x},${y},${ev.width},${ev.height}`;
+    }
   }
   updates.properties = props;
   host.updateMapObject(ev.id, updates, { recordHistory: false });

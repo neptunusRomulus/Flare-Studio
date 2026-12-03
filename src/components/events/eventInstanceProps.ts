@@ -16,7 +16,10 @@ export function buildEventInstanceProps(eventData: EventData, extraRows: EventEx
 
   if (flareActivate) props.activate = flareActivate;
   const placed = coordinates.x >= 0 && coordinates.y >= 0;
-  if (placed && ['Trigger', 'Leave'].includes(eventData.timing.activeActivation || '')) {
+  // Every event in flare-game carries its area, even on_load/static ones: the engine also uses
+  // `location` for the event's position (soundfx, power target, stash, minimap), so omitting it
+  // would move those to 0,0.
+  if (placed) {
     props.location = `${coordinates.x},${coordinates.y},${size.width},${size.height}`;
   }
   if (placed && ['Interact', 'Trigger'].includes(eventData.timing.activeActivation || '')) {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildEventInstanceProps } from '@/components/events/eventInstanceProps';
+import { buildEventInstanceUpdate } from '@/components/events/eventInstanceUpdate';
+import { eventDataFromObject } from '@/components/events/eventDataFromObject';
 import type { EventData } from '@/components/events/eventDialogModel';
 
 function eventData(patch: (data: EventData) => void = () => {}): EventData {
@@ -48,13 +50,21 @@ describe('buildEventInstanceProps', () => {
     expect(props.activate).toBe('on_trigger');
   });
 
-  it('writes only the hotspot for an Interact event and only the area for a Leave event', () => {
+  it('writes the placed area for every activation and the hotspot only where it is clickable', () => {
     const interact = buildEventInstanceProps(eventData((data) => { data.timing.activeActivation = 'Interact'; }), []);
+    expect(interact.location).toBe('12,34,2,2');
     expect(interact.hotspot).toBe('1,2,1,1');
-    expect(interact.location).toBeUndefined();
     const leave = buildEventInstanceProps(eventData((data) => { data.timing.activeActivation = 'Leave'; }), []);
     expect(leave.location).toBe('12,34,2,2');
     expect(leave.hotspot).toBeUndefined();
+  });
+
+  it('keeps the area on activations that do not use it for triggering', () => {
+    for (const activation of ['Load', 'MapExit', 'MapClear', 'Loop'] as const) {
+      const props = buildEventInstanceProps(eventData((data) => { data.timing.activeActivation = activation; }), []);
+      expect(props.location, activation).toBe('12,34,2,2');
+      expect(props.hotspot, activation).toBeUndefined();
+    }
   });
 
   it('collapses one requirement to a string and keeps several as an array', () => {
@@ -92,6 +102,23 @@ describe('buildEventInstanceProps', () => {
     expect(props.intermap).toBe('maps/dungeon_01.txt,5,6');
     expect(props.reward_loot).toBe('loot/chest.txt');
     expect(props.reward_loot_count).toBe('2,4');
+  });
+
+  it('keeps a freshly dropped event area clickable after the dialog reads and saves it', () => {
+    // What useEditorState.handlePlaceEventOnMap writes when an event is dropped on the map.
+    const dropped = { activate: 'on_trigger', location: '12,34,2,2', hotspot: 'location', script: 'scripts/chest.txt' };
+    const data = eventDataFromObject({ properties: dropped, x: 12, y: 34, width: 2, height: 2 });
+    const update = buildEventInstanceUpdate({ eventData: data, extraRows: [] });
+    expect(update.x).toBe(12);
+    expect(update.y).toBe(34);
+    expect(update.width).toBe(2);
+    expect(update.height).toBe(2);
+    expect(update.properties).toMatchObject({
+      activate: 'on_trigger',
+      location: '12,34,2,2',
+      hotspot: '12,34,2,2',
+      script: 'scripts/chest.txt',
+    });
   });
 
   it('leaves chance_exec out at 100% and merges the extra property rows', () => {

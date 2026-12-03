@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { TEMPLATE_LAYER_TYPES, importTemplateTilesets, type TilesetImportEditor } from '@/editor/importTileset';
 import { takeTemplateImport, markPreMapSlots } from '@/flare/projectTemplate';
+import { importTemplateActorArt, type TemplateActorApi } from '@/flare/templateAssets';
 import { loadingOverlay } from '@/components/loadingOverlayStore';
 import { toast } from '@/hooks/use-toast';
 
@@ -57,16 +58,30 @@ export default function usePreMapSetup({ editor, hasMap, projectPath, layersObj,
         console.warn('[Template] import failed', err);
         result = { imported: [], skipped: [], failed: [], misfit: [] };
       }
+      let art = { characters: 0, portraits: 0, sounds: 0, failed: 0, skipped: 0 };
+      const actorApi = (window as { electronAPI?: TemplateActorApi }).electronAPI;
+      if (projectPath && actorApi) {
+        try {
+          loadingOverlay.progress('template', 1, 1, 'Loading starter art…');
+          art = await importTemplateActorArt(actorApi, flarePath, projectPath);
+        } catch (err) {
+          console.warn('[Template] actor art import failed', err);
+        }
+      }
       loadingOverlay.end('template');
       try { await layersObj?.handleSetActiveLayer?.(background.id); } catch { /* ignore */ }
       try { tileset?.setTabTick?.((tick) => (tick || 0) + 1); } catch { /* ignore */ }
       if (result.imported.length > 0) {
         const notes = [
+          `${result.imported.length} tilesets`,
+          art.characters > 0 ? `${art.characters} characters` : '',
+          art.portraits > 0 ? `${art.portraits} portraits` : '',
+          art.sounds > 0 ? `${art.sounds} sounds` : '',
           result.skipped.length > 0 ? `${result.skipped.length} skipped (slot limit)` : '',
-          result.failed.length > 0 ? `${result.failed.length} failed` : '',
+          result.failed.length + art.failed > 0 ? `${result.failed.length + art.failed} failed` : '',
           result.misfit.length > 0 ? `${result.misfit.length} don't fit the tile size` : '',
         ].filter(Boolean).join(', ');
-        toast({ title: 'Template tilesets imported', description: notes || undefined });
+        toast({ title: 'Template imported', description: notes });
       } else {
         toast({ title: 'Template import failed', variant: 'destructive' });
       }

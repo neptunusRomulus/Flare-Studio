@@ -12,7 +12,9 @@ implementation detail. Verify against `src/` before trusting a line here — the
 - [ ] Starting a project from the template imports the installed Flare's fantasycore tilesets into the ground,
   object, NPC and enemy painting groups, copies the PNGs into the project's `images/tilesets/`, and a file chosen
   in a native picker (tileset upload, actor portrait) still loads. A `mods/fantasycore` that is a symlink
-  outside the install reads too.
+  outside the install reads too. The same run copies the starter actor art (every NPC look, the curated enemy
+  looks, all portraits) and a small sound kit into the project, so a new project shows real pawns without
+  depending on the installed mod.
 - [ ] Template tilesets import into the blank pre-map editor without writing a map file: saving before the first map
   is a no-op, so the project never gets an empty `untitled_map.json` or `maps/untitled_map.txt` — including after
   Play Current Map or closing the app.
@@ -58,6 +60,7 @@ implementation detail. Verify against `src/` before trusting a line here — the
 | Shell layout, dialog wiring, help targets | `src/components/AppMain.tsx` (being split, one seam per commit) |
 | Background selection and template tileset import before the first map | `src/hooks/usePreMapSetup.ts` |
 | Template tileset groups and project copies | `src/editor/importTileset.ts` (`TEMPLATE_LAYER_TYPES`) |
+| Starter actor art and sounds copied by the template | `src/flare/templateAssets.ts` (`TEMPLATE_ENEMY_LOOKS`, `TEMPLATE_SOUNDS`) |
 | Reads granted to a listing's own directory (symlinked mods) | `electron/main.cjs` (`rememberEngineDir`), `src/editor/readPaths.cjs` |
 | Save before the first map is a no-op (no phantom `untitled_map`), and a 0×0 crash draft is never exported | `src/editor/TileMapEditor.ts` (`hasMap`), `src/hooks/useManualSave.ts`, `src/flare/manualSaveExport.ts` (`hasMapGrid`), `src/hooks/useProjectBackup.ts` |
 | Read permission outside the project (Flare install, picked files) | `electron/main.cjs`, `src/editor/readPaths.cjs` |

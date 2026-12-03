@@ -25,6 +25,7 @@ import ResizeHandle from '@/components/ResizeHandle';
 import { FieldHint, HintIcon } from '@/components/ui/field-hint';
 import ChoicePopover from '@/components/ui/choice-popover';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
+import { setPowerToken } from '@/editor/itemPowerValues';
 
 const EMPTY_POWER = '__empty__';
 
@@ -664,12 +665,28 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Bonus Power Level</Label>
-              <Input
-                value={editingItem.bonus_power_level}
-                onChange={(e) => updateEditingItemField('bonus_power_level', e.target.value)}
-                placeholder="power_id,level"
-                className="h-8"
-              />
+              <div className="flex items-center gap-1">
+                <Input
+                  value={editingItem.bonus_power_level}
+                  onChange={(e) => updateEditingItemField('bonus_power_level', e.target.value)}
+                  placeholder="power_id,level"
+                  className="h-8"
+                />
+                {powerOptions.length > 0 && (
+                  <ChoicePopover
+                    options={powerOptions}
+                    value={(editingItem.bonus_power_level ?? '').split(',')[0] || ''}
+                    searchLabel="power"
+                    align="right"
+                    trigger={(open, toggle) => (
+                      <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Choose bonus power" aria-expanded={open} onClick={toggle}>
+                        <Search className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    onSelect={(value) => updateEditingItemField('bonus_power_level', setPowerToken(editingItem.bonus_power_level ?? '', 0, value))}
+                  />
+                )}
+              </div>
             </div>
           </CollapsibleSection>
         )}
@@ -804,12 +821,46 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Replace Power</Label>
-              <Input
-                value={editingItem.replace_power}
-                onChange={(e) => updateEditingItemField('replace_power', e.target.value)}
-                placeholder="old_power_id,new_power_id"
-                className="h-8"
-              />
+              <div className="flex items-center gap-1">
+                <Input
+                  value={editingItem.replace_power}
+                  onChange={(e) => updateEditingItemField('replace_power', e.target.value)}
+                  placeholder="old_power_id,new_power_id"
+                  className="h-8"
+                />
+                {powerOptions.length > 0 && (
+                  <>
+                    <Tooltip content="Old power" side="top">
+                      <ChoicePopover
+                        options={powerOptions}
+                        value={(editingItem.replace_power ?? '').split(',')[0] || ''}
+                        searchLabel="old power"
+                        align="right"
+                        trigger={(open, toggle) => (
+                          <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Choose old power" aria-expanded={open} onClick={toggle}>
+                            <Search className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                        onSelect={(value) => updateEditingItemField('replace_power', setPowerToken(editingItem.replace_power ?? '', 0, value))}
+                      />
+                    </Tooltip>
+                    <Tooltip content="New power" side="top">
+                      <ChoicePopover
+                        options={powerOptions}
+                        value={(editingItem.replace_power ?? '').split(',')[1] || ''}
+                        searchLabel="new power"
+                        align="right"
+                        trigger={(open, toggle) => (
+                          <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Choose new power" aria-expanded={open} onClick={toggle}>
+                            <Search className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                        onSelect={(value) => updateEditingItemField('replace_power', setPowerToken(editingItem.replace_power ?? '', 1, value))}
+                      />
+                    </Tooltip>
+                  </>
+                )}
+              </div>
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Script</Label>

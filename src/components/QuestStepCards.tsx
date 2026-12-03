@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { GripVertical, Plus, X } from 'lucide-react';
+import { GripVertical, Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -7,6 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import Tooltip from '@/components/ui/tooltip';
 import { InlineConfirm } from '@/components/ui/inline-confirm';
 import SearchablePalette from '@/components/ui/searchable-palette';
+import ChoicePopover, { type ChoiceOption } from '@/components/ui/choice-popover';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 import WhenDoneRow, { type WhenDoneRewards } from '@/components/WhenDoneRow';
 import useListReorder from '@/hooks/useListReorder';
 import {
@@ -31,6 +33,7 @@ type Props = {
   onChange: (steps: QuestStep[]) => void;
   ctx: QuestStepContext;
   items?: ItemOption[];
+  projectPath?: string | null;
   completeStatus?: string;
   onCompleteStatusChange?: (value: string) => void;
   rewards?: WhenDoneRewards;
@@ -43,18 +46,21 @@ const ConditionChip = ({
   chip,
   ctx,
   items,
+  options,
   onChange,
   onRemove,
 }: {
   chip: QuestConditionChip;
   ctx: QuestStepContext;
   items: ItemOption[];
+  options: ChoiceOption[];
   onChange: (chip: QuestConditionChip) => void;
   onRemove: () => void;
 }) => {
   const [editing, setEditing] = useState(!chip.value);
   const isItem = chip.kind === 'requires_item' || chip.kind === 'requires_not_item';
   const isNumber = chip.kind.includes('level') || chip.kind.includes('currency');
+  const canPick = !isItem && !isNumber && options.length > 0;
 
   return (
     <Tooltip content={chipTooltip(chip)}>
@@ -80,17 +86,35 @@ const ConditionChip = ({
                 </SelectContent>
               </Select>
             ) : (
-              <Input
-                autoFocus
-                className="h-5 w-20 border-0 bg-transparent px-1 text-[11px] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
-                type={isNumber ? 'number' : 'text'}
-                value={chip.value}
-                onChange={(e) => onChange({ ...chip, value: e.target.value })}
-                onBlur={() => setEditing(false)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') setEditing(false);
-                }}
-              />
+              <>
+                <Input
+                  autoFocus
+                  className="h-5 w-20 border-0 bg-transparent px-1 text-[11px] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                  type={isNumber ? 'number' : 'text'}
+                  value={chip.value}
+                  onChange={(e) => onChange({ ...chip, value: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') setEditing(false);
+                  }}
+                />
+                {canPick && (
+                  <ChoicePopover
+                    options={options}
+                    value={chip.value}
+                    searchLabel={chip.kind.includes('class') ? 'class' : 'status'}
+                    align="right"
+                    trigger={(open, toggle) => (
+                      <Button type="button" variant="ghost" size="icon" className="h-4 w-4 shrink-0" aria-label={`Choose ${chip.kind.replace(/_/g, ' ')}`} aria-expanded={open} onClick={toggle}>
+                        <Search className="h-2.5 w-2.5" />
+                      </Button>
+                    )}
+                    onSelect={(value) => {
+                      onChange({ ...chip, value });
+                      setEditing(false);
+                    }}
+                  />
+                )}
+              </>
             )}
             {isItem && (
               <Input
@@ -115,7 +139,9 @@ const ConditionChip = ({
   );
 };
 
-const QuestStepCards = ({ steps, onChange, ctx, items = [], completeStatus = '', onCompleteStatusChange, rewards = {}, onRewardsChange }: Props) => {
+const QuestStepCards = ({ steps, onChange, ctx, items = [], projectPath, completeStatus = '', onCompleteStatusChange, rewards = {}, onRewardsChange }: Props) => {
+  const statusOptions = useProjectReferences(projectPath, 'statuses');
+  const classOptions = useProjectReferences(projectPath, 'classes');
   const itemName = useMemo(() => {
     const map = new Map(items.map((item) => [String(item.id), item.name || String(item.id)]));
     return (id: string) => map.get(id) || id;
@@ -210,6 +236,7 @@ const QuestStepCards = ({ steps, onChange, ctx, items = [], completeStatus = '',
                       chip={chip}
                       ctx={labeledCtx}
                       items={items}
+                      options={chip.kind.includes('class') ? classOptions : statusOptions}
                       onChange={(nextChip) => {
                         const next = chips.map((entry) => (entry.id === chip.id ? nextChip : entry));
                         updateStep(index, applyChipsToStep(step, next));

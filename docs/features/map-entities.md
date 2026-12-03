@@ -71,6 +71,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - Events are reusable `scripts/*.txt` files (a queue of `[event]` steps: EventManager components such as
   `set_status`, `reward_*`, `loot`, `spawn`, `msg`, `cutscene`, `book`, `script`). The Events rail lists those
   files, with a usage count. Drag (or arm and drag an area) onto the map to place an instance.
+- Event Requirements pick statuses and items from searchable cards; the free-text status input and typed
+  fallback stay. Enforced by `src/components/events/EventRequirementsSection.test.tsx`.
 - The instance inspector (double-click a placed event) sets location, hotspot, `activate` (`on_trigger`,
   `on_interact`, `on_load`, `on_leave`, `on_mapexit`, `on_clear`, `static`), `requires_*`, cooldown/delay,
   tooltip and `script=`. Map export writes those instance keys plus `script=scripts/<id>.txt`, not the action

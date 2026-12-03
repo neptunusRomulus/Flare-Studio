@@ -504,6 +504,7 @@ const EventDialog: React.FC<EventDialogProps> = ({
             expandedSections={expandedSections}
             toggleSection={toggleSection}
             inventoryItems={inventoryItems}
+            projectPath={currentProjectPath}
             addStatusRequirement={addStatusRequirement}
             updateStatusRequirement={updateStatusRequirement}
             removeStatusRequirement={removeStatusRequirement}

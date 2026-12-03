@@ -31,7 +31,7 @@ type QuestEditDialogProps = {
 };
 
 const QuestEditDialog = ({ open, onOpenChange, questDraft, setQuestDraft, onSave }: QuestEditDialogProps) => {
-  const { itemsList = [] } = useAppContext() as any;
+  const { itemsList = [], currentProjectPath = null } = useAppContext() as any;
   const inventoryItems = React.useMemo(
     () => (itemsList as any[]).filter((item) => item.role !== 'loot_groups'),
     [itemsList],
@@ -174,6 +174,7 @@ const QuestEditDialog = ({ open, onOpenChange, questDraft, setQuestDraft, onSave
               completeStatus,
             }}
             items={inventoryItems.map((item: any) => ({ id: String(item.id), name: item.name || item.fileName || String(item.id) }))}
+            projectPath={currentProjectPath}
             completeStatus={questDraft.complete_status}
             onCompleteStatusChange={(value) => setQuestDraft((prev) => ({ ...prev, complete_status: value }))}
             rewards={questDraft.when_done || {}}

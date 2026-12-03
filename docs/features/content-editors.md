@@ -10,10 +10,11 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   merge helpers, fixtures in `tests/fixtures/`).
 - [ ] A power `script=` is written as `trigger,filename` and resolves against an existing `scripts/*.txt`.
 - [ ] Editing a randomizer definition does not detach the items that reference it by `randomizer_def`.
-- [x] Project references stay searchable: quest rewards pick loot tables and items, enemies pick power IDs,
-  powers pick animation/sound files, items pick post effects, crafting sounds, powers and sound FX, books
-  pick header sounds plus block statuses, and cutscenes pick header music plus scene images and sound effects.
-  Enforced by `src/editor/projectReferences.test.ts` and `src/components/WhenDoneRow.test.tsx`.
+- [x] Project references stay searchable: quest rewards pick loot tables and items, quest step status/class
+  chips pick project values, enemies pick power IDs, powers pick animation/sound files, items pick post
+  effects, crafting sounds, powers and sound FX, books pick header sounds plus block statuses, and cutscenes
+  pick header music plus scene images and sound effects. Enforced by `src/editor/projectReferences.test.ts`,
+  `src/components/QuestStepCards.test.tsx` and `src/components/WhenDoneRow.test.tsx`.
 
 ## Books
 
@@ -41,6 +42,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - Animation definitions in `animations/*.txt` are edited from Engine data → Animations. Unpacked sections use
   `render_size` and `position` on an 8-direction sheet; packed sections list `frame=` rows. The editor previews
   the selected section and direction from the project image.
+- Item `bonus_power_level` and `replace_power` keep their comma tail while picking a power; the helper is
+  `setPowerToken` in `src/editor/itemPowerValues.ts`.
 - Cutscenes in `cutscenes/*.txt` are edited on the World Settings card. The editor lists those files, keeps
   component order and INCLUDE lines, and writes the engine file (not a JSON sidecar). Header `music` picks
   from `music/`; a scene's `image` and `soundfx` pick from `images/` and `soundfx/` with a searchable card
@@ -48,6 +51,7 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 ## Quests
 
-- Multi-stage quest journals are edited as step cards; the Role center uses Moments (including Play and a
+- Multi-stage quest journals are edited as step cards; condition chips pick statuses and classes from the
+  project (`src/components/QuestStepCards.tsx`); the Role center uses Moments (including Play and a
   shop-open indicator). List and Board stay behind a toggle. "When done" rewards pick items and loot tables
   from the project and keep a typed fallback.

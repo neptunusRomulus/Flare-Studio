@@ -1,12 +1,13 @@
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
-import { X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import SearchablePalette, { type SearchablePaletteEntry } from '@/components/ui/searchable-palette';
 import DraftInput from '@/components/powers/DraftInput';
 import { Switch } from '@/components/ui/switch';
 import Tooltip from '@/components/ui/tooltip';
 import { InlineConfirm } from '@/components/ui/inline-confirm';
+import ChoicePopover, { type ChoiceOption } from '@/components/ui/choice-popover';
 
 export type EditorProperty = {
   key: string;
@@ -17,6 +18,10 @@ export type EditorProperty = {
   kind?: 'text' | 'toggle';
   /** id of a <datalist> with suggestions (e.g. Story Flags). */
   list?: string;
+  /** Project values shown in a searchable card picker beside the field. */
+  options?: ChoiceOption[];
+  /** Custom writer for a picked value; defaults to changing the field value. */
+  onPick?: (value: string) => void;
 };
 
 type Props = {
@@ -49,13 +54,29 @@ const EditorPropertyList = ({ title = 'Properties', properties, catalog, onChang
                 />
               </div>
             ) : (
-              <DraftInput
-                className="h-7 text-xs"
-                value={property.value}
-                list={property.list}
-                onChange={(event) => onChange(property.key, event.target.value)}
-                aria-label={property.label}
-              />
+              <div className="flex flex-1 items-center gap-1">
+                <DraftInput
+                  className="h-7 text-xs flex-1"
+                  value={property.value}
+                  list={property.list}
+                  onChange={(event) => onChange(property.key, event.target.value)}
+                  aria-label={property.label}
+                />
+                {property.options && property.options.length > 0 && (
+                  <ChoicePopover
+                    options={property.options}
+                    value={property.value}
+                    searchLabel={property.label.toLowerCase()}
+                    align="right"
+                    trigger={(open, toggle) => (
+                      <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" aria-label={`Choose ${property.label}`} aria-expanded={open} onClick={toggle}>
+                        <Search className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    onSelect={(value) => (property.onPick ? property.onPick(value) : onChange(property.key, value))}
+                  />
+                )}
+              </div>
             )}
             <InlineConfirm
               open={confirmKey === property.key}

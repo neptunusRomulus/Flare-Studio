@@ -49,6 +49,19 @@ describe('projectReferences', () => {
     expect((await loadProjectList('/p', 'effects', files)).map((option) => option.value)).toEqual(['burn']);
   });
 
+  it('lists cutscenes, random map lists and images', async () => {
+    const files = api({
+      '/p/cutscenes': [{ name: 'intro.txt', isDirectory: false }],
+      '/p/maps/random/lists': [{ name: 'forest.txt', isDirectory: false }],
+      '/p/images': [{ name: 'hero.png', isDirectory: false }],
+      '/p/music': [{ name: 'intro.ogg', isDirectory: false }],
+    });
+    expect((await loadProjectList('/p', 'cutscenes', files)).map((option) => option.value)).toEqual(['cutscenes/intro.txt']);
+    expect((await loadProjectList('/p', 'mapLists', files)).map((option) => option.value)).toEqual(['maps/random/lists/forest.txt']);
+    expect((await loadProjectList('/p', 'images', files)).map((option) => option.value)).toEqual(['images/hero.png']);
+    expect((await loadProjectList('/p', 'music', files)).map((option) => option.value)).toEqual(['music/intro.ogg']);
+  });
+
   it('lists hero class names from engine/classes.txt', async () => {
     const files = api({}, { '/p/engine/classes.txt': '[class]\nname=Warrior\n\n[class]\nname=Mage\n' });
     const options = await loadProjectList('/p', 'classes', files);

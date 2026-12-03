@@ -77,6 +77,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   components. Books, NPC dialogue and other `script=` fields use the same list (`event-script-suggestions`).
 - Spawn conditions pick project statuses, items and hero classes from searchable cards; numeric level and
   currency fields stay typed. Enforced by `src/components/enemies/EnemySpawnConditionsSection.test.tsx`.
+- The event inspector's “More” rows pick statuses, hero classes, cutscenes and random map lists from the same
+  cards; typed values still round-trip. Enforced by `src/components/events/EventExtraPropertiesSection.test.tsx`.
 - No second Events tab. Deleting a script file uses the `delete-project-file` IPC (Electron restart required
   after this addition).
 

@@ -536,7 +536,7 @@ const EventDialog: React.FC<EventDialogProps> = ({
             onChange={(patch) => setEventData((prev) => ({ ...prev, rewards: { ...prev.rewards, ...patch } }))}
           />
 
-          <EventExtraPropertiesSection rows={extraRows} onRowsChange={setExtraRows} />
+          <EventExtraPropertiesSection rows={extraRows} onRowsChange={setExtraRows} projectPath={currentProjectPath} />
           </>
           )}
       </EventDialogFrame>

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FieldHint, HintLabel } from '@/components/ui/field-hint';
+import ChoicePopover from '@/components/ui/choice-popover';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 import { toast } from '@/hooks/use-toast';
 import { listTxtUnder } from '@/hooks/useEventScripts';
 import { loadConfigDocument, writeProjectFiles } from '@/editor/projectFiles';
@@ -37,6 +39,9 @@ export default function CutsceneEditor() {
   const [title, setTitle] = useState('');
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  const soundOptions = useProjectReferences(root, 'sounds');
+  const musicOptions = useProjectReferences(root, 'music');
+  const imageOptions = useProjectReferences(root, 'images');
 
   useEffect(() => {
     if (!root) { setPaths([]); setFiles({}); setOriginal([]); setSelected(''); setRemoved([]); setDirty(false); return; }
@@ -192,7 +197,23 @@ export default function CutsceneEditor() {
           </div>
           <div className="flex flex-wrap items-center gap-1">
             <HintLabel className="text-xs font-normal w-36 shrink-0" hint="Music file played during the cutscene.">music</HintLabel>
-            <Input width="path" className="h-7 text-xs" aria-label="music" value={file.music} onChange={(e) => write({ ...file, music: e.target.value })} />
+            <div className="flex items-center gap-1">
+              <Input width="path" className="h-7 text-xs" aria-label="music" value={file.music} onChange={(e) => write({ ...file, music: e.target.value })} />
+              {musicOptions.length > 0 && (
+                <ChoicePopover
+                  options={musicOptions}
+                  value={file.music}
+                  searchLabel="music"
+                  align="right"
+                  trigger={(open, toggle) => (
+                    <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Choose music" aria-expanded={open} onClick={toggle}>
+                      <Search className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  onSelect={(value) => write({ ...file, music: value })}
+                />
+              )}
+            </div>
           </div>
           {file.parts.map((part, partIndex) => (
             <div key={partIndex} className="space-y-1 rounded-md border border-border p-2">
@@ -213,7 +234,37 @@ export default function CutsceneEditor() {
                   {part.components.map((row, compIndex) => (
                     <div key={compIndex} className="flex flex-wrap items-center gap-1">
                       <Input width="id" className="h-7 text-xs" list={part.kind === 'scene' ? 'cutscene-scene-keys' : 'cutscene-vscroll-keys'} aria-label={`${part.kind} ${partIndex + 1} key ${compIndex + 1}`} value={row.key} onChange={(e) => setComponent(partIndex, compIndex, { key: e.target.value })} />
-                      <Input width="path" className="h-7 text-xs" aria-label={`${part.kind} ${partIndex + 1} value ${compIndex + 1}`} value={row.value} onChange={(e) => setComponent(partIndex, compIndex, { value: e.target.value })} />
+                      <div className="flex items-center gap-1">
+                        <Input width="path" className="h-7 text-xs" aria-label={`${part.kind} ${partIndex + 1} value ${compIndex + 1}`} value={row.value} onChange={(e) => setComponent(partIndex, compIndex, { value: e.target.value })} />
+                        {row.key === 'image' && imageOptions.length > 0 && (
+                          <ChoicePopover
+                            options={imageOptions}
+                            value={row.value}
+                            searchLabel="image"
+                            align="right"
+                            trigger={(open, toggle) => (
+                              <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={`Choose ${part.kind} ${partIndex + 1} image`} aria-expanded={open} onClick={toggle}>
+                                <Search className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            onSelect={(value) => setComponent(partIndex, compIndex, { value })}
+                          />
+                        )}
+                        {(row.key === 'soundfx' || row.key === 'music') && soundOptions.length > 0 && (
+                          <ChoicePopover
+                            options={soundOptions}
+                            value={row.value}
+                            searchLabel={row.key}
+                            align="right"
+                            trigger={(open, toggle) => (
+                              <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={`Choose ${part.kind} ${partIndex + 1} ${row.key}`} aria-expanded={open} onClick={toggle}>
+                                <Search className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            onSelect={(value) => setComponent(partIndex, compIndex, { value })}
+                          />
+                        )}
+                      </div>
                       <Button type="button" variant="ghost" size="sm" className="h-7 px-2" aria-label={`Remove ${part.kind} component ${compIndex + 1}`} onClick={() => setPart(partIndex, { ...part, components: part.components.filter((_, index) => index !== compIndex) })}>
                         <Trash2 className="w-3 h-3" />
                       </Button>

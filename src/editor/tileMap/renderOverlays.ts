@@ -1,5 +1,6 @@
 import type { TileLayer, Tool, MapObject } from '@/types';
 import { COLLISION_LAYER_TYPE } from './constants';
+import { drawEventBadge } from './renderDraw';
 import { MAP_TARGET_CURSOR } from '@/components/mapTargets';
 
 export interface RenderOverlaysHost {
@@ -354,18 +355,8 @@ export function drawEventDragHover(host: RenderOverlaysHost): void {
 
   host.ctx.save();
 
-  // Orange filled diamond
-  host.ctx.fillStyle = 'rgba(249, 115, 22, 0.7)';
-  host.ctx.beginPath();
-  host.ctx.moveTo(screenPos.x, screenPos.y - halfTileY);
-  host.ctx.lineTo(screenPos.x + halfTileX, screenPos.y);
-  host.ctx.lineTo(screenPos.x, screenPos.y + halfTileY);
-  host.ctx.lineTo(screenPos.x - halfTileX, screenPos.y);
-  host.ctx.closePath();
-  host.ctx.fill();
-
-  // Orange border
-  host.ctx.strokeStyle = '#ea580c';
+  // Outline the target cell, then show the notification badge that will be placed.
+  host.ctx.strokeStyle = 'rgba(249, 115, 22, 0.55)';
   host.ctx.lineWidth = Math.max(1, Math.min(2, 2 / host.zoom));
   host.ctx.beginPath();
   host.ctx.moveTo(screenPos.x, screenPos.y - halfTileY);
@@ -375,32 +366,9 @@ export function drawEventDragHover(host: RenderOverlaysHost): void {
   host.ctx.closePath();
   host.ctx.stroke();
 
-  // White clock icon at center
-  const iconSize = Math.max(8, Math.min(16, 12 * host.zoom));
-  const cx = screenPos.x;
-  const cy = screenPos.y;
-  const r = iconSize / 2;
-
-  host.ctx.strokeStyle = '#ffffff';
-  host.ctx.lineWidth = Math.max(1, Math.min(2, 1.5 * host.zoom));
-  host.ctx.lineCap = 'round';
-
-  // Clock circle
-  host.ctx.beginPath();
-  host.ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  host.ctx.stroke();
-
-  // Hour hand (12 o'clock)
-  host.ctx.beginPath();
-  host.ctx.moveTo(cx, cy);
-  host.ctx.lineTo(cx, cy - r * 0.6);
-  host.ctx.stroke();
-
-  // Minute hand (3 o'clock)
-  host.ctx.beginPath();
-  host.ctx.moveTo(cx, cy);
-  host.ctx.lineTo(cx + r * 0.5, cy);
-  host.ctx.stroke();
+  const radius = Math.max(6, Math.min(11, 8 * host.zoom));
+  const centerY = screenPos.y - Math.max(2, halfTileY * 0.25);
+  drawEventBadge(host.ctx, screenPos.x, centerY, radius, host.zoom);
 
   host.ctx.restore();
 }

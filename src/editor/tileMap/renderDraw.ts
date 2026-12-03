@@ -2,6 +2,7 @@ import type { AssetRecord, MapObject, ObjectInstance, Stamp, TileLayer } from '@
 import type { LayerTilesetEntry } from '../TileMapEditor';
 import { COLLISION_LAYER_TYPE } from './constants';
 import { tileDrawTopLeft } from '../tilesetDef';
+import { drawSpriteLayers, type SpriteLayers } from './actorSprites';
 
 export interface RenderDrawHost {
   activeEventPreview: { x: number; y: number; width: number; height: number } | null;
@@ -21,6 +22,8 @@ export interface RenderDrawHost {
   findTabForCellKey<T extends { tileset?: { fileName?: string | null } | null }>(tabs: T[], key: string | null): T | undefined;
   getActorLayerType(object: MapObject): 'npc' | 'enemy' | null;
   getLayerTilesetOrFallback(layerType: string): LayerTilesetEntry | null;
+  getActorSprite(object: MapObject): SpriteLayers | null;
+  getHeroSprite(): SpriteLayers | null;
   getObjectInstancesByLayer(layerId: string): ObjectInstance[];
   heroX: number;
   heroY: number;
@@ -548,77 +551,80 @@ export function drawEvents(host: RenderDrawHost): void {
   host.ctx.restore();
 }
 
+/** Notification badge used for event markers (placed and drag preview). */
+export function drawEventBadge(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  centerY: number,
+  radius: number,
+  zoom: number,
+): void {
+  ctx.save();
+
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+  ctx.shadowBlur = Math.max(2, 5 * zoom);
+  ctx.shadowOffsetY = Math.max(1, 1.5 * zoom);
+
+  ctx.fillStyle = '#f97316';
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(1, Math.min(2, 1.5 * zoom));
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Pointer tail to the tile so stacked badges still read as "this cell".
+  ctx.fillStyle = '#f97316';
+  ctx.beginPath();
+  ctx.moveTo(centerX - radius * 0.34, centerY + radius * 0.82);
+  ctx.lineTo(centerX, centerY + radius * 1.55);
+  ctx.lineTo(centerX + radius * 0.34, centerY + radius * 0.82);
+  ctx.closePath();
+  ctx.fill();
+
+  // White exclamation mark.
+  const barW = Math.max(1.2, radius * 0.22);
+  const barH = radius * 0.62;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(centerX - barW / 2, centerY - radius * 0.42, barW, barH, barW / 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(centerX, centerY + radius * 0.32, Math.max(1, barW * 0.62), 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
 export function drawEventPlaceholder(host: RenderDrawHost, event: MapObject): void {
   const screenPos = host.mapToScreen(event.x, event.y);
-  const halfTileX = (host.tileSizeX / 2) * host.zoom;
   const halfTileY = (host.tileSizeY / 2) * host.zoom;
 
-  host.ctx.save();
+  // Small heads-up badge instead of a whole-cell fill: the event reads as a
+  // notification pinned to the tile, not as a painted tile.
+  const radius = Math.max(6, Math.min(11, 8 * host.zoom));
+  const centerY = screenPos.y - Math.max(2, halfTileY * 0.25);
 
-  host.ctx.shadowColor = 'transparent';
-  host.ctx.shadowBlur = 0;
-
-  // Filled orange diamond
-  host.ctx.fillStyle = '#f97316';
-  host.ctx.beginPath();
-  host.ctx.moveTo(screenPos.x, screenPos.y - halfTileY);
-  host.ctx.lineTo(screenPos.x + halfTileX, screenPos.y);
-  host.ctx.lineTo(screenPos.x, screenPos.y + halfTileY);
-  host.ctx.lineTo(screenPos.x - halfTileX, screenPos.y);
-  host.ctx.closePath();
-  host.ctx.fill();
-
-  // Orange border
-  host.ctx.strokeStyle = '#ea580c';
-  host.ctx.lineWidth = Math.max(1, Math.min(2, 2 / host.zoom));
-  host.ctx.beginPath();
-  host.ctx.moveTo(screenPos.x, screenPos.y - halfTileY);
-  host.ctx.lineTo(screenPos.x + halfTileX, screenPos.y);
-  host.ctx.lineTo(screenPos.x, screenPos.y + halfTileY);
-  host.ctx.lineTo(screenPos.x - halfTileX, screenPos.y);
-  host.ctx.closePath();
-  host.ctx.stroke();
-
-  // White clock icon at center
-  const iconSize = Math.max(8, Math.min(16, 12 * host.zoom));
-  const cx = screenPos.x;
-  const cy = screenPos.y;
-  const r = iconSize / 2;
-
-  // Clock circle
-  host.ctx.strokeStyle = '#ffffff';
-  host.ctx.lineWidth = Math.max(1, Math.min(2, 1.5 * host.zoom));
-  host.ctx.beginPath();
-  host.ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  host.ctx.stroke();
-
-  // Clock hands (hour hand pointing to 12, minute hand pointing to 3)
-  host.ctx.lineCap = 'round';
-  // Hour hand (12 o'clock)
-  host.ctx.beginPath();
-  host.ctx.moveTo(cx, cy);
-  host.ctx.lineTo(cx, cy - r * 0.6);
-  host.ctx.stroke();
-  // Minute hand (3 o'clock)
-  host.ctx.beginPath();
-  host.ctx.moveTo(cx, cy);
-  host.ctx.lineTo(cx + r * 0.5, cy);
-  host.ctx.stroke();
-
-  host.ctx.restore();
+  drawEventBadge(host.ctx, screenPos.x, centerY, radius, host.zoom);
 }
 
 export function drawHeroPosition(host: RenderDrawHost): void {
-  // Draw the hero position marker as a fully orange filled cell
   const screenPos = host.mapToScreen(host.heroX, host.heroY);
   const halfTileX = (host.tileSizeX / 2) * host.zoom;
   const halfTileY = (host.tileSizeY / 2) * host.zoom;
-  
+
   host.ctx.save();
-  
+
   // Check if mouse is hovering over hero position
   const isHovering = host.hoverX === host.heroX && host.hoverY === host.heroY;
-  
+
   if (isHovering) {
     // Draw orange glow effect when hovering
     const glowLayers = [
@@ -627,14 +633,14 @@ export function drawHeroPosition(host: RenderDrawHost): void {
       { color: 'rgba(255, 107, 0, 0.3)', width: 4 },
       { color: 'rgba(255, 107, 0, 0.5)', width: 2 }
     ];
-    
+
     // Draw glow layers from largest to smallest
     glowLayers.forEach(layer => {
       host.ctx.strokeStyle = layer.color;
       host.ctx.lineWidth = Math.max(1, Math.min(layer.width, layer.width / host.zoom));
       host.ctx.shadowColor = '#ff6b00';
       host.ctx.shadowBlur = Math.max(2, Math.min(10, layer.width / host.zoom));
-      
+
       host.ctx.beginPath();
       host.ctx.moveTo(screenPos.x, screenPos.y - halfTileY); // Top
       host.ctx.lineTo(screenPos.x + halfTileX, screenPos.y); // Right
@@ -644,11 +650,18 @@ export function drawHeroPosition(host: RenderDrawHost): void {
       host.ctx.stroke();
     });
   }
-  
+
   // Reset shadow settings
   host.ctx.shadowColor = 'transparent';
   host.ctx.shadowBlur = 0;
-  
+
+  const sprite = host.getHeroSprite();
+  if (sprite) {
+    drawSpriteLayers(host.ctx, sprite, screenPos.x, screenPos.y, host.zoom);
+    host.ctx.restore();
+    return;
+  }
+
   // Draw filled orange diamond
   host.ctx.fillStyle = '#ff6b00';
   host.ctx.beginPath();
@@ -658,7 +671,7 @@ export function drawHeroPosition(host: RenderDrawHost): void {
   host.ctx.lineTo(screenPos.x - halfTileX, screenPos.y); // Left
   host.ctx.closePath();
   host.ctx.fill();
-  
+
   // Draw bright orange border
   host.ctx.strokeStyle = '#ff8c00';
   host.ctx.lineWidth = Math.max(1, Math.min(2, 2 / host.zoom));
@@ -669,10 +682,10 @@ export function drawHeroPosition(host: RenderDrawHost): void {
   host.ctx.lineTo(screenPos.x - halfTileX, screenPos.y); // Left
   host.ctx.closePath();
   host.ctx.stroke();
-  
+
   // Draw hero icon in the center
   host.drawHeroIcon(screenPos.x, screenPos.y);
-  
+
   host.ctx.restore();
 }
 
@@ -752,6 +765,15 @@ export function drawActorPlaceholder(host: RenderDrawHost, object: MapObject, ac
 
   host.ctx.shadowColor = 'transparent';
   host.ctx.shadowBlur = 0;
+
+  // The game's own sprite (first stance frame) when the actor has a look;
+  // otherwise the pink cell placeholder with a role icon.
+  const sprite = host.getActorSprite(object);
+  if (sprite) {
+    drawSpriteLayers(host.ctx, sprite, screenPos.x, screenPos.y, host.zoom);
+    host.ctx.restore();
+    return;
+  }
 
   host.ctx.fillStyle = '#ffb3b3';
   host.ctx.beginPath();

@@ -1,0 +1,449 @@
+/**
+ * Map pawns drawn with the game's own art.
+ *
+ * NPCs and enemies are drawn from the first frame of their stance animation
+ * (the same image, sprite rect and "virtual floor point" the engine uses), and
+ * the hero is drawn as the default avatar composition (feet, legs, hands, chest,
+ * head from animations/avatar/<base>/*.txt, in the order engine/hero_layers.txt
+ * gives for the south direction).
+ *
+ * Resolution is lazy: the canvas keeps drawing the old vector placeholder until
+ * a sprite image has loaded, then asks for one redraw. Every miss is cached so a
+ * missing asset is not re-read on every frame.
+ */
+import type { MapObject } from '@/types';
+import type { TemplateActorListing } from '@/flare/templateActors';
+
+export interface SpriteFrame {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Distance from the sprite's top-left to the virtual floor point (engine frame offsets). */
+  ox: number;
+  oy: number;
+}
+
+export interface SpriteLayer<TImage = HTMLImageElement> {
+  image: TImage;
+  frame: SpriteFrame;
+}
+
+export type SpriteLayers<TImage = HTMLImageElement> = SpriteLayer<TImage>[];
+
+/** Flare's direction for south, the one a map pawn faces. */
+export const SOUTH_DIRECTION = 7;
+export const DEFAULT_NPC_LOOK = 'peasant_man1';
+export const DEFAULT_ENEMY_LOOK = 'goblin';
+
+const HERO_PART_FILES: Record<string, string> = {
+  feet: 'default_feet',
+  legs: 'default_legs',
+  hands: 'default_hands',
+  chest: 'default_chest',
+};
+
+const HERO_LAYER_FALLBACK = ['feet', 'legs', 'hands', 'chest', 'head'];
+
+function frameFromParts(parts: number[]): SpriteFrame | null {
+  if (parts.length < 6) return null;
+  const [dir, index, x, y, w, h] = parts;
+  if (![dir, index, x, y, w, h].every(Number.isFinite)) return null;
+  if (w <= 0 || h <= 0) return null;
+  const ox = parts.length >= 8 && Number.isFinite(parts[6]) ? parts[6] : Math.floor(w / 2);
+  const oy = parts.length >= 8 && Number.isFinite(parts[7]) ? parts[7] : h;
+  return { x, y, w, h, ox, oy };
+}
+
+/** `frame=dir,index,x,y,w,h,offsetX,offsetY` lines, keyed by direction. */
+export function parseAnimationFrames(text: string): Map<number, SpriteFrame[]> {
+  const byDirection = new Map<number, SpriteFrame[]>();
+  let section = '';
+  let sawStance = false;
+
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const heading = line.match(/^\[([^\]]+)\]$/);
+    if (heading) {
+      section = heading[1].trim().toLowerCase();
+      if (section === 'stance') sawStance = true;
+      continue;
+    }
+    if (!line.startsWith('frame=')) continue;
+    if (sawStance && section !== 'stance') continue;
+    const parts = line.slice(6).split(',').map((p) => Number(p.trim()));
+    const frame = frameFromParts(parts);
+    if (!frame) continue;
+    const direction = parts[0];
+    const list = byDirection.get(direction) ?? [];
+    list.push(frame);
+    byDirection.set(direction, list);
+  }
+  return byDirection;
+}
+
+/** The frame a standing actor shows: the first stance frame of the requested direction. */
+export function firstStanceFrame(
+  frames: Map<number, SpriteFrame[]>,
+  direction = SOUTH_DIRECTION,
+): SpriteFrame | null {
+  const preferred = frames.get(direction) ?? frames.get(0);
+  if (preferred && preferred.length > 0) return preferred[0];
+  for (const list of frames.values()) if (list.length > 0) return list[0];
+  return null;
+}
+
+/** `image=` path of an animation file, relative to the mod root. */
+export function animationImagePath(text: string): string | null {
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (/^image\s*=/.test(line)) {
+      const value = line.slice(line.indexOf('=') + 1).trim();
+      if (value) return value.replace(/\\/g, '/');
+    }
+  }
+  return null;
+}
+
+/** Layer types in draw order for a direction, from engine/hero_layers.txt. */
+export function heroLayerTypes(text: string, direction = 'S'): string[] | null {
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line.toLowerCase().startsWith('layer=')) continue;
+    const [dir, ...types] = line.slice(6).split(',').map((p) => p.trim());
+    if (dir.toUpperCase() !== direction.toUpperCase()) continue;
+    const named = types.filter(Boolean);
+    if (named.length > 0) return named;
+  }
+  return null;
+}
+
+/** Default hero body and head from the first option in engine/hero_options.txt. */
+export function heroBaseAndHead(text: string): { base: string; head: string } | null {
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!/^option\s*=/.test(line)) continue;
+    const parts = line.slice(line.indexOf('=') + 1).split(',').map((p) => p.trim());
+    if (parts.length < 3 || parts[0] !== '0' || !parts[1] || !parts[2]) continue;
+    return { base: parts[1], head: parts[2] };
+  }
+  return null;
+}
+
+/** Animation file names for an avatar layer list, skipping weapons (main/off). */
+export function heroPartFiles(types: string[], head: string): string[] {
+  const files: string[] = [];
+  for (const type of types) {
+    const lower = type.toLowerCase();
+    if (lower === 'head') {
+      if (head) files.push(head);
+      continue;
+    }
+    const file = HERO_PART_FILES[lower];
+    if (file) files.push(file);
+  }
+  return files;
+}
+
+function firstString(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed || null;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = firstString(item);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/** The look path an actor object refers to: animations first (enemies), then the thumbnail source. */
+export function actorLookPath(object: MapObject): string | null {
+  const properties = (object.properties || {}) as Record<string, unknown>;
+  return firstString(properties.animations) ?? firstString(properties.tilesetPath) ?? firstString(properties.gfx);
+}
+
+export interface ActorSpriteApi<TImage> {
+  readFile: (path: string) => Promise<string | null>;
+  readFileAsDataURL: (path: string) => Promise<string | null>;
+  loadImage: (dataUrl: string) => Promise<TImage | null>;
+  imageSize: (image: TImage) => { width: number; height: number };
+  listTemplateActors: (flarePath: string) => Promise<TemplateActorListing | null>;
+  getFlarePath: () => string | null;
+}
+
+type LoadedSprite<TImage> = { layers: SpriteLayers<TImage> | null };
+
+function normalize(path: string): string {
+  return path.replace(/\\/g, '/').replace(/\/+$/, '');
+}
+
+function isAbsolute(path: string): boolean {
+  return /^[a-zA-Z]:\//.test(path) || path.startsWith('/');
+}
+
+function join(root: string, rel: string): string {
+  const cleanRel = rel.replace(/^\.?\//, '');
+  return `${normalize(root)}/${cleanRel}`;
+}
+
+export class ActorSpriteLoader<TImage> {
+  private readonly api: ActorSpriteApi<TImage>;
+  private readonly images = new Map<string, TImage>();
+  private readonly animations = new Map<string, { frames: Map<number, SpriteFrame[]>; text: string } | null>();
+  private readonly results = new Map<string, LoadedSprite<TImage>>();
+  private readonly pending = new Set<string>();
+  private listing: Promise<TemplateActorListing | null> | null = null;
+  private listingPath: string | null | undefined;
+
+  constructor(api: ActorSpriteApi<TImage>) {
+    this.api = api;
+  }
+
+  clear(): void {
+    this.images.clear();
+    this.animations.clear();
+    this.results.clear();
+    this.pending.clear();
+    this.listing = null;
+    this.listingPath = undefined;
+  }
+
+  /** Sprite layers for an actor, or null while loading / when the look cannot be resolved. */
+  getActor(
+    kind: 'npc' | 'enemy',
+    object: MapObject,
+    projectPath: string | null,
+    onLoaded: () => void,
+  ): SpriteLayers<TImage> | null {
+    const lookPath = actorLookPath(object);
+    const key = `${kind}|${lookPath ?? ''}|${projectPath ?? ''}|${this.api.getFlarePath() ?? ''}`;
+    const cached = this.results.get(key);
+    if (cached) return cached.layers;
+    if (this.pending.has(key)) return null;
+    this.pending.add(key);
+    void this.loadActor(kind, lookPath, projectPath)
+      .then((layers) => {
+        this.results.set(key, { layers });
+        if (layers) onLoaded();
+      })
+      .catch(() => this.results.set(key, { layers: null }))
+      .finally(() => this.pending.delete(key));
+    return null;
+  }
+
+  /** Composed default hero avatar (5 layers), or null while loading / without Flare assets. */
+  getHero(projectPath: string | null, onLoaded: () => void): SpriteLayers<TImage> | null {
+    const key = `hero|${projectPath ?? ''}|${this.api.getFlarePath() ?? ''}`;
+    const cached = this.results.get(key);
+    if (cached) return cached.layers;
+    if (this.pending.has(key)) return null;
+    this.pending.add(key);
+    void this.loadHero(projectPath)
+      .then((layers) => {
+        this.results.set(key, { layers });
+        if (layers) onLoaded();
+      })
+      .catch(() => this.results.set(key, { layers: null }))
+      .finally(() => this.pending.delete(key));
+    return null;
+  }
+
+  private getListing(): Promise<TemplateActorListing | null> {
+    const flarePath = this.api.getFlarePath();
+    if (this.listing && this.listingPath === flarePath) return this.listing;
+    this.listingPath = flarePath;
+    this.listing = flarePath
+      ? this.api.listTemplateActors(flarePath).catch(() => null)
+      : Promise.resolve(null);
+    return this.listing;
+  }
+
+  private async readWithRoot(
+    relPath: string,
+    roots: Array<string | null>,
+  ): Promise<{ text: string; root: string } | null> {
+    const clean = relPath.replace(/\\/g, '/');
+    const candidates: string[] = [];
+    if (isAbsolute(clean)) {
+      candidates.push(clean);
+    } else {
+      for (const root of roots) {
+        if (root) candidates.push(join(root, clean));
+      }
+    }
+    for (const candidate of candidates) {
+      try {
+        const text = await this.api.readFile(candidate);
+        if (text != null) return { text, root: candidate.slice(0, candidate.length - clean.length - 1) };
+      } catch {
+        /* try the next root */
+      }
+    }
+    return null;
+  }
+
+  private async loadImage(paths: string[]): Promise<TImage | null> {
+    for (const path of paths) {
+      const cached = this.images.get(path);
+      if (cached) return cached;
+      try {
+        const dataUrl = await this.api.readFileAsDataURL(path);
+        if (!dataUrl) continue;
+        const image = await this.api.loadImage(dataUrl);
+        if (image) {
+          this.images.set(path, image);
+          return image;
+        }
+      } catch {
+        /* try the next path */
+      }
+    }
+    return null;
+  }
+
+  private async animationFrames(
+    relPath: string,
+    roots: Array<string | null>,
+  ): Promise<{ frames: Map<number, SpriteFrame[]>; text: string } | null> {
+    const cachedKey = `${relPath}|${roots.join('|')}`;
+    const cached = this.animations.get(cachedKey);
+    if (cached) return cached;
+    const read = await this.readWithRoot(relPath, roots);
+    if (!read) {
+      this.animations.set(cachedKey, null);
+      return null;
+    }
+    const parsed = { frames: parseAnimationFrames(read.text), text: read.text };
+    this.animations.set(cachedKey, parsed);
+    return parsed;
+  }
+
+  private async loadActor(
+    kind: 'npc' | 'enemy',
+    lookPath: string | null,
+    projectPath: string | null,
+  ): Promise<SpriteLayers<TImage> | null> {
+    const listing = await this.getListing();
+    const modDir = listing?.modDir ?? null;
+    const roots = [projectPath, modDir];
+
+    let animationPath = lookPath;
+    if (!animationPath) {
+      const defaults = kind === 'npc' ? listing?.npcLooks : listing?.enemyLooks;
+      const wanted = kind === 'npc' ? DEFAULT_NPC_LOOK : DEFAULT_ENEMY_LOOK;
+      const look = defaults?.find((l) => l.key === wanted) ?? defaults?.[0];
+      animationPath = look?.animation ?? null;
+    }
+    if (!animationPath) return null;
+
+    const extension = animationPath.split('.').pop()?.toLowerCase();
+    if (extension !== 'txt') return null;
+
+    const animation = await this.animationFrames(animationPath, roots);
+    if (!animation) return null;
+
+    const imageRel = animationImagePath(animation.text);
+    if (!imageRel) return null;
+
+    const image = await this.loadImage(
+      [projectPath, modDir].filter((r): r is string => !!r).map((root) => join(root, imageRel)),
+    );
+    if (!image) return null;
+
+    const frame = firstStanceFrame(animation.frames);
+    if (!frame) return null;
+
+    return [{ image, frame }];
+  }
+
+  private async loadHero(projectPath: string | null): Promise<SpriteLayers<TImage> | null> {
+    const listing = await this.getListing();
+    const modDir = listing?.modDir ?? null;
+    if (!modDir) return null;
+    const roots = [projectPath, modDir];
+
+    const optionsText = (await this.readWithRoot('engine/hero_options.txt', roots))?.text ?? '';
+    const baseAndHead = heroBaseAndHead(optionsText) ?? { base: 'male', head: 'head_short' };
+    const layersText = (await this.readWithRoot('engine/hero_layers.txt', roots))?.text ?? '';
+    const types = heroLayerTypes(layersText) ?? HERO_LAYER_FALLBACK;
+    const partFiles = heroPartFiles(types, baseAndHead.head);
+
+    const layers: SpriteLayers<TImage> = [];
+    for (const part of partFiles) {
+      const rel = `animations/avatar/${baseAndHead.base}/${part}.txt`;
+      const animation = await this.animationFrames(rel, roots);
+      if (!animation) continue;
+      const imageRel = animationImagePath(animation.text);
+      if (!imageRel) continue;
+      const image = await this.loadImage(
+        [projectPath, modDir].filter((r): r is string => !!r).map((root) => join(root, imageRel)),
+      );
+      if (!image) continue;
+      const frame = firstStanceFrame(animation.frames);
+      if (!frame) continue;
+      layers.push({ image, frame });
+    }
+    return layers.length > 0 ? layers : null;
+  }
+}
+
+/** Draws layered sprite frames anchored on the virtual floor point (engine semantics). */
+export function drawSpriteLayers(
+  ctx: CanvasRenderingContext2D,
+  layers: SpriteLayers,
+  centerX: number,
+  centerY: number,
+  zoom: number,
+): void {
+  for (const { image, frame } of layers) {
+    ctx.drawImage(
+      image,
+      frame.x,
+      frame.y,
+      frame.w,
+      frame.h,
+      centerX - frame.ox * zoom,
+      centerY - frame.oy * zoom,
+      frame.w * zoom,
+      frame.h * zoom,
+    );
+  }
+}
+
+/** Browser side of the loader: Image elements and the Electron file APIs. */
+export function createBrowserActorSpriteApi(): ActorSpriteApi<HTMLImageElement> | null {
+  if (typeof window === 'undefined') return null;
+  const api = window.electronAPI;
+  if (!api?.readFile || !api.readFileAsDataURL || !api.listTemplateActors) return null;
+  const listActors = api.listTemplateActors;
+  return {
+    readFile: (path) => api.readFile(path),
+    readFileAsDataURL: (path) => api.readFileAsDataURL(path),
+    loadImage: (dataUrl) =>
+      new Promise<HTMLImageElement | null>((resolve) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => resolve(null);
+        image.src = dataUrl;
+      }),
+    imageSize: (image) => ({ width: image.naturalWidth || image.width, height: image.naturalHeight || image.height }),
+    listTemplateActors: async (flarePath) => {
+      try {
+        return await listActors(flarePath);
+      } catch {
+        return null;
+      }
+    },
+    getFlarePath: () => {
+      try {
+        return localStorage.getItem('flarePath');
+      } catch {
+        return null;
+      }
+    },
+  };
+}

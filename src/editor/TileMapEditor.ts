@@ -134,6 +134,11 @@ import {
   drawTiles,
   type RenderDrawHost,
 } from './tileMap/renderDraw';
+import {
+  ActorSpriteLoader,
+  createBrowserActorSpriteApi,
+  type SpriteLayers,
+} from './tileMap/actorSprites';
 
 export interface LayerTilesetEntry {
   image: HTMLImageElement | null;
@@ -401,6 +406,7 @@ export class TileMapEditor {
   private mapHeight: number = 15;
   private mapName: string = 'Untitled Map';
   private currentProjectPath: string | null = null;
+  private actorSpriteLoader: ActorSpriteLoader<HTMLImageElement> | null = null;
   private tileSizeX: number = 192;
   private tileSizeY: number = 96;
   private orientation: 'isometric' | 'orthogonal' = 'isometric';
@@ -1993,6 +1999,28 @@ export class TileMapEditor {
     drawActorIcon(this as unknown as RenderDrawHost, centerX, centerY, actorType);
   }
 
+  private getActorSpriteLoader(): ActorSpriteLoader<HTMLImageElement> | null {
+    if (!this.actorSpriteLoader) {
+      const api = createBrowserActorSpriteApi();
+      this.actorSpriteLoader = api ? new ActorSpriteLoader(api) : null;
+    }
+    return this.actorSpriteLoader;
+  }
+
+  private getActorSprite(object: MapObject): SpriteLayers | null {
+    const actorType = this.getActorLayerType(object);
+    if (!actorType) return null;
+    const loader = this.getActorSpriteLoader();
+    if (!loader) return null;
+    return loader.getActor(actorType, object, this.currentProjectPath, () => this.draw());
+  }
+
+  private getHeroSprite(): SpriteLayers | null {
+    const loader = this.getActorSpriteLoader();
+    if (!loader) return null;
+    return loader.getHero(this.currentProjectPath, () => this.draw());
+  }
+
   private drawStampPreview(): void {
     drawStampPreview(this as unknown as RenderDrawHost);
   }
@@ -2159,6 +2187,9 @@ export class TileMapEditor {
   }
 
   public setCurrentProjectPath(path: string | null): void {
+    if (this.currentProjectPath !== path) {
+      this.actorSpriteLoader?.clear();
+    }
     this.currentProjectPath = path;
     if (!path || typeof window === 'undefined' || !window.electronAPI?.readFile) return;
     const requested = path;

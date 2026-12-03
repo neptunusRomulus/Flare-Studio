@@ -34,10 +34,6 @@ demand (see the map at the bottom). Do not paste implementation detail back into
 - Weekly: `npm run radar -- --since 7`. Monthly: `npm run radar -- --since 30 --threshold 5`, `node tools/generate-attribute-notes.cjs --check`, the gates by hand, `npm run shots`.
 - A file in the churn top five is a boundary to move, not a file to edit again.
 
-## Restart notes (state this in every report, plus what was NOT verified in the running app)
-- Renderer-only changes (`src/**`): Ctrl+R.
-- `electron/main.cjs`, `preload.js`, `electron/*.cjs`, and `src/adapters/flare/serializers.cjs` / `flareAdapter.cjs` (also loaded by the main process): full restart of `npm run electron-dev`.
-
 ## Product philosophy
 - Studio shows the user's concepts, not Flare's data model. Talker, Static and Vendor are Studio inventions, mapped onto Flare keys on save.
 - Editors are organized around the user's questions, with plain labels. Raw Flare keys belong only in Tooltips.

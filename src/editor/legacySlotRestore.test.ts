@@ -224,6 +224,68 @@ describe('opening a map whose slots lost their tileset', () => {
     expect(saved.tilesets?.some((ts) => ts.layerType === 'object' && ts.fileName === 'background_tab2_dungeon.png')).toBe(true);
   });
 
+  it('loads a tileset that names no layer onto the active slot', async () => {
+    // A map saved with an empty tilesets[] gets one synthesized from the first image in
+    // the project, and that entry carries no layerType. Skipping it left the palette
+    // and the second map's slot empty.
+    const project = legacyProject();
+    project.activeLayerId = 8;
+    project.layerTabs = { background: [{ id: 10, name: 'Tab 1', data: [0, 0, 0, 0] }] };
+    project.layerActiveTabId = { background: 10 };
+    (project as unknown as { layerCellTilesetKeys?: Record<string, Array<string | null>> }).layerCellTilesetKeys = {};
+    project.tilesets = [
+      {
+        fileName: SLOT_FILE,
+        name: 'background_tab2_tileset_grassland',
+        columns: 1,
+        rows: 1,
+        count: 1,
+        tileWidth: 192,
+        tileHeight: 96,
+        spacing: 0,
+        margin: 0,
+      },
+    ];
+    project.tilesetImages = { [SLOT_FILE]: 'data:image/png;base64,AAAA' };
+
+    const { editor } = makeEditor();
+    editor.loadProjectData(project);
+    await flush();
+
+    const slot = editor.getLayerTabs('background').find((tab) => tab.id === 10);
+    expect(slot?.tileset?.image).toBeTruthy();
+    // The slot keeps the real image file name, so export still points at a file on disk.
+    expect(slot?.tileset?.fileName).toBe(SLOT_FILE);
+    // A gid is selected, so painting is not silently blocked.
+    expect((editor as unknown as { getCurrentLayerActiveGid(): number }).getCurrentLayerActiveGid()).toBe(1);
+
+    // The layer switch that used to empty the palette keeps it.
+    editor.setActiveLayer(6);
+    editor.setActiveLayer(7);
+    editor.setActiveLayer(8);
+    expect(editor.getLayerTabs('background').find((tab) => tab.id === 10)?.tileset?.image).toBeTruthy();
+  });
+
+  it('keeps the project slots and their tilesets when a new map is created', async () => {
+    const { editor } = makeEditor();
+    editor.loadProjectData(legacyProject());
+    await flush();
+    expect(editor.getLayerTabs('background').find((tab) => tab.id === 2)?.tileset?.image).toBeTruthy();
+
+    editor.resetForNewProject(6, 6);
+    editor.setMapName('m3');
+    editor.setMapSize(6, 6);
+
+    const carried = editor.getLayerTabs('background').find((tab) => tab.id === 2);
+    expect(carried?.tileset?.image).toBeTruthy();
+    expect(carried?.data?.filter((gid) => gid > 0)).toHaveLength(0);
+
+    const saved = editor.getProjectData();
+    const savedTab = saved.layerTabs?.background?.find((entry) => entry.id === 2);
+    expect(savedTab?.tileset?.fileName).toBe(SLOT_FILE);
+    expect(Object.keys(saved.tilesetImages ?? {})).toContain(SLOT_FILE);
+  });
+
   it('saves the adopted tileset back onto the slot so it is not lost again', async () => {
     const { editor } = makeEditor();
     editor.loadProjectData(legacyProject());

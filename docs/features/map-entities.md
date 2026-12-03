@@ -30,6 +30,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   entry whose file name embeds the slot id (`background_tab2_...`). Loading gives that tileset back to its slot
   (`adoptLegacyTilesetIntoSlotTabs`); otherwise the first layer switch takes the empty-slot path and drops the
   palette and the painted cells.
+- A map whose `tilesets[]` is empty gets one synthesized from the first tileset image in the project. That entry
+  names no layer, so loading puts it on the shared Background/Object slot group and gives it to a slot; the map
+  opens paintable instead of with an empty palette, and a new map created from it keeps those slots.
 - New maps carry the project's slots over: `resetForNewProject(width, height)` copies the shared
   Background/Object `layerTabs` with fresh blank data sized to the new map (`src/editor/TileMapEditor.ts`).
   Slots are project-level, not map-level; a new map never restores painting from the previous map.

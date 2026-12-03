@@ -6430,11 +6430,35 @@ export class TileMapEditor {
     }
     if (!tab) return;
 
-    tab.tileset = { ...tilesetInfo };
+    const previous = tab.tileset;
+    tab.tileset = previous
+      ? { ...tilesetInfo, ...previous, image: previous.image ?? tilesetInfo.image }
+      : { ...tilesetInfo };
     if (!tab.detectedTiles) {
       const detected = this.layerTileData.get(layerType) ?? this.layerTileData.get(group);
       if (detected && detected.size > 0) tab.detectedTiles = new Map(detected);
     }
+
+    // Show the restored slot right away when its layer group is the one on screen.
+    const activeLayer = this.tileLayers.find((layer) => layer.id === this.activeLayerId);
+    if (activeLayer && slotGroup(activeLayer.type) === group && tab.tileset.image) {
+      this.updateCurrentTileset(activeLayer.type);
+    }
+  }
+
+  /**
+   * A tileset restored without a layer type belongs to the layer that paints tiles: maps
+   * whose tileset list was empty get one synthesized from the first image found, and that
+   * entry names no layer. Use the shared Background/Object slot group when it has slots,
+   * else the active tile layer.
+   */
+  private legacyTilesetTargetLayer(declaredLayerType?: string): string | null {
+    if (declaredLayerType) return declaredLayerType;
+    const tabbed = SHARED_SLOT_LAYERS.find((type) => (this.layerTabs.get(type)?.length ?? 0) > 0);
+    if (tabbed) return slotGroup(tabbed);
+    const activeLayer = this.tileLayers.find((layer) => layer.id === this.activeLayerId);
+    if (!activeLayer || activeLayer.type === COLLISION_LAYER_TYPE) return null;
+    return activeLayer.type;
   }
 
   // Reset editor for a new project - clears all data and crash backup file
@@ -6990,33 +7014,28 @@ export class TileMapEditor {
                 sourcePath: tilesetData.sourcePath ?? null
               };
 
-              if (tilesetData.layerType) {
-                // Per-layer tileset - store in the correct layer
-                this.layerTilesets.set(tilesetData.layerType, tilesetInfo);
-              } else {
-                // Legacy tileset: keep for debugging but do not auto-apply
+              // Store the tileset on the layer that paints tiles. Older maps list no layer
+              // type at all (the open path synthesizes one tileset from the first image),
+              // and skipping it used to leave the palette empty on those maps.
+              const targetLayer = this.legacyTilesetTargetLayer(tilesetData.layerType);
+              if (targetLayer) {
+                this.layerTilesets.set(targetLayer, tilesetInfo);
               }
 
               // Restore per-layer detected tile data if available
-              if (tilesetData.detectedTiles && Array.isArray(tilesetData.detectedTiles)) {
-
-                if (tilesetData.layerType) {
-                  // Store tiles specifically for this layer type
-                  const layerTileMap = new Map<number, { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number }>();
-                  for (const [gid, data] of tilesetData.detectedTiles) {
-                    const d = data as { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number };
-                    layerTileMap.set(gid, { sourceX: d.sourceX, sourceY: d.sourceY, width: d.width, height: d.height, originX: d.originX, originY: d.originY });
-                  }
-                  this.layerTileData.set(tilesetData.layerType, layerTileMap);
-                } else {
-                  // Legacy detected tiles: do not inject into global display state
+              if (tilesetData.detectedTiles && Array.isArray(tilesetData.detectedTiles) && targetLayer) {
+                const layerTileMap = new Map<number, { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number }>();
+                for (const [gid, data] of tilesetData.detectedTiles) {
+                  const d = data as { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number };
+                  layerTileMap.set(gid, { sourceX: d.sourceX, sourceY: d.sourceY, width: d.width, height: d.height, originX: d.originX, originY: d.originY });
                 }
+                this.layerTileData.set(targetLayer, layerTileMap);
               }
 
               // Maps saved by older builds kept the slot list but not the slot's tileset;
               // give the tileset back to its slot so a layer switch cannot empty it.
-              if (tilesetData.layerType) {
-                this.adoptLegacyTilesetIntoSlotTabs(tilesetData.layerType, tilesetInfo);
+              if (targetLayer) {
+                this.adoptLegacyTilesetIntoSlotTabs(targetLayer, tilesetInfo);
               }
 
               // Check if all tilesets are loaded

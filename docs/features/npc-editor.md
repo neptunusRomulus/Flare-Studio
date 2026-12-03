@@ -9,13 +9,17 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   fixtures must stay byte-for-byte. Enforced by `src/adapters/flare/npcRoundTrip.test.ts`.
 - [ ] A key the form does not show is reachable through the Add property palette and survives the save.
 - [ ] The first screen answers "who is this NPC" (name, appearance, roles) without opening a second tab.
+- [x] Project-backed property values (status, item, class, intro voice, shared NPC file, stat key, effect id)
+  offer a searchable card list and still accept a typed custom value. Enforced by
+  `src/editor/npcPropertyValues.test.ts` and `src/components/NpcPropertyList.test.tsx`.
 
 ## Edit NPC
 
 - Name and appearance (fantasycore picker, default sprite) are on the first screen. Roles use on/off switches;
   a reserved gear opens the Role center (Dialogue / Shop / Quest).
 - Properties list shows only what is set; new keys go through the searchable Add property palette (synonym
-  search). Raw Flare keys belong in Tooltips only.
+  search). Project-backed values get a small search button beside the field and pick from the project's own
+  statuses, items, classes, sounds, NPC files, stats and effects. Raw Flare keys belong in Tooltips only.
 - No engine feature may be removed, only relocated.
 
 ## Dialogue

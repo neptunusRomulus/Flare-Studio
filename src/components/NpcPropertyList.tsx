@@ -5,11 +5,19 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import DirectionField from '@/components/DirectionField';
-import { FolderOpen, X } from 'lucide-react';
+import { FolderOpen, Search, X } from 'lucide-react';
 import SearchablePalette from '@/components/ui/searchable-palette';
+import ChoicePopover, { type ChoiceOption } from '@/components/ui/choice-popover';
 import type { MapObject } from '@/types';
 import { parseSectionProperty, sectionsFromNpcText, type KeyValue } from '@/utils/npcFileUpdate';
 import { FieldHint } from '@/components/ui/field-hint';
+import {
+  EMPTY_NPC_VALUE_OPTIONS,
+  itemId,
+  loadNpcValueOptions,
+  readStoryFlagOptions,
+  type NpcValueOptions,
+} from '@/editor/npcPropertyValues';
 import {
   filterPropertyCatalog,
   isCustomTilesetAppearance,
@@ -186,11 +194,33 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
   const [fileEffects, setFileEffects] = useState<KeyValue[][] | undefined>();
   const [fileRenderLayers, setFileRenderLayers] = useState<KeyValue[][] | undefined>();
   const [fileAnimationSlots, setFileAnimationSlots] = useState<KeyValue[][] | undefined>();
+  const [valueOptions, setValueOptions] = useState<NpcValueOptions>(EMPTY_NPC_VALUE_OPTIONS);
 
   const tilesetPath = get('tilesetPath', '');
   const tilesetSourcePath = get('tilesetSourcePath', '');
   const customTileset = isCustomTilesetAppearance(tilesetPath, tilesetSourcePath);
   const npcFilename = get('npcFilename', '');
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!projectPath) {
+      setValueOptions(EMPTY_NPC_VALUE_OPTIONS);
+      return;
+    }
+    void loadNpcValueOptions(projectPath, npcFilename).then((next) => {
+      if (!cancelled) setValueOptions(next);
+    });
+    const refreshStatuses = () => {
+      setValueOptions((current) => ({ ...current, statuses: readStoryFlagOptions() }));
+    };
+    window.addEventListener('focus', refreshStatuses);
+    window.addEventListener('flare-studio:story-flags', refreshStatuses);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', refreshStatuses);
+      window.removeEventListener('flare-studio:story-flags', refreshStatuses);
+    };
+  }, [npcFilename, projectPath]);
 
   useEffect(() => {
     let cancelled = false;
@@ -259,6 +289,37 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
       const rest = fx.filter((e) => e.key !== key);
       return value ? [...rest, { key, value }] : rest;
     }));
+  };
+
+  const picker = (
+    label: string,
+    options: ChoiceOption[],
+    value: string,
+    onSelect: (value: string) => void,
+    align: 'left' | 'right' = 'left',
+  ) => {
+    if (options.length === 0) return null;
+    return (
+      <ChoicePopover
+        options={options}
+        value={value}
+        searchLabel={label}
+        align={align}
+        trigger={(_open, toggle) => (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 shrink-0"
+            aria-label={`Choose ${label}`}
+            onClick={toggle}
+          >
+            <Search className="w-3.5 h-3.5" />
+          </Button>
+        )}
+        onSelect={onSelect}
+      />
+    );
   };
 
   const renderCard = (card: NpcPropertyCard) => {
@@ -330,6 +391,10 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
                 applyPatch(patchListValue(key, card.index, e.target.value, editingObject.properties));
               }}
             />
+            {picker('status', valueOptions.statuses, card.values.value, (value) => {
+              const key = card.polarity === 'have_not' ? 'requires_not_status' : 'requires_status';
+              applyPatch(patchListValue(key, card.index, value, editingObject.properties));
+            })}
           </CardShell>
         );
       case 'item':
@@ -352,6 +417,11 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
                 applyPatch(patchListValue(key, card.index, encoded, editingObject.properties));
               }}
             />
+            {picker('item', valueOptions.items, itemId(card.values.value), (value) => {
+              const key = card.polarity === 'have_not' ? 'requires_not_item' : 'requires_item';
+              const encoded = card.values.qty ? `${value}:${card.values.qty}` : value;
+              applyPatch(patchListValue(key, card.index, encoded, editingObject.properties));
+            })}
             <span>×</span>
             <Input
               type="number"
@@ -385,6 +455,10 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
                 applyPatch(patchListValue(key, card.index, e.target.value, editingObject.properties));
               }}
             />
+            {picker('class', valueOptions.classes, card.values.value, (value) => {
+              const key = card.polarity === 'have_not' ? 'requires_not_class' : 'requires_class';
+              applyPatch(patchListValue(key, card.index, value, editingObject.properties));
+            })}
           </CardShell>
         );
       case 'facing':
@@ -440,6 +514,9 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
               placeholder="sound.ogg"
               onChange={(e) => applyPatch(patchListValue('vox_intro', card.index, e.target.value, editingObject.properties))}
             />
+            {picker('voice', valueOptions.sounds, card.values.file, (value) => {
+              applyPatch(patchListValue('vox_intro', card.index, value, editingObject.properties));
+            }, 'right')}
           </CardShell>
         );
       case 'include':
@@ -452,6 +529,9 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
               placeholder="npcs/base/common.txt"
               onChange={(e) => applyPatch(patchLineValue('npc_includes', card.index, e.target.value, editingObject.properties))}
             />
+            {picker('shared NPC file', valueOptions.npcs, card.values.file, (value) => {
+              applyPatch(patchLineValue('npc_includes', card.index, value, editingObject.properties));
+            }, 'right')}
             <Button
               type="button"
               variant="ghost"
@@ -569,6 +649,7 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
               placeholder="key"
               onChange={(e) => updateStat(card.index, 'key', e.target.value)}
             />
+            {picker('stat', valueOptions.stats, card.values.key, (value) => updateStat(card.index, 'key', value))}
             <span>=</span>
             <Input
               className={`${inlineInput} min-w-[5rem] font-mono text-left`}
@@ -588,6 +669,7 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
               placeholder="id"
               onChange={(e) => updateEffect(card.index, 'id', e.target.value)}
             />
+            {picker('effect', valueOptions.effects, card.values.id, (value) => updateEffect(card.index, 'id', value))}
             <Input
               className={`${inlineInput} min-w-[8rem] max-w-[14rem] font-mono text-left`}
               value={card.values.animation}
@@ -622,12 +704,14 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
               placeholder="requires status"
               onChange={(e) => updateEffect(card.index, 'requires_status', e.target.value)}
             />
+            {picker('required status', valueOptions.statuses, card.values.requires_status, (value) => updateEffect(card.index, 'requires_status', value))}
             <Input
               className={`${inlineInput} min-w-[6rem] max-w-[12rem] text-left`}
               value={card.values.requires_not_status}
               placeholder="requires not status"
               onChange={(e) => updateEffect(card.index, 'requires_not_status', e.target.value)}
             />
+            {picker('excluded status', valueOptions.statuses, card.values.requires_not_status, (value) => updateEffect(card.index, 'requires_not_status', value))}
           </CardShell>
         );
       default:

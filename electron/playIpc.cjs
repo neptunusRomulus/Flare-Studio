@@ -20,6 +20,7 @@ module.exports = function registerPlayIpc({
   rememberProjectRoot,
   isAllowedProjectPath,
   rememberEngineRoot,
+  rememberEngineDir,
   currentPathUser,
   playSessionPath,
   cleanupPlaySession,
@@ -499,7 +500,10 @@ ipcMain.handle("cancel-install-flare", async (_event, variant) => {
 ipcMain.handle("list-template-actors", async (_event, flarePath) => {
   try {
     const result = flareActorTemplate.listTemplateActors(typeof flarePath === "string" ? flarePath : "");
-    if (result.ok && result.modDir) rememberEngineRoot(path.resolve(result.modDir, "..", ".."));
+    if (result.ok && result.modDir) {
+      rememberEngineRoot(path.resolve(result.modDir, "..", ".."));
+      rememberEngineDir(result.modDir);
+    }
     return result;
   } catch (err) {
     return { ok: false, error: err.message, npcLooks: [], portraits: [], enemyLooks: [], npcs: [], enemies: [], missing: [] };
@@ -510,7 +514,10 @@ ipcMain.handle("list-template-actors", async (_event, flarePath) => {
 ipcMain.handle("list-template-tilesets", async (_event, flarePath) => {
   try {
     const result = flareTemplate.listTemplateTilesets(typeof flarePath === "string" ? flarePath : "");
-    if (result.ok) rememberEngineRoot(result.dataPath);
+    if (result.ok) {
+      rememberEngineRoot(result.dataPath);
+      rememberEngineDir(result.dir);
+    }
     return result;
   } catch (err) {
     return { ok: false, error: err.message, files: [] };

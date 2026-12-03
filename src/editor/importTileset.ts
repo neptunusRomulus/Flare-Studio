@@ -9,7 +9,7 @@ import { getStoredFlarePath } from '@/flare/flarePathStore';
 
 export const MAX_LAYER_TABS = 10;
 
-type TabLike = { id: number; tileset?: unknown };
+type TabLike = { id: number; tileset?: { sourcePath?: string | null } | null };
 
 export type TilesetImportEditor = {
   getLayerTabs: (layerType: string) => TabLike[];
@@ -145,15 +145,39 @@ export function orderTemplateTilesets<T extends { name: string }>(files: T[]): T
 
 export type TemplateImportResult = { imported: string[]; skipped: string[]; failed: string[]; misfit: string[] };
 
+/** Painting groups that get the template: ground and object layers, plus the spawn layers. */
+export const TEMPLATE_LAYER_TYPES = ['background', 'object', 'npc', 'enemy'] as const;
+
+/** Copy the PNG into the project so the map exports project-relative paths (returns the relative path). */
+async function copyTemplateTileset(
+  api: NonNullable<typeof window.electronAPI>,
+  projectPath: string | undefined,
+  entry: { name: string },
+  dataUrl: string,
+): Promise<string | null> {
+  if (!projectPath) return null;
+  const relative = `images/tilesets/${entry.name}`;
+  const target = `${projectPath.replace(/\\/g, '/').replace(/\/+$/, '')}/${relative}`;
+  try {
+    if (api.fileExists && await api.fileExists(target)) return relative;
+    if (!api.writeFileFromDataURL) return null;
+    return (await api.writeFileFromDataURL(target, dataUrl)) ? relative : null;
+  } catch (err) {
+    console.warn('[Template] Could not copy into the project', target, err);
+    return null;
+  }
+}
+
 /**
- * Import the installed Flare's fantasycore tilesets into the Background
- * layer, one tab each, until the tab limit.
+ * Import the installed Flare's fantasycore tilesets into every painting group
+ * (background, object, npc, enemy), one tab each, and copy the PNGs into the
+ * project so exported maps point at project files.
  */
 export async function importTemplateTilesets(
   editor: TilesetImportEditor,
   flarePath: string,
   projectPath?: string,
-  layerType = 'background',
+  layerTypes: readonly string[] = TEMPLATE_LAYER_TYPES,
   onProgress?: (done: number, total: number) => void,
 ): Promise<TemplateImportResult> {
   const result: TemplateImportResult = { imported: [], skipped: [], failed: [], misfit: [] };
@@ -161,30 +185,48 @@ export async function importTemplateTilesets(
   if (!api?.listTemplateTilesets || !api.readFileAsDataURL) return result;
   const listing = await api.listTemplateTilesets(flarePath);
   if (!listing.ok) return result;
-  let firstTab: number | null = null;
+  const firstTabByGroup = new Map<string, number>();
   const ordered = orderTemplateTilesets(listing.files);
   let done = 0;
   onProgress?.(0, ordered.length);
   for (const entry of ordered) {
     if (done > 0) onProgress?.(done, ordered.length);
     done++;
-    const tabId = nextEmptyTab(editor, layerType);
-    if (tabId === null) {
-      result.skipped.push(entry.name);
+    let dataUrl: string | null = null;
+    try {
+      dataUrl = await api.readFileAsDataURL(entry.path);
+    } catch (err) {
+      console.warn('[Template] Could not read', entry.name, err);
+    }
+    if (!dataUrl) {
+      result.failed.push(entry.name);
       continue;
     }
-    try {
-      const dataUrl = await api.readFileAsDataURL(entry.path);
-      if (!dataUrl) throw new Error('unreadable');
-      const { warning } = await importTilesetIntoTab(editor, layerType, tabId, fileFromDataUrl(dataUrl, entry.name), projectPath, { imagePath: entry.path, flarePath });
-      if (warning) result.misfit.push(entry.name);
-      if (firstTab === null) firstTab = tabId;
-      result.imported.push(entry.name);
-    } catch (err) {
-      console.warn('[Template] Could not import', entry.name, err);
-      result.failed.push(entry.name);
+    const copiedPath = await copyTemplateTileset(api, projectPath, entry, dataUrl);
+    const file = fileFromDataUrl(dataUrl, entry.name);
+    let placed = false;
+    for (const layerType of layerTypes) {
+      const tabId = nextEmptyTab(editor, layerType);
+      if (tabId === null) continue;
+      try {
+        const { warning } = await importTilesetIntoTab(editor, layerType, tabId, file, projectPath, {
+          imagePath: entry.path,
+          flarePath,
+        });
+        if (warning && !result.misfit.includes(entry.name)) result.misfit.push(entry.name);
+        if (copiedPath) {
+          const tab = (editor.getLayerTabs(layerType) || []).find((t) => t.id === tabId);
+          if (tab?.tileset) tab.tileset.sourcePath = copiedPath;
+        }
+        if (!firstTabByGroup.has(layerType)) firstTabByGroup.set(layerType, tabId);
+        placed = true;
+      } catch (err) {
+        console.warn('[Template] Could not import', entry.name, 'into', layerType, err);
+      }
     }
+    if (placed) result.imported.push(entry.name);
+    else result.skipped.push(entry.name);
   }
-  if (firstTab !== null) editor.setActiveLayerTab(layerType, firstTab);
+  for (const [layerType, tabId] of firstTabByGroup) editor.setActiveLayerTab(layerType, tabId);
   return result;
 }

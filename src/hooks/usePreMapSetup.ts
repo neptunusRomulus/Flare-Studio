@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { importTemplateTilesets, type TilesetImportEditor } from '@/editor/importTileset';
+import { TEMPLATE_LAYER_TYPES, importTemplateTilesets, type TilesetImportEditor } from '@/editor/importTileset';
 import { takeTemplateImport, markPreMapSlots } from '@/flare/projectTemplate';
 import { loadingOverlay } from '@/components/loadingOverlayStore';
 import { toast } from '@/hooks/use-toast';
@@ -51,7 +51,7 @@ export default function usePreMapSetup({ editor, hasMap, projectPath, layersObj,
       let result: Awaited<ReturnType<typeof importTemplateTilesets>>;
       try {
         loadingOverlay.begin('template');
-        result = await importTemplateTilesets(editor as TilesetImportEditor, flarePath, projectPath, 'background',
+        result = await importTemplateTilesets(editor as TilesetImportEditor, flarePath, projectPath, TEMPLATE_LAYER_TYPES,
           (done, total) => loadingOverlay.progress('template', done, total, 'Loading tilesets…'));
       } catch (err) {
         console.warn('[Template] import failed', err);

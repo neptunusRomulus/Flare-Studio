@@ -12,7 +12,7 @@
  */
 const fsDefault = require("fs");
 const path = require("path");
-const { isInsideRootReal } = require("./pathGuard.cjs");
+const { isInsideRoot, isInsideRootReal } = require("./pathGuard.cjs");
 
 /** Flare data roots have a mods/ folder with a known mod. */
 function looksLikeFlareDataRoot(dir, fsImpl = fsDefault) {
@@ -53,4 +53,27 @@ function isReadableOutsideProject(targetPath, { engineRoots = [], pickedFiles = 
   return real !== null && picked.has(real);
 }
 
-module.exports = { looksLikeFlareDataRoot, realFile, isReadableOutsideProject };
+/**
+ * A directory a main-process listing is about to hand to the renderer.
+ * Only a directory inside a remembered engine root may become a read root, so
+ * a symlinked mod (mods/fantasycore -> ../flare-game/mods/fantasycore) can grant
+ * its own listing without widening reads to arbitrary paths. Returns the
+ * resolved directory (the guard resolves its symlinks) or null.
+ */
+function engineListingGrant(dir, { engineRoots = [] } = {}) {
+  if (typeof dir !== "string" || !dir) return null;
+  const resolved = path.resolve(dir);
+  let isDirectory = false;
+  try {
+    isDirectory = fsDefault.statSync(resolved).isDirectory();
+  } catch {
+    return null;
+  }
+  if (!isDirectory) return null;
+  for (const root of engineRoots) {
+    if (isInsideRoot(root, resolved) || isInsideRootReal(root, resolved)) return resolved;
+  }
+  return null;
+}
+
+module.exports = { looksLikeFlareDataRoot, realFile, isReadableOutsideProject, engineListingGrant };

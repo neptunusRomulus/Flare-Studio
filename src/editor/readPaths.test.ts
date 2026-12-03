@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isReadableOutsideProject, looksLikeFlareDataRoot, realFile } from './readPaths.cjs';
+import { engineListingGrant, isReadableOutsideProject, looksLikeFlareDataRoot, realFile } from './readPaths.cjs';
 
 function sandbox() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'flare-read-'));
@@ -88,5 +88,32 @@ describe('realFile', () => {
     expect(realFile(plain)).toBeNull();
     expect(realFile(path.join(plain, 'missing.txt'))).toBeNull();
     expect(realFile('')).toBeNull();
+  });
+});
+
+describe('engineListingGrant', () => {
+  it('grants the tileset directory of a mod that is a symlink outside the data root', () => {
+    const { base, dataPath } = sandbox();
+    const realMod = path.join(base, 'flare-game', 'mods', 'fantasycore');
+    const realTilesets = path.join(realMod, 'images', 'tilesets');
+    fs.mkdirSync(realTilesets, { recursive: true });
+    fs.writeFileSync(path.join(realTilesets, 'tileset_cave.png'), 'png');
+    const linkMod = path.join(dataPath, 'mods', 'fantasycore');
+    fs.rmSync(linkMod, { recursive: true, force: true });
+    fs.symlinkSync(realMod, linkMod, 'dir');
+
+    const modsRoot = path.join(dataPath, 'mods');
+    const listingDir = path.join(linkMod, 'images', 'tilesets');
+    const grant = engineListingGrant(listingDir, { engineRoots: [modsRoot] });
+    expect(grant).toBe(listingDir);
+    expect(isReadableOutsideProject(path.join(listingDir, 'tileset_cave.png'), { engineRoots: [grant!] })).toBe(true);
+  });
+
+  it('refuses directories outside the remembered engine roots', () => {
+    const { base, dataPath, plain } = sandbox();
+    const modsRoot = path.join(dataPath, 'mods');
+    expect(engineListingGrant(plain, { engineRoots: [modsRoot] })).toBeNull();
+    expect(engineListingGrant(path.join(base, 'nope'), { engineRoots: [modsRoot] })).toBeNull();
+    expect(engineListingGrant('', { engineRoots: [modsRoot] })).toBeNull();
   });
 });

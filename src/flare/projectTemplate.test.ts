@@ -74,7 +74,7 @@ describe('template queue', () => {
 });
 
 function fakeEditor(initialTabs = 1) {
-  const tabs: Array<{ id: number; tileset?: unknown }> = [];
+  const tabs: Array<{ id: number; tileset?: { sourcePath?: string | null } | null }> = [];
   let next = 1;
   let active: number | null = null;
   const editor: TilesetImportEditor = {

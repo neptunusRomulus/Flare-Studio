@@ -63,7 +63,7 @@ const deleteMatchingFile = (dir, filename) => {
 };
 const { isInsideRootReal } = require("../src/editor/pathGuard.cjs");
 const { isPlausibleProjectRoot } = require("../src/editor/projectRoot.cjs");
-const { looksLikeFlareDataRoot, realFile, isReadableOutsideProject } = require("../src/editor/readPaths.cjs");
+const { looksLikeFlareDataRoot, realFile, isReadableOutsideProject, engineListingGrant } = require("../src/editor/readPaths.cjs");
 const allowedProjectRoots = new Set();
 // Read-only: the installed Flare (template and engine assets) and files the
 // user picked in a native dialog. Writes still go through allowedProjectRoots.
@@ -104,6 +104,21 @@ function rememberEngineRoot(dataPath) {
   // Assets live under <dataPath>/mods. Scoping the grant there keeps the
   // engine's saves and settings (a sibling of mods) out of reach.
   allowedEngineRoots.add(path.resolve(dataPath, "mods"));
+  return true;
+}
+
+/**
+ * Remember the directory a main-process listing just served (template tilesets,
+ * mod actors). Only a directory inside an already remembered engine root may be
+ * granted, so a symlinked mods/fantasycore can hand out its own files.
+ */
+function rememberEngineDir(dir) {
+  const grant = engineListingGrant(dir, { engineRoots: allowedEngineRoots });
+  if (!grant) {
+    console.warn("rememberEngineDir: outside the remembered engine roots, ignored:", dir);
+    return false;
+  }
+  allowedEngineRoots.add(grant);
   return true;
 }
 
@@ -826,6 +841,7 @@ registerPlayIpc({
   rememberProjectRoot,
   isAllowedProjectPath,
   rememberEngineRoot,
+  rememberEngineDir,
   currentPathUser,
   playSessionPath,
   cleanupPlaySession,

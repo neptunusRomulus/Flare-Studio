@@ -49,6 +49,12 @@ describe('projectReferences', () => {
     expect((await loadProjectList('/p', 'effects', files)).map((option) => option.value)).toEqual(['burn']);
   });
 
+  it('lists hero class names from engine/classes.txt', async () => {
+    const files = api({}, { '/p/engine/classes.txt': '[class]\nname=Warrior\n\n[class]\nname=Mage\n' });
+    const options = await loadProjectList('/p', 'classes', files);
+    expect(options.map((option) => option.value)).toEqual(['Mage', 'Warrior']);
+  });
+
   it('caches a list per project and kind', async () => {
     const readDir = vi.fn(async () => []);
     await loadProjectList('/p', 'sounds', { readDir });

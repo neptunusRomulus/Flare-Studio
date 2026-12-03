@@ -55,6 +55,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   `on_interact`, `on_load`, `on_leave`, `on_mapexit`, `on_clear`, `static`), `requires_*`, cooldown/delay,
   tooltip and `script=`. Map export writes those instance keys plus `script=scripts/<id>.txt`, not the action
   components. Books, NPC dialogue and other `script=` fields use the same list (`event-script-suggestions`).
+- Spawn conditions pick project statuses, items and hero classes from searchable cards; numeric level and
+  currency fields stay typed. Enforced by `src/components/enemies/EnemySpawnConditionsSection.test.tsx`.
 - No second Events tab. Deleting a script file uses the `delete-project-file` IPC (Electron restart required
   after this addition).
 

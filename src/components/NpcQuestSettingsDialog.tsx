@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { InlineConfirm } from '@/components/ui/inline-confirm';
 import { useDraggableResizable } from '@/hooks/useDraggableResizable';
 import { toast } from '@/hooks/use-toast';
-import { Check, Plus, Save, Trash2, X } from 'lucide-react';
+import { Check, Plus, Save, Search, Trash2, X } from 'lucide-react';
 import type { DialogueTree } from '@/types';
 import type { ItemSummary } from '@/utils/items';
 import ResizeHandle from '@/components/ResizeHandle';
@@ -25,6 +25,8 @@ import { canonicalJson, contentSlug, importQuestText, mergeQuestText } from '@/a
 import { projectRoot, writeProjectFiles } from '@/editor/projectFiles';
 import QuestStepCards from '@/components/QuestStepCards';
 import { FieldHint, HintIcon, HintLabel } from '@/components/ui/field-hint';
+import ChoicePopover, { type ChoiceOption } from '@/components/ui/choice-popover';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 import {
   alignStepsWithRole,
   createFirstStep,
@@ -47,6 +49,40 @@ type NpcQuestSettingsDialogProps = {
   /** Role center's Save calls this to apply the quest before the NPC is saved. */
   registerSave?: (fn: (() => Promise<boolean>) | null) => void;
 };
+
+function StatusInput({
+  options,
+  value,
+  onChange,
+  placeholder,
+  inputClassName,
+}: {
+  options: ChoiceOption[];
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  inputClassName: string;
+}) {
+  return (
+    <div className="flex items-center gap-1">
+      <Input className={inputClassName} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />
+      {options.length > 0 && (
+        <ChoicePopover
+          options={options}
+          value={value}
+          searchLabel="status"
+          align="right"
+          trigger={(open, toggle) => (
+            <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={`Choose ${placeholder} status`} aria-expanded={open} onClick={toggle}>
+              <Search className="h-3.5 w-3.5" />
+            </Button>
+          )}
+          onSelect={onChange}
+        />
+      )}
+    </div>
+  );
+}
 
 const cleanTrees = (trees: DialogueTree[]) =>
   trees.map((tree) => Object.fromEntries(Object.entries(tree).filter(([key]) => !key.startsWith('_'))));
@@ -76,6 +112,7 @@ const NpcQuestSettingsDialog = ({
   const [journalSteps, setJournalSteps] = useState<QuestStep[]>([]);
   const [writeJournal, setWriteJournal] = useState(true);
   const roleSnapshot = useRef({ acceptStatus: '', completeStatus: '' });
+  const statusOptions = useProjectReferences(projectPath, 'statuses');
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [saving, setSaving] = useState(false);
   const wasOpen = useRef(false);
@@ -337,11 +374,12 @@ const NpcQuestSettingsDialog = ({
                     {index + 1}. {step.title}
                     <HintIcon hint={step.hint} className="w-3 h-3 text-muted-foreground cursor-help" />
                   </div>
-                  <Input
-                    className="h-7 mt-1 text-xs font-mono"
+                  <StatusInput
+                    options={statusOptions}
                     value={step.value}
-                    onChange={(e) => step.onChange(e.target.value)}
+                    onChange={step.onChange}
                     placeholder={step.placeholder}
+                    inputClassName="h-7 mt-1 text-xs font-mono"
                   />
                 </div>
                 <div className="flex items-center text-muted-foreground shrink-0">
@@ -371,20 +409,22 @@ const NpcQuestSettingsDialog = ({
           <div className="grid grid-cols-2 gap-3">
             <div>
               {fieldLabel('Player must have', 'requires_status — Optional status the player needs before this topic appears.')}
-              <Input
-                className="h-10 text-sm"
+              <StatusInput
+                options={statusOptions}
                 value={flow.prereqStatus}
-                onChange={(e) => set('prereqStatus', e.target.value)}
+                onChange={(value) => set('prereqStatus', value)}
                 placeholder="met_miller"
+                inputClassName="h-10 text-sm"
               />
             </div>
             <div>
               {fieldLabel('Status set on accept', 'set_status — Written as a dialog action when the player accepts.')}
-              <Input
-                className="h-10 text-sm"
+              <StatusInput
+                options={statusOptions}
                 value={flow.acceptStatus}
-                onChange={(e) => set('acceptStatus', e.target.value)}
+                onChange={(value) => set('acceptStatus', value)}
                 placeholder="mill_started"
+                inputClassName="h-10 text-sm"
               />
             </div>
           </div>
@@ -416,11 +456,12 @@ const NpcQuestSettingsDialog = ({
             </div>
             <div>
               {fieldLabel('Complete status', 'complete_status — Status that marks the quest as complete.')}
-              <Input
-                className="h-10 text-sm"
+              <StatusInput
+                options={statusOptions}
                 value={flow.completeStatus}
-                onChange={(e) => set('completeStatus', e.target.value)}
+                onChange={(value) => set('completeStatus', value)}
                 placeholder="mill_complete"
+                inputClassName="h-10 text-sm"
               />
             </div>
           </div>

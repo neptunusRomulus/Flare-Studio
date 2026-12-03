@@ -25,6 +25,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   statuses, items, classes, sounds, NPC files, stats and effects. Raw Flare keys belong in Tooltips only.
 - Shop and loot requirements pick statuses from the campaign list; dialogue voice and portrait pick from
   `soundfx/` and `images/portraits/` (`src/editor/projectReferences.ts`).
+- Quest flow prerequisite, accept and complete statuses use the same campaign-status picker while still
+  accepting a typed custom status.
 - No engine feature may be removed, only relocated.
 
 ## Dialogue

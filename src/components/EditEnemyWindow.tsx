@@ -1279,6 +1279,7 @@ const [name, setName] = useState(() => enemy?.name || '');
 
         <EnemySpawnConditionsSection
           values={spawnConditions}
+          projectPath={projectPath}
           onChange={(key, value) => setSpawnConditions((current) => ({ ...current, [key]: value }))}
         />
 

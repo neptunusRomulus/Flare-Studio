@@ -165,6 +165,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   const ctx = useAppContext();
   const currentProjectPath = typeof ctx.currentProjectPath === 'string' ? ctx.currentProjectPath : null;
   const effectOptions = useProjectReferences(currentProjectPath, 'effects');
+  const powerOptions = useProjectReferences(currentProjectPath, 'powers');
   const soundOptions = useProjectReferences(currentProjectPath, 'sounds');
   const itemBaseline = React.useRef('');
   const itemOpen = React.useRef(false);
@@ -863,12 +864,28 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Wall Power</Label>
-              <Input
-                value={editingItem.wall_power ?? ''}
-                onChange={(e) => updateEditingItemField('wall_power', e.target.value)}
-                placeholder="power_id"
-                className="h-8"
-              />
+              <div className="flex items-center gap-1">
+                <Input
+                  value={editingItem.wall_power ?? ''}
+                  onChange={(e) => updateEditingItemField('wall_power', e.target.value)}
+                  placeholder="power_id"
+                  className="h-8"
+                />
+                {powerOptions.length > 0 && (
+                  <ChoicePopover
+                    options={powerOptions}
+                    value={editingItem.wall_power ?? ''}
+                    searchLabel="power"
+                    align="right"
+                    trigger={(open, toggle) => (
+                      <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Choose wall power" aria-expanded={open} onClick={toggle}>
+                        <Search className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    onSelect={(value) => updateEditingItemField('wall_power', value)}
+                  />
+                )}
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <Checkbox
@@ -880,12 +897,28 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Post Power</Label>
-              <Input
-                value={editingItem.post_power ?? ''}
-                onChange={(e) => updateEditingItemField('post_power', e.target.value)}
-                placeholder="power_id"
-                className="h-8"
-              />
+              <div className="flex items-center gap-1">
+                <Input
+                  value={editingItem.post_power ?? ''}
+                  onChange={(e) => updateEditingItemField('post_power', e.target.value)}
+                  placeholder="power_id"
+                  className="h-8"
+                />
+                {powerOptions.length > 0 && (
+                  <ChoicePopover
+                    options={powerOptions}
+                    value={editingItem.post_power ?? ''}
+                    searchLabel="power"
+                    align="right"
+                    trigger={(open, toggle) => (
+                      <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Choose post power" aria-expanded={open} onClick={toggle}>
+                        <Search className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    onSelect={(value) => updateEditingItemField('post_power', value)}
+                  />
+                )}
+              </div>
             </div>
             <div className="sm:col-span-2">
               <Label className="text-xs text-muted-foreground font-normal">Post Effect</Label>
@@ -1048,12 +1081,28 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Sound FX</Label>
-              <Input
-                value={editingItem.soundfx}
-                onChange={(e) => updateEditingItemField('soundfx', e.target.value)}
-                placeholder="sounds/item.ogg"
-                className="h-8"
-              />
+              <div className="flex items-center gap-1">
+                <Input
+                  value={editingItem.soundfx}
+                  onChange={(e) => updateEditingItemField('soundfx', e.target.value)}
+                  placeholder="sounds/item.ogg"
+                  className="h-8"
+                />
+                {soundOptions.length > 0 && (
+                  <ChoicePopover
+                    options={soundOptions}
+                    value={editingItem.soundfx ?? ''}
+                    searchLabel="sound"
+                    align="right"
+                    trigger={(open, toggle) => (
+                      <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Choose item sound" aria-expanded={open} onClick={toggle}>
+                        <Search className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    onSelect={(value) => updateEditingItemField('soundfx', value)}
+                  />
+                )}
+              </div>
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Step FX (for armor)</Label>

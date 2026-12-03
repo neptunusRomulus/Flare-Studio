@@ -1,7 +1,8 @@
 import type { ChoiceOption } from '@/components/ui/choice-popover';
-import { fileOptions, itemOptions, readStoryFlagOptions } from './npcPropertyValues';
+import { classOptions, fileOptions, itemOptions, readStoryFlagOptions } from './npcPropertyValues';
+import { CLASSES_PATH } from './heroClasses';
 
-export type ProjectReferenceKind = 'statuses' | 'items' | 'sounds' | 'portraits' | 'lootTables' | 'animations' | 'powers' | 'effects';
+export type ProjectReferenceKind = 'statuses' | 'items' | 'sounds' | 'portraits' | 'lootTables' | 'animations' | 'powers' | 'effects' | 'classes';
 
 export type ReferenceApi = {
   listItems?: (projectPath: string) => Promise<{
@@ -72,6 +73,10 @@ async function loadKind(kind: ProjectReferenceKind, projectPath: string, api: Re
   if (kind === 'portraits') return fileOptions(imageFiles(await walk(api, projectPath, 'images/portraits')));
   if (kind === 'lootTables') return fileOptions(textFiles(await walk(api, projectPath, 'loot')));
   if (kind === 'animations') return fileOptions(textFiles(await walk(api, projectPath, 'animations')));
+  if (kind === 'classes') {
+    const text = api.readFile ? await api.readFile(path(projectPath, CLASSES_PATH)).catch(() => '') : '';
+    return classOptions(text || '');
+  }
   return loadPowers(api, projectPath, kind === 'effects' ? 'effect' : 'power');
 }
 

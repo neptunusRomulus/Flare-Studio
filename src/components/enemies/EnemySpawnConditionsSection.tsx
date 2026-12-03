@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import ChoicePopover from '@/components/ui/choice-popover';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
+import { Search } from 'lucide-react';
 import { HintLabel } from '@/components/ui/field-hint';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { MoreToggle, EditorSection, enemyInputCls } from './enemyFormPrimitives';
@@ -28,17 +32,37 @@ const MORE: Field[] = [
   { key: 'invincible_requires_not_status', label: 'Invincible without status', placeholder: 'shield_down', tooltip: 'The enemy cannot be hurt while this status is not active.' },
 ];
 
-function ConditionRow({ field, values, onChange }: { field: Field; values: Record<string, string>; onChange: (key: string, value: string) => void }) {
+const STATUS_KEYS = new Set<SpawnConditionKey>(['requires_status', 'requires_not_status', 'invincible_requires_status', 'invincible_requires_not_status']);
+const ITEM_KEYS = new Set<SpawnConditionKey>(['requires_item', 'requires_not_item']);
+const CLASS_KEYS = new Set<SpawnConditionKey>(['requires_class', 'requires_not_class']);
+
+function ConditionRow({ field, values, onChange, options }: { field: Field; values: Record<string, string>; onChange: (key: string, value: string) => void; options: { value: string; label: string; hint?: string }[] }) {
   return (
     <div className="space-y-1">
       <HintLabel className="text-xs text-muted-foreground font-normal" hint={field.tooltip}>{field.label}</HintLabel>
-      <Input
-        aria-label={field.label}
-        value={values[field.key] || ''}
-        onChange={(event) => onChange(field.key, event.target.value)}
-        placeholder={field.placeholder}
-        className={enemyInputCls}
-      />
+      <div className="flex items-center gap-1">
+        <Input
+          aria-label={field.label}
+          value={values[field.key] || ''}
+          onChange={(event) => onChange(field.key, event.target.value)}
+          placeholder={field.placeholder}
+          className={enemyInputCls}
+        />
+        {options.length > 0 && (
+          <ChoicePopover
+            options={options}
+            value={values[field.key] || ''}
+            searchLabel={field.label.toLowerCase()}
+            align="right"
+            trigger={(open, toggle) => (
+              <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={`Choose ${field.label}`} aria-expanded={open} onClick={toggle}>
+                <Search className="h-3.5 w-3.5" />
+              </Button>
+            )}
+            onSelect={(value) => onChange(field.key, value)}
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -78,17 +102,28 @@ function SpawnLevelRow({ value, onChange }: { value: string; onChange: (value: s
 export default function EnemySpawnConditionsSection({
   values,
   onChange,
+  projectPath = '',
 }: {
   values: Record<string, string>;
   onChange: (key: string, value: string) => void;
+  projectPath?: string;
 }) {
   const [more, setMore] = useState(false);
+  const statuses = useProjectReferences(projectPath, 'statuses');
+  const items = useProjectReferences(projectPath, 'items');
+  const classes = useProjectReferences(projectPath, 'classes');
+  const optionsFor = (key: SpawnConditionKey) => {
+    if (STATUS_KEYS.has(key)) return statuses;
+    if (ITEM_KEYS.has(key)) return items;
+    if (CLASS_KEYS.has(key)) return classes;
+    return [];
+  };
   return (
     <EditorSection title="Spawn conditions">
       <p className="text-[10px] text-muted-foreground">Only affects this placement on the map.</p>
-      {ALWAYS.map((field) => <ConditionRow key={field.key} field={field} values={values} onChange={onChange} />)}
+      {ALWAYS.map((field) => <ConditionRow key={field.key} field={field} values={values} onChange={onChange} options={optionsFor(field.key)} />)}
       <MoreToggle open={more} onToggle={() => setMore((value) => !value)}>
-        {MORE.map((field) => <ConditionRow key={field.key} field={field} values={values} onChange={onChange} />)}
+        {MORE.map((field) => <ConditionRow key={field.key} field={field} values={values} onChange={onChange} options={optionsFor(field.key)} />)}
         <SpawnLevelRow value={values.spawn_level || ''} onChange={(value) => onChange('spawn_level', value)} />
       </MoreToggle>
     </EditorSection>

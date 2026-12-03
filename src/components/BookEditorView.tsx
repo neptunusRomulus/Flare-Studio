@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
-import { Plus, Save, Trash2 } from 'lucide-react';
+import { Plus, Save, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -7,6 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { FieldHint, HintLabel } from '@/components/ui/field-hint';
 import { FlareColorField } from '@/components/ui/flare-color-field';
 import Tooltip from '@/components/ui/tooltip';
+import ChoicePopover, { type ChoiceOption } from '@/components/ui/choice-popover';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 import EventComponentsEditor from '@/components/events/EventComponentsEditor';
 import {
   BOOK_ALIGNMENTS,
@@ -71,8 +73,43 @@ function Field({ label, hint, children }: { label: string; hint: string; childre
   );
 }
 
+function BlockStatusField({
+  field,
+  value,
+  onChange,
+  options,
+}: {
+  field: 'requires_status' | 'requires_not_status';
+  value?: string;
+  onChange: (value: string | undefined) => void;
+  options: ChoiceOption[];
+}) {
+  const label = field === 'requires_status' ? 'required' : 'excluded';
+  return (
+    <div className="flex items-center gap-1">
+      <Input aria-label={field} width="name" className="h-7 text-xs" value={value ?? ''} onChange={(event) => onChange(event.target.value || undefined)} />
+      {options.length > 0 && (
+        <ChoicePopover
+          options={options}
+          value={value ?? ''}
+          searchLabel="status"
+          align="right"
+          trigger={(open, toggle) => (
+            <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={`Choose ${label} status`} aria-expanded={open} onClick={toggle}>
+              <Search className="h-3.5 w-3.5" />
+            </Button>
+          )}
+          onSelect={(next) => onChange(next || undefined)}
+        />
+      )}
+    </div>
+  );
+}
+
 const BookEditorView = ({ projectPath }: Props) => {
   const root = (projectPath || '').replace(/\\/g, '/');
+  const statusOptions = useProjectReferences(projectPath, 'statuses');
+  const soundOptions = useProjectReferences(projectPath, 'sounds');
   const [rel, setRel] = useState('');
   const [text, setText] = useState('');
   const [book, setBook] = useState<BookFile>(() => parseBookText(DEFAULT_BOOK_TEMPLATE));
@@ -441,10 +478,42 @@ const BookEditorView = ({ projectPath }: Props) => {
             <Input aria-label="close y" width="num" className="h-7 text-xs" value={book.close?.y ?? ''} onChange={(event) => touchHeader({ close: { x: book.close?.x ?? 0, y: Number(event.target.value) || 0 } }, 'close')} />
           </Field>
           <Field label="soundfx_open" hint="Sound played when the book opens.">
-            <Input aria-label="soundfx_open" width="path" className="h-7 text-xs" value={book.soundfxOpen ?? ''} onChange={(event) => touchHeader({ soundfxOpen: event.target.value }, 'soundfxOpen')} />
+            <div className="flex items-center gap-1">
+              <Input aria-label="soundfx_open" width="path" className="h-7 text-xs" value={book.soundfxOpen ?? ''} onChange={(event) => touchHeader({ soundfxOpen: event.target.value }, 'soundfxOpen')} />
+              {soundOptions.length > 0 && (
+                <ChoicePopover
+                  options={soundOptions}
+                  value={book.soundfxOpen ?? ''}
+                  searchLabel="sound"
+                  align="right"
+                  trigger={(open, toggle) => (
+                    <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Choose open sound" aria-expanded={open} onClick={toggle}>
+                      <Search className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  onSelect={(value) => touchHeader({ soundfxOpen: value }, 'soundfxOpen')}
+                />
+              )}
+            </div>
           </Field>
           <Field label="soundfx_close" hint="Sound played when the book closes.">
-            <Input aria-label="soundfx_close" width="path" className="h-7 text-xs" value={book.soundfxClose ?? ''} onChange={(event) => touchHeader({ soundfxClose: event.target.value }, 'soundfxClose')} />
+            <div className="flex items-center gap-1">
+              <Input aria-label="soundfx_close" width="path" className="h-7 text-xs" value={book.soundfxClose ?? ''} onChange={(event) => touchHeader({ soundfxClose: event.target.value }, 'soundfxClose')} />
+              {soundOptions.length > 0 && (
+                <ChoicePopover
+                  options={soundOptions}
+                  value={book.soundfxClose ?? ''}
+                  searchLabel="sound"
+                  align="right"
+                  trigger={(open, toggle) => (
+                    <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Choose close sound" aria-expanded={open} onClick={toggle}>
+                      <Search className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  onSelect={(value) => touchHeader({ soundfxClose: value }, 'soundfxClose')}
+                />
+              )}
+            </div>
           </Field>
 
           {book.blocks.some((block) => block.kind === 'event') ? (
@@ -496,10 +565,10 @@ const BookEditorView = ({ projectPath }: Props) => {
                 <Checkbox checked={Boolean(selectedBlock.shadow)} onCheckedChange={(value) => updateBlock(selected!, { ...selectedBlock, shadow: value === true })} />
               </Field>
               <Field label="requires_status" hint="Campaign statuses required for this text to be visible.">
-                <Input aria-label="requires_status" width="name" className="h-7 text-xs" value={selectedBlock.requiresStatus ?? ''} onChange={(event) => updateBlock(selected!, { ...selectedBlock, requiresStatus: event.target.value || undefined })} />
+                <BlockStatusField field="requires_status" value={selectedBlock.requiresStatus} options={statusOptions} onChange={(value) => updateBlock(selected!, { ...selectedBlock, requiresStatus: value })} />
               </Field>
               <Field label="requires_not_status" hint="Campaign statuses that hide this text when set.">
-                <Input aria-label="requires_not_status" width="name" className="h-7 text-xs" value={selectedBlock.requiresNotStatus ?? ''} onChange={(event) => updateBlock(selected!, { ...selectedBlock, requiresNotStatus: event.target.value || undefined })} />
+                <BlockStatusField field="requires_not_status" value={selectedBlock.requiresNotStatus} options={statusOptions} onChange={(value) => updateBlock(selected!, { ...selectedBlock, requiresNotStatus: value })} />
               </Field>
             </div>
           ) : null}
@@ -520,10 +589,10 @@ const BookEditorView = ({ projectPath }: Props) => {
                 <Input aria-label="image_icon" width="num" className="h-7 text-xs" value={selectedBlock.imageIcon ?? ''} onChange={(event) => updateBlock(selected!, { ...selectedBlock, imageIcon: event.target.value || undefined })} />
               </Field>
               <Field label="requires_status" hint="Campaign statuses required for this image to be visible.">
-                <Input aria-label="requires_status" width="name" className="h-7 text-xs" value={selectedBlock.requiresStatus ?? ''} onChange={(event) => updateBlock(selected!, { ...selectedBlock, requiresStatus: event.target.value || undefined })} />
+                <BlockStatusField field="requires_status" value={selectedBlock.requiresStatus} options={statusOptions} onChange={(value) => updateBlock(selected!, { ...selectedBlock, requiresStatus: value })} />
               </Field>
               <Field label="requires_not_status" hint="Campaign statuses that hide this image when set.">
-                <Input aria-label="requires_not_status" width="name" className="h-7 text-xs" value={selectedBlock.requiresNotStatus ?? ''} onChange={(event) => updateBlock(selected!, { ...selectedBlock, requiresNotStatus: event.target.value || undefined })} />
+                <BlockStatusField field="requires_not_status" value={selectedBlock.requiresNotStatus} options={statusOptions} onChange={(value) => updateBlock(selected!, { ...selectedBlock, requiresNotStatus: value })} />
               </Field>
             </div>
           ) : null}

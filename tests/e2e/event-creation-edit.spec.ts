@@ -6,7 +6,7 @@ import { launchElectronApp, stopViteServer, getAppWindow } from './electron-util
 
 test.setTimeout(60000);
 
-test('event creation and event editing work from the event sidebar', async () => {
+test('event creation and opening work from the event sidebar', async () => {
   const projectRoot = path.join(os.tmpdir(), 'PlaywrightEventTests');
   const projectName = `Playwright Event Test ${Date.now()}`;
   const projectPath = path.join(projectRoot, projectName);
@@ -69,7 +69,7 @@ test('event creation and event editing work from the event sidebar', async () =>
       await showSidebarButton.click();
     }
 
-    const eventLayer = window.locator('div[role="button"]', { hasText: /^Event$/ }).first();
+    const eventLayer = window.locator('aside[aria-label="Sidebar"] [aria-label="Event"]').first();
     await expect(eventLayer).toBeVisible({ timeout: 15000 });
     await eventLayer.click();
 
@@ -77,37 +77,22 @@ test('event creation and event editing work from the event sidebar', async () =>
     await expect(addEventButton).toBeVisible({ timeout: 15000 });
     await addEventButton.click();
 
-    const addEventDialog = window.locator('div:has(h3:has-text("Add Event"))').first();
-    await expect(addEventDialog).toBeVisible({ timeout: 15000 });
-
-    const nameInput = addEventDialog.locator('input[placeholder="Event Name (e.g. Teleport to Town, Boss Trigger)"]').first();
+    // Inline draft row: type the name, tick to create, then click the entry to edit it.
+    const nameInput = window.getByLabel('New event name');
     await expect(nameInput).toBeVisible({ timeout: 15000 });
     await nameInput.fill('Test Event');
 
-    const saveEventButton = addEventDialog.locator('button:has(svg)').last();
-    await expect(saveEventButton).toBeVisible({ timeout: 5000 });
-    await saveEventButton.click();
-
-    await expect(addEventDialog).toHaveCount(0, { timeout: 15000 });
+    const createButton = window.getByRole('button', { name: 'Create event' });
+    await expect(createButton).toBeVisible({ timeout: 5000 });
+    await createButton.click();
+    await expect(nameInput).toHaveCount(0, { timeout: 15000 });
 
     const eventEntry = window.locator('div.w-full.box-border.rounded-md', { hasText: 'Test Event' }).first();
     await expect(eventEntry).toBeVisible({ timeout: 15000 });
     await eventEntry.click();
 
-    const editEventDialog = window.locator('div:has(h3:has-text("Edit Event"))').first();
-    await expect(editEventDialog).toBeVisible({ timeout: 15000 });
-
-    const editNameInput = editEventDialog.locator('input[placeholder="Event Name (e.g. Teleport to Town, Boss Trigger)"]').first();
-    await expect(editNameInput).toBeVisible({ timeout: 15000 });
-    await editNameInput.fill('Test Event Edited');
-
-    const editSaveButton = editEventDialog.locator('button:has(svg)').last();
-    await expect(editSaveButton).toBeVisible({ timeout: 5000 });
-    await editSaveButton.click();
-
-    await expect.poll(async () => {
-      return await window.evaluate(() => document.body.innerText.includes('Test Event Edited'));
-    }, { timeout: 15000 }).toBe(true);
+    // The reusable script opens in its own window, titled with the human name.
+    await expect(window.locator('h3:has-text("Test Event")').first()).toBeVisible({ timeout: 15000 });
   } finally {
     await electronApp.close();
     await stopViteServer(viteProcess);

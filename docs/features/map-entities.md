@@ -63,14 +63,24 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 ## Entities
 
-- "+" in the list header. Add dialogs have no coordinates: position is instance data set by placing on the map.
-  Unplaced = -1,-1, shown as "Not placed", not exported to the map (`src/editor/entityPlacementRules.ts`).
+- "+" in the list header opens an inline, name-first draft card (NPCs, enemies, events): type a name, then
+  Enter or the tick creates it; Escape or X cancels. Creation never opens an editor — clicking the new row does.
+  A duplicate name shows the same amber heads-up instead of overwriting: enemies may confirm "Create anyway",
+  while event names stop there, because an event is a real `scripts/*.txt` file.
+  Add cards have no coordinates: position is instance data set by placing on the map. Unplaced = -1,-1, shown
+  as "Not placed", not exported to the map (`src/editor/entityPlacementRules.ts`).
+- Dragging anywhere on an NPC, enemy, or event row places it on the map. The 6-dot grip reorders the NPC/enemy
+  lists and arms click-to-place; the event grip is a second drag-to-place handle. Shared card:
+  `src/components/SidebarDraftCard.tsx`; sidebars: `src/components/SidebarActorEntries.tsx`,
+  `src/components/SidebarEventEntries.tsx`.
 
 ## Events and scripts
 
 - Events are reusable `scripts/*.txt` files (a queue of `[event]` steps: EventManager components such as
   `set_status`, `reward_*`, `loot`, `spawn`, `msg`, `cutscene`, `book`, `script`). The Events rail lists those
-  files, with a usage count. Drag (or arm and drag an area) onto the map to place an instance.
+  files with a human label (`scripts/open_gate.txt` reads `Open Gate`) and a usage count; the file stem stays
+  the identity on disk. "+" creates one from the same inline draft card as NPCs and enemies, without opening
+  the editor. Drag anywhere on the row (or the grip, or arm and drag an area) onto the map to place an instance.
 - Event Requirements pick statuses and items from searchable cards; the free-text status input and typed
   fallback stay. Enforced by `src/components/events/EventRequirementsSection.test.tsx`.
 - The instance inspector (double-click a placed event) sets location, hotspot, `activate` (`on_trigger`,

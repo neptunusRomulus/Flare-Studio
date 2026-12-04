@@ -12,7 +12,7 @@ type Props = {
   setEventHoverTooltip: (p: { x: number; y: number } | null) => void;
   handleEventDragStart: (e: React.DragEvent, scriptPath: string) => void;
   handleEventDragEnd: () => void;
-  handleOpenEventDialog: (name?: string) => void;
+  handleCreateEvent: (name: string) => Promise<boolean>;
 };
 
 const SidebarEventArea: React.FC<Props> = ({
@@ -25,7 +25,7 @@ const SidebarEventArea: React.FC<Props> = ({
   setEventHoverTooltip,
   handleEventDragStart,
   handleEventDragEnd,
-  handleOpenEventDialog
+  handleCreateEvent
 }) => {
   return (
     <SidebarEventEntries
@@ -39,7 +39,7 @@ const SidebarEventArea: React.FC<Props> = ({
       onHoverEnd={() => setEventHoverTooltip(null)}
       onDragStart={handleEventDragStart}
       onDragEnd={handleEventDragEnd}
-      onAddEvent={handleOpenEventDialog}
+      onCreateEvent={handleCreateEvent}
     />
   );
 };

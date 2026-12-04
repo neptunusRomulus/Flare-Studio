@@ -221,8 +221,24 @@ export function normalizeEventScriptPath(value: unknown): string {
   return prefixed.endsWith('.txt') ? prefixed : `${prefixed}.txt`;
 }
 
+/** Raw file stem, used for file operations (copy names, duplicate checks). */
+export function eventScriptStem(path: string): string {
+  return String(path ?? '').replace(/^scripts\//, '').replace(/\.txt$/i, '');
+}
+
+/** Human label for the rail and window title: `scripts/open_gate.txt` -> `Open Gate`. */
 export function eventScriptDisplayName(path: string): string {
-  return path.replace(/^scripts\//, '').replace(/\.txt$/i, '');
+  const stem = eventScriptStem(path);
+  const label = stem
+    .split('/')
+    .filter(Boolean)
+    .map((part) => part.replace(/[_-]+/g, ' ').trim())
+    .map((part) => part
+      .split(' ')
+      .map((word) => (word ? word.charAt(0).toUpperCase() + word.slice(1) : ''))
+      .join(' '))
+    .join(' / ');
+  return label || stem;
 }
 
 export function instancePropertiesFrom(

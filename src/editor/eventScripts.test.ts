@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   actionPropertiesFrom,
   collectScriptUsages,
+  eventScriptDisplayName,
   eventScriptRelPath,
   instancePropertiesFrom,
   mergeEventScript,
@@ -19,6 +20,12 @@ describe('eventScripts', () => {
     expect(eventScriptRelPath('Open Gate')).toBe('scripts/open_gate.txt');
     expect(normalizeEventScriptPath('open_gate')).toBe('scripts/open_gate.txt');
     expect(normalizeEventScriptPath('scripts/crafting/alchemy/init.txt')).toBe('scripts/crafting/alchemy/init.txt');
+  });
+
+  it('shows a human event name instead of the file stem', () => {
+    expect(eventScriptDisplayName('scripts/open_gate.txt')).toBe('Open Gate');
+    expect(eventScriptDisplayName('scripts/quests/intro_2.txt')).toBe('Quests / Intro 2');
+    expect(eventScriptDisplayName('open-gate.txt')).toBe('Open Gate');
   });
 
   it('parses a two-step script, omits empty keys, and preserves comments when unchanged', () => {

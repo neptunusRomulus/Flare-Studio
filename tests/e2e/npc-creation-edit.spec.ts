@@ -70,7 +70,7 @@ test('NPC creation and NPC editing work from the actor sidebar', async () => {
       await showSidebarButton.click();
     }
 
-    const npcLayer = window.locator('div[role="button"]', { hasText: /^NPC$/ }).first();
+    const npcLayer = window.locator('aside[aria-label="Sidebar"] [aria-label="NPC"]').first();
     await expect(npcLayer).toBeVisible({ timeout: 15000 });
     await npcLayer.click();
 
@@ -111,6 +111,9 @@ test('NPC creation and NPC editing work from the actor sidebar', async () => {
     await expect.poll(async () => {
       return await window.evaluate(() => document.body.innerText.includes('Test NPC Edited'));
     }, { timeout: 15000 }).toBe(true);
+    // Flush pending edits so the close guard does not block teardown.
+    await window.keyboard.press('Control+s');
+    await window.waitForTimeout(1500);
   } finally {
     await electronApp.close();
     await stopViteServer(viteProcess);

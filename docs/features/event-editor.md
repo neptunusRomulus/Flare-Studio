@@ -50,8 +50,11 @@ Written before the split below, one line per provable outcome; each is true toda
   `src/editor/eventComponentValues.test.ts` and `src/components/events/EventComponentsEditor.test.tsx`.
 - [x] The usage count in the Events rail counts live placements on the open map, including unsaved ones, and
   ignores that map's saved copy. Enforced by `src/editor/eventScripts.test.ts`.
-- [x] The event-script window is titled with the event name (`open_gate`), not its `scripts/open_gate.txt`
-  path. Enforced by `src/components/EventDialog.test.tsx`.
+- [x] The event-script window is titled with the human event name (`Open Gate` for `scripts/open_gate.txt`),
+  not its path. Enforced by `src/components/EventDialog.test.tsx` and `src/editor/eventScripts.test.ts`.
+- [x] The Events rail creates a script from the same inline name-first card as NPCs and enemies, and refuses a
+  duplicate instead of overwriting the existing file. Enforced by `tests/e2e/event-creation-edit.spec.ts` and
+  `tests/e2e/event-placement.spec.ts`.
 - [x] Dragging a script from the Events rail and dropping it on the map places an instance: the rail advertises
   `effectAllowed='copy'` and the canvas accepts with `dropEffect='copy'`. Chromium refuses a drop whose
   `dropEffect` is not allowed by `effectAllowed`, so the two sides share `EVENT_DRAG_EFFECT`. Enforced by

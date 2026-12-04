@@ -47,7 +47,7 @@ export type AppMainSidebarDepsInput = {
   handleReorderEvents: (fromIndex: number, toIndex: number) => void;
   handleEventDragStart: EventDrag['handleEventDragStart'];
   handleEventDragEnd: EventDrag['handleEventDragEnd'];
-  handleOpenEventDialog: (name?: string) => void;
+  handleCreateEvent: (name: string) => Promise<boolean>;
   isRulesLayer: boolean;
   rulesList: AppMainState['rulesList'];
   handleOpenQuestDialog: AppMainState['handleOpenQuestDialog'];
@@ -104,7 +104,7 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
     handleReorderEvents,
     handleEventDragStart,
     handleEventDragEnd,
-    handleOpenEventDialog,
+    handleCreateEvent,
     eventScriptEntries = [],
     isRulesLayer,
     rulesList,
@@ -212,7 +212,7 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
         setEventHoverTooltip: appState.setNpcHoverTooltip,
         handleEventDragStart,
         handleEventDragEnd,
-        handleOpenEventDialog,
+        handleCreateEvent,
       },
       rules: {
         isRulesLayer,
@@ -349,7 +349,7 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
     handleEditEvent,
     handleDuplicateEvent,
     handleDeleteEvent,
-    handleOpenEventDialog,
+    handleCreateEvent,
     appState.setNpcHoverTooltip,
     handleNpcDragStart,
     handleNpcDragEnd,

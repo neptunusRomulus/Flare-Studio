@@ -69,7 +69,7 @@ test('item group creation saves a loot table .txt file', async () => {
       await showSidebarButton.click();
     }
 
-    const itemsLayer = window.locator('div[role="button"]', { hasText: /^Items$/ }).first();
+    const itemsLayer = window.locator('aside[aria-label="Sidebar"] [aria-label="Items"]').first();
     await expect(itemsLayer).toBeVisible({ timeout: 15000 });
     await itemsLayer.click();
 
@@ -136,6 +136,9 @@ test('item group creation saves a loot table .txt file', async () => {
     expect(lootFileContent).toContain('[loot]');
     expect(lootFileContent).toContain('id=1');
     expect(lootFileContent).toContain('quantity=2');
+    // Flush pending edits so the close guard does not block teardown.
+    await window.keyboard.press('Control+s');
+    await window.waitForTimeout(1500);
   } finally {
     await electronApp.close();
     await stopViteServer(viteProcess);

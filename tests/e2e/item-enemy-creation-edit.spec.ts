@@ -83,7 +83,7 @@ test('item creation and item editing work from the items sidebar', async () => {
       await showSidebarButton.click();
     }
 
-    const itemsLayer = window.locator('div[role="button"]', { hasText: /^Items$/ }).first();
+    const itemsLayer = window.locator('aside[aria-label="Sidebar"] [aria-label="Items"]').first();
     await expect(itemsLayer).toBeVisible({ timeout: 15000 });
     await itemsLayer.click();
 
@@ -92,7 +92,7 @@ test('item creation and item editing work from the items sidebar', async () => {
     await addItemButton.click();
 
     await expect(window.getByRole('heading', { name: /Add Item/i })).toBeVisible({ timeout: 15000 });
-    const itemNameInput = window.locator('input[placeholder="Health Potion"]').first();
+    const itemNameInput = window.getByPlaceholder('Item name').first();
     await expect(itemNameInput).toBeVisible({ timeout: 15000 });
     await itemNameInput.fill('Test Item');
 
@@ -121,6 +121,9 @@ test('item creation and item editing work from the items sidebar', async () => {
     await expect.poll(async () => {
       return await window.evaluate(() => document.body.innerText.includes('Test Item Edited'));
     }, { timeout: 15000 }).toBe(true);
+    // Flush pending edits so the close guard does not block teardown.
+    await window.keyboard.press('Control+s');
+    await window.waitForTimeout(1500);
   } finally {
     await electronApp.close();
     await stopViteServer(viteProcess);
@@ -190,7 +193,7 @@ test('enemy creation and enemy editing work from the enemy sidebar', async () =>
       await showSidebarButton.click();
     }
 
-    const enemyLayer = window.locator('div[role="button"]', { hasText: /^Enemy$/ }).first();
+    const enemyLayer = window.locator('aside[aria-label="Sidebar"] [aria-label="Enemy"]').first();
     await expect(enemyLayer).toBeVisible({ timeout: 15000 });
     await enemyLayer.click();
 
@@ -198,23 +201,21 @@ test('enemy creation and enemy editing work from the enemy sidebar', async () =>
     await expect(addEnemyButton).toBeVisible({ timeout: 15000 });
     await addEnemyButton.click();
 
-    const addEnemyDialog = window.locator('div:has(h3:has-text("Add Enemy"))').first();
-    const nameInput = addEnemyDialog.locator('input[placeholder="Goblin Scout"]').first();
-    await expect(nameInput).toBeVisible({ timeout: 15000 });
-    await nameInput.fill('Test Enemy');
+    // Same inline draft row as NPCs: name first, then edit the created enemy.
+    const draftInput = window.getByLabel('New enemy name');
+    await expect(draftInput).toBeVisible({ timeout: 15000 });
+    await draftInput.fill('Test Enemy');
 
-    const saveEnemyButton = addEnemyDialog.locator('button:has(svg)').nth(1);
-    await expect(saveEnemyButton).toBeVisible({ timeout: 5000 });
-    await saveEnemyButton.click();
-
-    await expect(addEnemyDialog).toHaveCount(0, { timeout: 15000 });
+    const createEnemyButton = window.getByRole('button', { name: 'Create enemy' });
+    await expect(createEnemyButton).toBeVisible({ timeout: 5000 });
+    await createEnemyButton.click();
+    await expect(draftInput).toHaveCount(0, { timeout: 15000 });
 
     const enemyCard = window.getByText('Test Enemy').first();
     await expect(enemyCard).toBeVisible({ timeout: 15000 });
     await enemyCard.click();
 
-    const editEnemyDialog = window.locator('div:has-text("Full Name")').first();
-    const enemyNameInput = editEnemyDialog.locator('input[placeholder="e.g. Goblin Warrior"]').first();
+    const enemyNameInput = window.getByPlaceholder('Enemy name').first();
     await expect(enemyNameInput).toBeVisible({ timeout: 15000 });
     await enemyNameInput.fill('Test Enemy Edited');
 
@@ -226,6 +227,15 @@ test('enemy creation and enemy editing work from the enemy sidebar', async () =>
     await expect.poll(async () => {
       return await window.evaluate(() => document.body.innerText.includes('Test Enemy Edited'));
     }, { timeout: 15000 }).toBe(true);
+
+    // The whole enemy row is a map-placement drag source, like NPCs.
+    const placedEnemy = window.locator('div.w-full.box-border.rounded-md', { hasText: 'Test Enemy Edited' }).first();
+    const canvas = window.locator('canvas').first();
+    await placedEnemy.dragTo(canvas, { force: true });
+    await expect(placedEnemy).toHaveClass(/bg-background\/50/, { timeout: 15000 });
+    // Flush pending edits so the close guard does not block teardown.
+    await window.keyboard.press('Control+s');
+    await window.waitForTimeout(1500);
   } finally {
     await electronApp.close();
     await stopViteServer(viteProcess);

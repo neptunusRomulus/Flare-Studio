@@ -69,7 +69,7 @@ test('event can be placed on the map canvas by dragging from the event sidebar',
       await showSidebarButton.click();
     }
 
-    const eventLayer = window.locator('div[role="button"]', { hasText: /^Event$/ }).first();
+    const eventLayer = window.locator('aside[aria-label="Sidebar"] [aria-label="Event"]').first();
     await expect(eventLayer).toBeVisible({ timeout: 15000 });
     await eventLayer.click();
 
@@ -77,28 +77,26 @@ test('event can be placed on the map canvas by dragging from the event sidebar',
     await expect(addEventButton).toBeVisible({ timeout: 15000 });
     await addEventButton.click();
 
-    const addEventDialog = window.locator('div:has(h3:has-text("Add Event"))').first();
-    await expect(addEventDialog).toBeVisible({ timeout: 15000 });
-
-    const nameInput = addEventDialog.locator('input[placeholder="Event Name (e.g. Teleport to Town, Boss Trigger)"]');
+    const nameInput = window.getByLabel('New event name');
     await expect(nameInput).toBeVisible({ timeout: 15000 });
     await nameInput.fill('Drag Event Test');
 
-    const saveEventButton = addEventDialog.locator('button:has(svg)').last();
-    await expect(saveEventButton).toBeVisible({ timeout: 5000 });
-    await saveEventButton.click();
-
-    await expect(addEventDialog).toHaveCount(0, { timeout: 15000 });
+    const createButton = window.getByRole('button', { name: 'Create event' });
+    await expect(createButton).toBeVisible({ timeout: 5000 });
+    await createButton.click();
+    await expect(nameInput).toHaveCount(0, { timeout: 15000 });
 
     const eventEntry = window.locator('div.w-full.box-border.rounded-md', { hasText: 'Drag Event Test' }).first();
     await expect(eventEntry).toBeVisible({ timeout: 15000 });
 
-    const dragHandle = eventEntry.locator('div[draggable="true"]').first();
     const canvas = window.locator('canvas').first();
+    // Dragging anywhere on the event row places an instance on the map.
+    await eventEntry.dragTo(canvas, { force: true });
 
-    await dragHandle.dragTo(canvas, { force: true });
-
-    await expect(eventEntry).toHaveClass(/bg-background\/50/, { timeout: 15000 });
+    await expect(eventEntry.getByText('used in 1 place')).toBeVisible({ timeout: 15000 });
+    // The map now has an unsaved placement; save it so the close guard does not block teardown.
+    await window.keyboard.press('Control+s');
+    await window.waitForTimeout(1500);
   } finally {
     await electronApp.close();
     await stopViteServer(viteProcess);

@@ -4,6 +4,7 @@ import {
   DEFAULT_EVENT_SCRIPT,
   eventScriptDisplayName,
   eventScriptRelPath,
+  eventScriptStem,
   normalizeEventScriptPath,
   type EventScriptEntry,
   type ScriptUsageLiveMap,
@@ -97,6 +98,9 @@ export default function useEventScripts(
   const create = useCallback(async (name: string) => {
     if (!root || !window.electronAPI?.writeFile) return null;
     const rel = eventScriptRelPath(name || 'event');
+    // Never overwrite a script the user already made; the draft row warns first.
+    const existing = new Set((await listTxtUnder(root, 'scripts')).map((item) => item.toLowerCase()));
+    if (existing.has(rel.toLowerCase())) return null;
     await window.electronAPI.writeFile(abs(rel), DEFAULT_EVENT_SCRIPT);
     window.dispatchEvent(new Event(EVENT_SCRIPT_REFRESH));
     await refresh();
@@ -107,7 +111,7 @@ export default function useEventScripts(
     if (!root || !window.electronAPI?.readFile || !window.electronAPI.writeFile) return null;
     const source = normalizeEventScriptPath(path);
     const text = (await window.electronAPI.readFile(abs(source))) ?? DEFAULT_EVENT_SCRIPT;
-    const stem = eventScriptDisplayName(source);
+    const stem = eventScriptStem(source);
     let rel = eventScriptRelPath(`${stem}_copy`);
     let n = 2;
     const existing = new Set((await listTxtUnder(root, 'scripts')).map((item) => item.toLowerCase()));

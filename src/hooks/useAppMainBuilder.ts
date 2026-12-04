@@ -535,10 +535,11 @@ export default function useAppMainBuilder() {
     appState.setEventDialogOpen(true);
   }, [appState]);
 
-  const handleOpenEventDialog = useCallback(async (name?: string) => {
-    const path = await eventScripts.create(name || 'event');
-    if (path) handleEditEventScript(path);
-  }, [eventScripts, handleEditEventScript]);
+  /** Creates the script only; the user opens it by clicking the new rail row. */
+  const handleCreateEventScript = useCallback(async (name: string) => {
+    const path = await eventScripts.create(name);
+    return Boolean(path);
+  }, [eventScripts]);
 
   const handleEditEvent = useCallback((eventId: number) => {
     appState.setEditingEventId(eventId);
@@ -782,7 +783,7 @@ export default function useAppMainBuilder() {
     handleReorderEvents,
     handleEventDragStart,
     handleEventDragEnd,
-    handleOpenEventDialog,
+    handleCreateEvent: handleCreateEventScript,
     eventScriptEntries: eventScripts.entries,
     isRulesLayer,
     rulesList,
@@ -927,7 +928,7 @@ export default function useAppMainBuilder() {
       handleEventDragStart: () => {},
       handleEventDragEnd: () => {},
       handleReorderEvents: () => {},
-      handleOpenEventDialog: () => {}
+      handleCreateEvent: async () => false,
     };
 
     const defaultLayers = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkNpcDraftName } from '@/editor/npcDraft';
+import { checkActorDraftName, checkNpcDraftName } from '@/editor/npcDraft';
 
 describe('sidebar NPC draft name', () => {
   it('requires a name, ignoring whitespace', () => {
@@ -22,5 +22,21 @@ describe('sidebar NPC draft name', () => {
 
   it('ignores blank existing names', () => {
     expect(checkNpcDraftName('Elder', ['', '   '])).toEqual({ ok: true, name: 'Elder' });
+  });
+
+  it('names enemies in the duplicate warning', () => {
+    expect(checkActorDraftName('Goblin', ['Goblin'], false, 'enemy')).toEqual({
+      ok: false,
+      message: 'An enemy named "Goblin" already exists.',
+      needsConfirm: true,
+    });
+  });
+
+  it('names events in the duplicate warning', () => {
+    expect(checkActorDraftName('Open Gate', ['Open Gate'], false, 'event')).toEqual({
+      ok: false,
+      message: 'An event named "Open Gate" already exists.',
+      needsConfirm: true,
+    });
   });
 });

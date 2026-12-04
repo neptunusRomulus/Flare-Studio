@@ -69,7 +69,7 @@ test('actor can be placed on the map canvas by dragging from the NPC sidebar', a
       await showSidebarButton.click();
     }
 
-    const npcLayer = window.locator('div[role="button"]', { hasText: /^NPC$/ }).first();
+    const npcLayer = window.locator('aside[aria-label="Sidebar"] [aria-label="NPC"]').first();
     await expect(npcLayer).toBeVisible({ timeout: 15000 });
     await npcLayer.click();
 
@@ -95,6 +95,9 @@ test('actor can be placed on the map canvas by dragging from the NPC sidebar', a
     await npcEntry.dragTo(canvas, { force: true });
 
     await expect(npcEntry).toHaveClass(/bg-background\/50/, { timeout: 15000 });
+    // The map now has an unsaved placement; save it so the close guard does not block teardown.
+    await window.keyboard.press('Control+s');
+    await window.waitForTimeout(1500);
   } finally {
     await electronApp.close();
     await stopViteServer(viteProcess);

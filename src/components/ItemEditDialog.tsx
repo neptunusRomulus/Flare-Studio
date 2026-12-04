@@ -1271,6 +1271,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         <Tooltip content="Save Item" side="top">
           <Button
             size="icon"
+            aria-label="Save Item"
             onClick={handleSaveItemEdit}
             className="h-9 w-9 bg-orange-500 hover:bg-orange-600 text-white rounded-md shadow-lg transition-all hover:scale-105 active:scale-95"
           >

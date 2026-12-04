@@ -78,6 +78,16 @@ test('item creation and item editing work from the items sidebar', async () => {
     await window.getByRole('button', { name: /Open Existing Project/i }).click();
     await expect(window.locator('canvas').first()).toBeVisible({ timeout: 15000 });
 
+    // A leftover crash backup can pop the recovery modal mid-test; dismiss it so it never blocks clicks.
+    await window.evaluate(() => {
+      const timer = window.setInterval(() => {
+        const discard = Array.from(document.querySelectorAll('button'))
+          .find((button) => button.textContent?.trim() === 'Discard');
+        if (discard) (discard as HTMLButtonElement).click();
+      }, 400);
+      (window as unknown as { __recoveryTimer?: number }).__recoveryTimer = timer;
+    });
+
     const showSidebarButton = window.getByRole('button', { name: /Show sidebar/i });
     if (await showSidebarButton.count() > 0) {
       await showSidebarButton.click();
@@ -92,7 +102,7 @@ test('item creation and item editing work from the items sidebar', async () => {
     await addItemButton.click();
 
     await expect(window.getByRole('heading', { name: /Add Item/i })).toBeVisible({ timeout: 15000 });
-    const itemNameInput = window.getByPlaceholder('Item name').first();
+    const itemNameInput = window.getByPlaceholder('ex. Iron Helmet').first();
     await expect(itemNameInput).toBeVisible({ timeout: 15000 });
     await itemNameInput.fill('Test Item');
 
@@ -114,7 +124,7 @@ test('item creation and item editing work from the items sidebar', async () => {
     await expect(editNameInput).toBeVisible({ timeout: 15000 });
     await editNameInput.fill('Test Item Edited');
 
-    const editSaveButton = window.locator('button.bg-orange-500').first();
+    const editSaveButton = window.getByRole('button', { name: 'Save Item', exact: true });
     await expect(editSaveButton).toBeVisible({ timeout: 5000 });
     await editSaveButton.click();
 

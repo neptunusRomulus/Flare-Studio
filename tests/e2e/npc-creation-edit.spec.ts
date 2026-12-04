@@ -97,7 +97,7 @@ test('NPC creation and NPC editing work from the actor sidebar', async () => {
     await expect(npcEntry).toBeVisible({ timeout: 15000 });
     await npcEntry.click();
 
-    const editDialogTitle = window.getByText(/Edit NPC/i).first();
+    const editDialogTitle = window.getByText('NPC Preset').first();
     await expect(editDialogTitle).toBeVisible({ timeout: 15000 });
 
     const editNameInput = window.locator('input[placeholder="NPC name"]').first();

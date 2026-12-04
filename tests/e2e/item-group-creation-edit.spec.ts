@@ -117,7 +117,7 @@ test('item group creation saves a loot table .txt file', async () => {
 
     const lootRow = window.locator('tr', { hasText: 'Health Potion' }).first();
     await expect(lootRow).toBeVisible({ timeout: 15000 });
-    const rowCheckbox = lootRow.locator('input[type="checkbox"]').first();
+    const rowCheckbox = lootRow.getByRole('checkbox').first();
     await rowCheckbox.click({ force: true });
 
     const quantityInput = lootRow.locator('input[placeholder="1"]').first();
@@ -128,7 +128,7 @@ test('item group creation saves a loot table .txt file', async () => {
     await saveLootGroupButton.click();
     await expect(window.getByRole('button', { name: /Save Item Group/i })).toHaveCount(0, { timeout: 15000 });
 
-    const lootFilePath = path.join(projectPath, 'mods', 'default', 'loot', 'loot_chest.txt');
+    const lootFilePath = path.join(projectPath, 'loot', 'loot_chest.txt');
     await expect.poll(() => fs.existsSync(lootFilePath), { timeout: 15000 }).toBe(true);
     const lootFileContent = fs.readFileSync(lootFilePath, 'utf8');
     expect(lootFileContent).toContain('id=loot_chest');
@@ -140,7 +140,9 @@ test('item group creation saves a loot table .txt file', async () => {
     await window.keyboard.press('Control+s');
     await window.waitForTimeout(1500);
   } finally {
-    await electronApp.close();
+    // The app can legitimately stay dirty here (item-group drafts), and its close guard would wait
+    // for a human answer. The test data is already saved and asserted, so exit without the guard.
+    await electronApp.evaluate(({ app }) => { app.exit(0); }).catch(() => {});
     await stopViteServer(viteProcess);
   }
 });

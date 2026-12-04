@@ -7,8 +7,11 @@ import { propertyText } from '@/editor/propertyText';
 import { askConfirm } from '@/components/ui/inline-confirm';
 import { resolveDefaultNpcAppearance } from '@/flare/npcAppearance';
 import { hydrateEnemyObject, enemyFilePath } from '@/utils/enemyFileHydrate';
+import { writeEnemyDefinition } from '@/utils/enemyFileWrite';
 import { hydrateNpcObject, npcFilePath } from '@/utils/npcFileHydrate';
-import { writeNpcDefinitionsForObjects } from '@/flare/manualSaveExport';
+import { writeNpcDefinitionsForObjects, sanitizeNpcFileName } from '@/flare/manualSaveExport';
+import { projectRoot, writeProjectFiles } from '@/editor/projectFiles';
+import { uniquePresetName, renameDefinitionName } from '@/utils/actorUnique';
 
 /**
  * Load an image from an absolute file path via Electron and return its pixel dimensions.
@@ -106,6 +109,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
   const { editor = null, syncMapObjects, createTabFor, switchToTab, currentProjectPath } = opts || {};
 
   const [showObjectDialog, setShowObjectDialog] = useState(false);
+  const [objectDialogMode, setObjectDialogMode] = useState<'instance' | 'preset'>('instance');
   const [showEnemyEditor, setShowEnemyEditor] = useState(false);
   const [editingObject, setEditingObject] = useState<MapObject | null>(null);
   const objectBaselineRef = useRef('');
@@ -199,6 +203,17 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     }
   }, [handleActorFieldChange]);
 
+  /** Persist the definition file for a freshly created NPC/enemy shell. */
+  const writeNewActorPreset = useCallback(async (object: MapObject | null) => {
+    if (!object || !currentProjectPath) return;
+    try {
+      if (object.type === 'npc') await writeNpcDefinitionsForObjects([object], currentProjectPath);
+      else if (object.type === 'enemy') await writeEnemyDefinition(currentProjectPath, object);
+    } catch (err) {
+      console.warn('Failed to create actor preset', err);
+    }
+  }, [currentProjectPath]);
+
   const handleActorSubmit = useCallback(async (editAfter = false) => {
     if (!actorDialogState) return;
     if (!actorDialogState.name?.trim()) {
@@ -241,6 +256,9 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
       ...(portraitSourcePath ? { portraitSourcePath } : {}),
     };
 
+    const presetRel = `${actorDialogState.type === 'npc' ? 'npcs' : 'enemies'}/${sanitizeNpcFileName(name)}.txt`;
+    const presetProperty: Record<string, string> = actorDialogState.type === 'npc' ? { npcFilename: presetRel } : { enemyFilename: presetRel };
+
     let newObject: MapObject | null = null;
     try {
       if (editor && typeof editor.addMapObject === 'function') {
@@ -257,6 +275,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
               ...(newObject.properties || {}),
               ...roleProperties,
               ...appearanceProps,
+              ...presetProperty,
             }
           });
         }
@@ -274,6 +293,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
           properties: {
             ...roleProperties,
             ...appearanceProps,
+            ...presetProperty,
           }
         } as MapObject;
         setMapObjects(prev => [...prev, newObject as MapObject]);
@@ -281,6 +301,11 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     } catch (err) {
       console.error('Failed to create actor object:', err);
       newObject = null;
+    }
+
+    if (newObject && editor && typeof editor.getMapObjects === 'function') {
+      const created = editor.getMapObjects().find((o) => o.id === newObject!.id) || newObject;
+      await writeNewActorPreset(created);
     }
 
     // Run any provided sync callback
@@ -299,6 +324,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     if (editAfter && newObject) {
       const objects = editor && typeof editor.getMapObjects === 'function' ? editor.getMapObjects() : [...mapObjects, newObject!];
       const obj = objects?.find(o => o.id === newObject!.id) || newObject;
+      setObjectDialogMode('instance');
       setEditingObject(obj);
       setShowEnemyEditor(false);
       setShowObjectDialog(true);
@@ -323,7 +349,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     } catch (e) {
       console.warn('triggerAutoSave failed', e);
     }
-  }, [actorDialogState, editor, syncMapObjects, createTabFor, switchToTab, mapObjects, handleCloseActorDialog]);
+  }, [actorDialogState, editor, syncMapObjects, createTabFor, switchToTab, mapObjects, handleCloseActorDialog, writeNewActorPreset]);
 
   /**
    * Creates an NPC from just a name (sidebar "+ NPC" shell): no roles, unplaced, with the
@@ -334,6 +360,8 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     if (!trimmed || !editor || typeof editor.addMapObject !== 'function') return null;
 
     const appearance: Record<string, string> = type === 'npc' ? await resolveDefaultNpcAppearance() : {};
+    const presetRel = `${type === 'npc' ? 'npcs' : 'enemies'}/${sanitizeNpcFileName(trimmed)}.txt`;
+    const presetProperty: Record<string, string> = type === 'npc' ? { npcFilename: presetRel } : { enemyFilename: presetRel };
     let newObject: MapObject | null = null;
     try {
       newObject = editor.addMapObject(type, -1, -1, 1, 1);
@@ -345,7 +373,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
           type,
           category: type === 'npc' ? 'npc' : '',
           wander_radius: 0,
-          properties: { ...(newObject.properties || {}), ...appearance },
+          properties: { ...(newObject.properties || {}), ...appearance, ...presetProperty },
         });
       }
     } catch (err) {
@@ -354,6 +382,11 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     }
     if (!newObject) return null;
 
+    if (editor && typeof editor.getMapObjects === 'function') {
+      const created = editor.getMapObjects().find((o) => o.id === newObject!.id) || newObject;
+      await writeNewActorPreset(created);
+    }
+
     if (typeof syncMapObjects === 'function') syncMapObjects();
     try {
       if (typeof editor.triggerAutoSave === 'function') editor.triggerAutoSave(true);
@@ -361,9 +394,32 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
       console.warn('triggerAutoSave failed', e);
     }
     return newObject.id;
-  }, [editor, syncMapObjects]);
+  }, [editor, syncMapObjects, writeNewActorPreset]);
 
-  const handleEditObject = useCallback(async (objectId: number) => {
+  /** Map click: edit this placement only; the preset definition is not loaded into the object. */
+  const handleEditObject = useCallback((objectId: number) => {
+    const objects = editor && typeof editor.getMapObjects === 'function' ? editor.getMapObjects() : mapObjects;
+    const obj = objects?.find(o => o.id === objectId) || null;
+    if (!obj) return;
+
+    setObjectDialogMode('instance');
+    setEditingObject(obj);
+    setShowEnemyEditor(false);
+    setShowObjectDialog(true);
+    if (obj.type === 'npc') {
+      try {
+        const stored = propertyText(obj.properties?.dialogueTrees);
+        setDialogueTrees(stored ? JSON.parse(stored) : []);
+      } catch {
+        setDialogueTrees([]);
+      }
+      setActiveDialogueTab(0);
+      setDialogueTabToDelete(null);
+    }
+  }, [editor, mapObjects]);
+
+  /** Sidebar click: edit the shared NPC preset definition. */
+  const handleEditObjectPreset = useCallback(async (objectId: number) => {
     const objects = editor && typeof editor.getMapObjects === 'function' ? editor.getMapObjects() : mapObjects;
     let obj = objects?.find(o => o.id === objectId) || null;
     if (!obj) return;
@@ -379,6 +435,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
       }
     }
 
+    setObjectDialogMode('preset');
     setEditingObject(obj);
     setShowEnemyEditor(false);
     setShowObjectDialog(true);
@@ -411,6 +468,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     }
 
     setEditingObject(obj);
+    setObjectDialogMode('instance');
     setShowObjectDialog(false);
     setShowEnemyEditor(true);
   }, [editor, mapObjects, currentProjectPath]);
@@ -441,12 +499,81 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     }
   }, [editor, syncMapObjects]);
 
+  /** Detach this placement from its shared preset by copying the definition under a new name. */
+  const handleMakeUnique = useCallback(async (objectId: number) => {
+    const objects = editor && typeof editor.getMapObjects === 'function' ? editor.getMapObjects() : mapObjects;
+    const obj = objects?.find(o => o.id === objectId) || null;
+    if (!obj || (obj.type !== 'npc' && obj.type !== 'enemy') || !currentProjectPath) return;
+
+    const api = window.electronAPI;
+    if (!api?.readFile || !api?.writeFile) return;
+    const oldPath = obj.type === 'npc' ? npcFilePath(currentProjectPath, obj) : enemyFilePath(currentProjectPath, obj);
+    const text = await api.readFile(oldPath);
+    if (!text) return;
+
+    // Presets are project-wide, so reserve a free file stem against every preset
+    // on disk, not just the names visible on this map.
+    const folder = obj.type === 'npc' ? 'npcs' : 'enemies';
+    const root = projectRoot(currentProjectPath);
+    const existingStems = new Set<string>();
+    try {
+      const entries = api.readDir ? await api.readDir(`${root}/${folder}`) : [];
+      for (const entry of entries || []) {
+        if (!entry.isDirectory) existingStems.add(entry.name.replace(/\.txt$/i, '').toLowerCase());
+      }
+    } catch {
+      /* directory may not exist yet; the write path below creates it */
+    }
+
+    const baseName = uniquePresetName(obj.name || obj.type, objects.map(o => o.name || ''));
+    let newName = baseName;
+    let rel = `${folder}/${sanitizeNpcFileName(newName)}.txt`;
+    let suffix = 2;
+    while (existingStems.has(sanitizeNpcFileName(newName).toLowerCase())) {
+      newName = `${baseName} ${suffix}`;
+      rel = `${folder}/${sanitizeNpcFileName(newName)}.txt`;
+      suffix += 1;
+      if (suffix > 100) return;
+    }
+    // readDir may be unavailable (tests/older bridges): never overwrite a file we can see.
+    for (let probe = 0; probe < 100; probe += 1) {
+      if (!api.readFile) break;
+      let exists = false;
+      try {
+        const existing = await api.readFile(`${root}/${rel}`);
+        exists = existing != null && existing !== '';
+      } catch {
+        exists = false;
+      }
+      if (!exists) break;
+      newName = `${baseName} ${suffix}`;
+      rel = `${folder}/${sanitizeNpcFileName(newName)}.txt`;
+      suffix += 1;
+      if (suffix > 100) return;
+    }
+
+    const wrote = await writeProjectFiles(currentProjectPath, [{ path: rel, content: renameDefinitionName(text, newName) }]);
+    if (!wrote) return;
+
+    const updated: MapObject = {
+      ...obj,
+      name: newName,
+      properties: {
+        ...(obj.properties || {}),
+        ...(obj.type === 'npc' ? { npcFilename: rel } : { enemyFilename: rel }),
+      },
+    };
+    setEditingObject(updated);
+    handleUpdateObject(updated, { keepOpen: true });
+  }, [editor, mapObjects, currentProjectPath, handleUpdateObject]);
+
   const handleObjectDialogClose = useCallback(async () => {
     if (editingObject && objectBaselineRef.current && JSON.stringify(editingObject) !== objectBaselineRef.current) {
       if (!(await askConfirm('Discard changes?'))) return;
     }
     setShowObjectDialog(false);
     setEditingObject(null);
+    setObjectDialogMode('instance');
     setObjectValidationErrors([]);
     setShowDeleteNpcConfirm(false);
     setShowDeleteEnemyConfirm(false);
@@ -486,14 +613,14 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
 
     const updated = { ...editingObject, properties: sanitized };
     handleUpdateObject(updated, opts);
-    if (updated.type === 'npc' && currentProjectPath) {
+    if (objectDialogMode === 'preset' && updated.type === 'npc' && currentProjectPath) {
       try {
         await writeNpcDefinitionsForObjects([updated], currentProjectPath);
       } catch (err) {
-        console.warn('Failed to write NPC file on template save', err);
+        console.warn('Failed to write NPC file on preset save', err);
       }
     }
-  }, [editingObject, handleUpdateObject, currentProjectPath]);
+  }, [editingObject, objectDialogMode, handleUpdateObject, currentProjectPath]);
 
   const updateEditingObjectProperty = useCallback((key: string, value: string | null) => {
     setEditingObject((prev) => {
@@ -604,6 +731,8 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
   return {
     showObjectDialog,
     setShowObjectDialog,
+    objectDialogMode,
+    setObjectDialogMode,
     showEnemyEditor,
     setShowEnemyEditor,
     editingObject,
@@ -629,7 +758,9 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     handleActorSubmit,
     handleCreateActorShell,
     handleEditObject,
+    handleEditObjectPreset,
     handleEditEnemyTemplate,
+    handleMakeUnique,
     handleUpdateObject,
     handleObjectDialogClose,
     handleObjectDialogSave,

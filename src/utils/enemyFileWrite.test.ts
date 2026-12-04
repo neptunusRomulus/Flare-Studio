@@ -44,6 +44,23 @@ describe('enemyFileTextFromObject', () => {
     expect(text).not.toContain('spawn_level=');
   });
 
+  it('keeps map placement keys out of the enemy file', () => {
+    const { text } = enemyFileTextFromObject(enemy({
+      loot: '1,fixed',
+      number: '3',
+      location: '4,4,2,2',
+      chance: '50',
+      direction: '2',
+      waypoints: '1,1;2,2',
+      wander_radius: '4',
+      map_level: '7',
+    }));
+    expect(text).toContain('loot=1,fixed');
+    for (const key of ['number', 'location', 'chance', 'direction', 'waypoints', 'wander_radius', 'map_level']) {
+      expect(text).not.toContain(`${key}=`);
+    }
+  });
+
   it('keeps a subfolder in the relative path', () => {
     expect(enemyRelPath(enemy({ enemyFilename: 'enemies/base/antlion.txt' }))).toBe('enemies/base/antlion.txt');
     expect(enemyRelPath(enemy({ sourcePath: 'enemies/testenemy.txt' }))).toBe('enemies/testenemy.txt');

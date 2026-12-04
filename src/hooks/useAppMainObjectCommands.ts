@@ -6,6 +6,8 @@ import { askConfirm } from '@/components/ui/inline-confirm';
 import { lastAnchorRect, type Rect } from '@/components/ui/inlineConfirmCore';
 import { compactUsageMessage, findUsages } from '@/editor/projectRefs';
 import { loadProjectRefMap } from '@/editor/studioMapRefs';
+import { sanitizeNpcFileName, writeNpcDefinitionsForObjects } from '@/flare/manualSaveExport';
+import { writeEnemyDefinition } from '@/utils/enemyFileWrite';
 
 type CommandEditor = TileMapEditor | null;
 
@@ -36,14 +38,44 @@ export default function useAppMainObjectCommands({
     const source = objects.find((o: MapObject) => o.id === objectId);
     if (!source) return;
     const newObj = editor.addMapObject(source.type as 'npc' | 'enemy', -1, -1, source.width ?? 1, source.height ?? 1);
+    const duplicateName = `${source.name || source.type} (copy)`;
+    const duplicateRel = `${source.type === 'npc' ? 'npcs' : 'enemies'}/${sanitizeNpcFileName(duplicateName)}.txt`;
     if (newObj && typeof editor.updateMapObject === 'function') {
       editor.updateMapObject(newObj.id, {
-        name: `${source.name || source.type} (copy)`,
+        name: duplicateName,
         type: source.type,
         category: source.category,
         x: -1,
         y: -1,
         wander_radius: source.wander_radius,
+        properties: {
+          ...(source.properties || {}),
+          ...(source.type === 'npc' ? { npcFilename: duplicateRel } : { enemyFilename: duplicateRel }),
+        },
+      });
+    }
+    if (newObj && currentProjectPath && editor && typeof editor.getMapObjects === 'function') {
+      const duplicate = editor.getMapObjects().find((o) => o.id === newObj!.id) || newObj;
+      if (duplicate.type === 'npc') void writeNpcDefinitionsForObjects([duplicate], currentProjectPath);
+      else if (duplicate.type === 'enemy') void writeEnemyDefinition(currentProjectPath, duplicate);
+    }
+    if (typeof realSyncMapObjects === 'function') realSyncMapObjects();
+  }, [editor, realSyncMapObjects, currentProjectPath]);
+
+  /** Place another instance of the same NPC/enemy preset next to this one. */
+  const handleDuplicateInstance = useCallback((objectId: number) => {
+    if (!editor) return;
+    const objects = typeof editor.getMapObjects === 'function' ? editor.getMapObjects() : [];
+    const source = objects.find((o: MapObject) => o.id === objectId);
+    if (!source || (source.type !== 'npc' && source.type !== 'enemy') || source.x < 0 || source.y < 0) return;
+    const x = source.x + 1;
+    const newObj = editor.addMapObject(source.type, x, source.y, source.width ?? 1, source.height ?? 1);
+    if (newObj && typeof editor.updateMapObject === 'function') {
+      editor.updateMapObject(newObj.id, {
+        ...source,
+        id: newObj.id,
+        x,
+        y: source.y,
         properties: { ...(source.properties || {}) },
       });
     }
@@ -188,6 +220,7 @@ export default function useAppMainObjectCommands({
   }, [currentProjectPath, itemsHook, toast]);
   return {
     handleDuplicateObject,
+    handleDuplicateInstance,
     handleDeleteObject,
     handleDuplicateEvent,
     handleDeleteEvent,

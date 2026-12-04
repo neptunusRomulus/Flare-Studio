@@ -751,6 +751,7 @@ export default function useAppMainBuilder() {
 
   const {
     handleDuplicateObject,
+    handleDuplicateInstance,
     handleDeleteObject,
     handleReorderActors,
     handleReorderEvents,
@@ -1308,6 +1309,7 @@ export default function useAppMainBuilder() {
           handleSaveLootGroupEdit: itemsHook.handleSaveLootGroupEdit,
           // Object management dialog state and handlers
           showObjectDialog: objectEditing.showObjectDialog,
+          objectDialogMode: objectEditing.objectDialogMode,
           showEnemyEditor: objectEditing.showEnemyEditor,
           setShowEnemyEditor: objectEditing.setShowEnemyEditor,
           editingObject: objectEditing.editingObject,
@@ -1315,6 +1317,10 @@ export default function useAppMainBuilder() {
           setEditingObject: objectEditing.setEditingObject,
           handleObjectDialogClose: objectEditing.handleObjectDialogClose,
           handleObjectDialogSave: objectEditing.handleObjectDialogSave,
+          handleEditObjectPreset: objectEditing.handleEditObjectPreset,
+          handleEditEnemyTemplate: objectEditing.handleEditEnemyTemplate,
+          handleMakeUnique: objectEditing.handleMakeUnique,
+          handleDuplicateInstance,
           updateEditingObjectProperty: objectEditing.updateEditingObjectProperty,
           updateEditingObjectBoolean: objectEditing.updateEditingObjectBoolean,
           getEditingObjectProperty: objectEditing.getEditingObjectProperty,
@@ -1468,6 +1474,7 @@ export default function useAppMainBuilder() {
       canUseTilesetDialog: typeof window !== 'undefined' && !!window.electronAPI?.selectTilesetFile,
       // Object management dialog (NPC edit on click)
       showObjectDialog: objectEditing.showObjectDialog,
+      objectDialogMode: objectEditing.objectDialogMode,
       showEnemyEditor: objectEditing.showEnemyEditor,
       setShowEnemyEditor: objectEditing.setShowEnemyEditor,
       editingObject: objectEditing.editingObject,
@@ -1475,6 +1482,9 @@ export default function useAppMainBuilder() {
       setEditingObject: objectEditing.setEditingObject,
       handleObjectDialogClose: objectEditing.handleObjectDialogClose,
       handleObjectDialogSave: objectEditing.handleObjectDialogSave,
+      handleEditObjectPreset: objectEditing.handleEditObjectPreset,
+      handleMakeUnique: objectEditing.handleMakeUnique,
+      handleDuplicateInstance,
       handleUpdateObject: objectEditing.handleUpdateObject,
       updateEditingObjectProperty: objectEditing.updateEditingObjectProperty,
       updateEditingObjectBoolean: objectEditing.updateEditingObjectBoolean,

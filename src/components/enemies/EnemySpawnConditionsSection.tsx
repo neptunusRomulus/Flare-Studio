@@ -103,10 +103,13 @@ export default function EnemySpawnConditionsSection({
   values,
   onChange,
   projectPath = '',
+  showEnemyOnly = true,
 }: {
   values: Record<string, string>;
   onChange: (key: string, value: string) => void;
   projectPath?: string;
+  /** Hide enemy-only fields (invincibility and spawn level) for NPC placements. */
+  showEnemyOnly?: boolean;
 }) {
   const [more, setMore] = useState(false);
   const statuses = useProjectReferences(projectPath, 'statuses');
@@ -123,8 +126,8 @@ export default function EnemySpawnConditionsSection({
       <p className="text-[10px] text-muted-foreground">Only affects this placement on the map.</p>
       {ALWAYS.map((field) => <ConditionRow key={field.key} field={field} values={values} onChange={onChange} options={optionsFor(field.key)} />)}
       <MoreToggle open={more} onToggle={() => setMore((value) => !value)}>
-        {MORE.map((field) => <ConditionRow key={field.key} field={field} values={values} onChange={onChange} options={optionsFor(field.key)} />)}
-        <SpawnLevelRow value={values.spawn_level || ''} onChange={(value) => onChange('spawn_level', value)} />
+        {MORE.filter((field) => showEnemyOnly || !field.key.startsWith('invincible_')).map((field) => <ConditionRow key={field.key} field={field} values={values} onChange={onChange} options={optionsFor(field.key)} />)}
+        {showEnemyOnly && <SpawnLevelRow value={values.spawn_level || ''} onChange={(value) => onChange('spawn_level', value)} />}
       </MoreToggle>
     </EditorSection>
   );

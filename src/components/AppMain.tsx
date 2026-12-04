@@ -41,7 +41,6 @@ import useCrashRecovery from '@/hooks/useCrashRecovery';
 import useCloseGuard from '@/hooks/useCloseGuard';
 import { useProjectBackup } from '@/hooks/useProjectBackup';
 import { takeProjectToReopen, useProjectSession, type ProjectSessionTab } from '@/hooks/useProjectSession';
-import { npcObjectsFromSession, writeNpcDefinitionsForObjects } from '@/flare/manualSaveExport';
 import useManualSaveSetup from '@/hooks/useManualSaveSetup';
 import { useSaveHealth } from '@/context/SaveHealthContext';
 import { useProjectRecovery } from '@/hooks/useProjectRecovery';
@@ -172,10 +171,8 @@ export default function AppMain() {
   const saveAll = useCallback(async () => {
     rememberCurrentMap();
     const projectPath = controls?.currentProjectPath;
-    const npcObjects = npcObjectsFromSession(editor, mapDrafts);
     await saveInactiveMapDrafts();
     if (isMapDirty(mapStatus)) await handleManualSave();
-    if (projectPath) await writeNpcDefinitionsForObjects(npcObjects, projectPath);
     await saveDirtySources(projectPath);
     const currentName = typeof editor?.getMapName === 'function' ? editor.getMapName() : '';
     if (currentName) clearMapDraft(currentName);
@@ -348,7 +345,7 @@ export default function AppMain() {
                   projectPath={controls?.currentProjectPath}
                   mapName={mapName}
                   onOpenQuest={(id) => rules.handleEditRule?.(id)}
-                  onOpenNpc={(id) => actors?.handleEditObject?.(id)}
+                  onOpenNpc={(id) => actors?.handleEditObjectPreset?.(id)}
                   onClose={toggleQuestMap}
                 />
               )}

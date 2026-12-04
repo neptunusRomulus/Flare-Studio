@@ -4,10 +4,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ItemSummary } from '@/utils/items';
-import { ArrowUp, ArrowUpRight, ArrowRight, ArrowDownRight, ArrowDown, ArrowDownLeft, ArrowLeft, ArrowUpLeft, Save, Trash2, User, X } from 'lucide-react';
+import { AlertTriangle, Save, Trash2, User, X } from 'lucide-react';
 import { useDraggableResizable } from '@/hooks/useDraggableResizable';
 import EventEditDialog from '@/components/EventEditDialog';
-import NpcInstanceEditDialog from '@/components/NpcInstanceEditDialog';
+import NpcEditDialog from '@/components/NpcEditDialog';
+import NpcInstanceFields from '@/components/actor/NpcInstanceFields';
+import PresetReference from '@/components/actor/PresetReference';
+import DirectionPicker from '@/components/actor/DirectionPicker';
+import EnemySpawnConditionsSection from '@/components/enemies/EnemySpawnConditionsSection';
+import { propertyRecord } from '@/editor/propertyText';
 import NpcQuestSettingsDialog from '@/components/NpcQuestSettingsDialog';
 import NpcVendorSettingsDialog from '@/components/NpcVendorSettingsDialog';
 import NpcRoleCenterDialog, { type RoleCenterTab } from '@/components/NpcRoleCenterDialog';
@@ -15,16 +20,21 @@ import type { DialogueTree, MapObject } from '@/types';
 import type { TileMapEditor } from '@/editor/TileMapEditor';
 import { InlineConfirm } from '@/components/ui/inline-confirm';
 import ResizeHandle from '@/components/ResizeHandle';
-import { FieldHint, HintLabel } from '@/components/ui/field-hint';
+import { HintLabel } from '@/components/ui/field-hint';
 import { useRegisterDirty } from '@/context/SaveHealthContext';
 
 type ObjectManagementDialogProps = {
   showObjectDialog: boolean;
+  objectDialogMode: 'instance' | 'preset';
   editingObject: MapObject | null;
   objectValidationErrors: string[];
   setEditingObject: (obj: MapObject | null) => void;
   handleObjectDialogClose: () => void;
   handleObjectDialogSave: (opts?: { keepOpen?: boolean }) => void | Promise<void>;
+  handleEditObjectPreset: (id: number) => void | Promise<void>;
+  handleEditEnemyTemplate: (id: number) => void | Promise<void>;
+  handleMakeUnique: (id: number) => void | Promise<void>;
+  handleDuplicateInstance: (id: number) => void;
   updateEditingObjectProperty: (key: string, value: string | null) => void;
   updateEditingObjectBoolean: (key: string, checked: boolean) => void;
   getEditingObjectProperty: (key: string, fallback?: string) => string;
@@ -65,11 +75,16 @@ type ObjectManagementDialogProps = {
  */
 const ObjectManagementDialog = ({
   showObjectDialog,
+  objectDialogMode,
   editingObject,
   objectValidationErrors,
   setEditingObject,
   handleObjectDialogClose,
   handleObjectDialogSave,
+  handleEditObjectPreset,
+  handleEditEnemyTemplate,
+  handleMakeUnique,
+  handleDuplicateInstance,
   updateEditingObjectProperty,
   updateEditingObjectBoolean,
   getEditingObjectProperty,
@@ -202,14 +217,14 @@ const ObjectManagementDialog = ({
       >
         <div className="flex items-center gap-2">
           {editingObject?.type === 'enemy' ? (
-            'Edit Enemy Instance'
-          ) : (
+            'Enemy Instance'
+          ) : editingObject?.type === 'npc' ? (
             <>
-              {editingObject?.type === 'npc' && (
-                <User className="w-5 h-5 text-orange-500" />
-              )}
-              {editingObject?.type !== 'enemy' && (editingObject ? `Edit ${editingObject.type.toUpperCase()}` : 'Add Object')}
+              <User className="w-5 h-5 text-orange-500" />
+              {objectDialogMode === 'preset' ? 'NPC Preset' : 'NPC Instance'}
             </>
+          ) : (
+            editingObject ? `Edit ${editingObject.type.toUpperCase()}` : 'Add Object'
           )}
         </div>
         <Button
@@ -237,139 +252,73 @@ const ObjectManagementDialog = ({
             <div className="space-y-3 pb-4">
         {editingObject.type === 'enemy' ? (
           <>
-            <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-3 items-end">
-                <div className="col-span-2">
-                  <Label className="text-xs text-muted-foreground font-normal">Name</Label>
-                  <Input
-                    value={editingObject.name || ''}
-                    onChange={(e) => setEditingObject({ ...editingObject, name: e.target.value })}
-                    placeholder="Enemy name"
-                    className="h-8"
-                  />
-                </div>
-                <div>
-                  <Label className="text-xs text-muted-foreground font-normal">Spawn Count</Label>
-                  <div className="relative">
-                    <Input
-                      type="number"
-                      value={editingObject.number ?? 1}
-                      min={1}
-                      onChange={(e) => {
-                        const parsed = parseInt(e.target.value, 10);
-                        setEditingObject({ ...editingObject, number: Number.isFinite(parsed) ? parsed : undefined });
-                      }}
-                      className="h-8"
-                    />
-                  </div>
-                </div>
-              </div>
+            <PresetReference
+              kind="Enemy"
+              name={editingObject.name || ''}
+              onEditPreset={() => void handleEditEnemyTemplate(editingObject.id)}
+              onMakeUnique={() => void handleMakeUnique(editingObject.id)}
+              onDuplicateInstance={() => handleDuplicateInstance(editingObject.id)}
+              canDuplicate={editingObject.x >= 0 && editingObject.y >= 0}
+            />
 
+            <div className="grid grid-cols-3 gap-3 items-end">
               <div>
-                <div>
-                  <HintLabel className="text-xs text-muted-foreground font-normal" hint="Width and height used in the enemy location block.">Size</HintLabel>
-                  <div className="flex items-center gap-1 mt-1">
-                    <Input
-                      type="number"
-                      value={editingObject.width}
-                      min={1}
-                      onChange={(e) => setEditingObject({ ...editingObject, width: Number(e.target.value) })}
-                      className="h-8 w-20 px-1 text-center"
-                    />
-                    <span className="text-muted-foreground text-xs">Ã—</span>
-                    <Input
-                      type="number"
-                      value={editingObject.height}
-                      min={1}
-                      onChange={(e) => setEditingObject({ ...editingObject, height: Number(e.target.value) })}
-                      className="h-8 w-20 px-1 text-center"
-                    />
-                  </div>
+                <Label className="text-xs text-muted-foreground font-normal">Position</Label>
+                <div className="flex items-center gap-1 mt-1">
+                  <Input aria-label="Enemy instance X" type="number" value={editingObject.x}
+                    onChange={(e) => setEditingObject({ ...editingObject, x: Number(e.target.value) })}
+                    className="h-8 w-16 px-1 text-center" />
+                  <span className="text-muted-foreground text-xs">,</span>
+                  <Input aria-label="Enemy instance Y" type="number" value={editingObject.y}
+                    onChange={(e) => setEditingObject({ ...editingObject, y: Number(e.target.value) })}
+                    className="h-8 w-16 px-1 text-center" />
                 </div>
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <HintLabel className="text-xs text-muted-foreground font-normal" hint={"Radius in tiles this enemy can move from its spawn location."}>Wander Radius</HintLabel>
-                  <Input
-                    type="number"
-                    value={editingObject.wander_radius ?? 0}
-                    min={0}
-                    onChange={(e) => {
-                      const parsed = parseInt(e.target.value, 10);
-                      setEditingObject({ ...editingObject, wander_radius: Number.isFinite(parsed) ? parsed : undefined });
-                    }}
-                    className="h-8 mt-1"
-                  />
-                </div>
-                <div>
-                  <HintLabel className="text-xs text-muted-foreground font-normal" hint={"Optional patrol path: x1,y1;x2,y2;..."}>Waypoints</HintLabel>
-                  <Input
-                    className="h-8 mt-1"
-                    value={getEditingObjectProperty('waypoints', '')}
-                    onChange={(e) => updateEditingObjectProperty('waypoints', e.target.value)}
-                    placeholder="e.g. 5,5;10,5;10,10"
-                  />
-                </div>
-              </div>
-
               <div>
-                <div className="flex items-center gap-1 mb-1">
-                  <HintLabel className="text-xs text-muted-foreground font-normal" hint={"The facing direction when this enemy spawns on the map."}>Direction</HintLabel>
-                </div>
-                <div className="grid grid-cols-3 gap-1 w-[fit-content]">
-                  {([
-                    { value: '7', label: 'NW', icon: ArrowUpLeft },
-                    { value: '0', label: 'N', icon: ArrowUp },
-                    { value: '1', label: 'NE', icon: ArrowUpRight },
-                    { value: '6', label: 'W', icon: ArrowLeft },
-                    { value: 'center', label: '', icon: null },
-                    { value: '2', label: 'E', icon: ArrowRight },
-                    { value: '5', label: 'SW', icon: ArrowDownLeft },
-                    { value: '4', label: 'S', icon: ArrowDown },
-                    { value: '3', label: 'SE', icon: ArrowDownRight },
-                  ] as const).map(dir => {
-                    if (dir.value === 'center') {
-                      return (
-                        <div key="center" className="flex items-center justify-center w-9 h-9">
-                          <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/30" />
-                        </div>
-                      );
-                    }
-                    const Icon = dir.icon!;
-                    const currentDir = getEditingObjectProperty('direction', '');
-                    const isSelected = currentDir === dir.value;
-                    return (
-                      <Button
-                        key={dir.value}
-                        type="button"
-                        variant="outline"
-                        aria-pressed={isSelected}
-                        onClick={() => updateEditingObjectProperty('direction', isSelected ? null : dir.value)}
-                        className={`flex flex-col items-center justify-center w-9 h-9 gap-0.5 rounded text-[9px] font-medium transition-colors p-0 ${
-                          isSelected
-                            ? 'bg-orange-500/20 text-orange-600 dark:text-orange-400 border border-orange-500/50'
-                            : 'bg-muted/50 text-muted-foreground border border-transparent hover:bg-muted'
-                        }`}
-                        title={dir.label}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        <span>{dir.label}</span>
-                      </Button>
-                    );
-                  })}
-                </div>
+                <HintLabel className="text-xs text-muted-foreground font-normal" hint="Level of this enemy placement. The preset level is used when empty.">Level</HintLabel>
+                <Input aria-label="Enemy instance level" type="number" min={1} value={getEditingObjectProperty('map_level', getEditingObjectProperty('level', editingObject.level != null ? String(editingObject.level) : ''))}
+                  onChange={(e) => updateEditingObjectProperty('map_level', e.target.value || null)}
+                  className="h-8 mt-1" />
+              </div>
+              <div>
+                <HintLabel className="text-xs text-muted-foreground font-normal" hint="Radius in tiles this enemy can move from its spawn location.">Wander Radius</HintLabel>
+                <Input aria-label="Enemy wander radius" type="number" min={0} value={editingObject.wander_radius ?? 0}
+                  onChange={(e) => {
+                    const parsed = parseInt(e.target.value, 10);
+                    setEditingObject({ ...editingObject, wander_radius: Number.isFinite(parsed) ? parsed : undefined });
+                  }}
+                  className="h-8 mt-1" />
               </div>
             </div>
 
-            <div className="rounded-md border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
-              Enemy template details are edited in the enemy tab. This dialog only adjusts map-instance fields.
+            <div>
+              <HintLabel className="text-xs text-muted-foreground font-normal" hint="Optional patrol path, one x,y pair per line.">Waypoints</HintLabel>
+              <Input aria-label="Enemy waypoints" className="h-8 mt-1" value={getEditingObjectProperty('waypoints', '')}
+                onChange={(e) => updateEditingObjectProperty('waypoints', e.target.value)}
+                placeholder="e.g. 5,5;10,5;10,10" />
             </div>
+
+            <DirectionPicker
+              value={getEditingObjectProperty('direction', '')}
+              hint="The facing direction when this enemy spawns on the map."
+              onChange={(value) => updateEditingObjectProperty('direction', value)}
+            />
+
+            <EnemySpawnConditionsSection
+              values={propertyRecord(editingObject.properties as Record<string, string | string[]> | undefined)}
+              onChange={(key, value) => updateEditingObjectProperty(key, value)}
+              projectPath={editor?.getCurrentProjectPath?.() ?? ''}
+            />
           </>
         ) : (
           <>
-        {editingObject.type === 'npc' && (
-          <NpcInstanceEditDialog
+        {editingObject.type === 'npc' && objectDialogMode === 'preset' && (
+          <>
+          <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+            <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            <span>This is the shared NPC preset. Changes here affect every map placement that uses it. Use <strong>Make unique</strong> on a placement to diverge without touching the others.</span>
+          </div>
+          <NpcEditDialog
             editingObject={editingObject}
             setEditingObject={setEditingObject}
             updateEditingObjectProperty={updateEditingObjectProperty}
@@ -383,10 +332,24 @@ const ObjectManagementDialog = ({
             onOpenRoleCenter={(tab) => setRoleCenterTab(tab)}
             itemsList={itemsList}
           />
+          </>
+        )}
+
+        {editingObject.type === 'npc' && objectDialogMode === 'instance' && (
+          <NpcInstanceFields
+            editingObject={editingObject}
+            setEditingObject={setEditingObject}
+            getEditingObjectProperty={getEditingObjectProperty}
+            updateEditingObjectProperty={updateEditingObjectProperty}
+            projectPath={editor?.getCurrentProjectPath?.() ?? null}
+            onEditPreset={() => void handleEditObjectPreset(editingObject.id)}
+            onMakeUnique={() => void handleMakeUnique(editingObject.id)}
+            onDuplicateInstance={() => handleDuplicateInstance(editingObject.id)}
+          />
         )}
 
         {/* Non-NPC basic info (events etc.) */}
-        {editingObject.type !== 'npc' && (
+        {editingObject.type !== 'npc' && editingObject.type !== 'enemy' && (
           <div className="flex gap-3 items-end">
             <div className="flex-1">
               <Label className="text-xs text-muted-foreground font-normal">Name</Label>
@@ -524,7 +487,7 @@ const ObjectManagementDialog = ({
           onClose={handleCloseQuestSettingsDialog}
           itemsList={itemsList}
           npcName={editingObject?.name || ''}
-          projectPath={editor?.getCurrentProjectPath() ?? null}
+          projectPath={editor?.getCurrentProjectPath?.() ?? null}
           dialogueTrees={dialogueTrees}
           setDialogueTrees={setDialogueTrees}
           getEditingObjectProperty={getEditingObjectProperty}
@@ -536,7 +499,7 @@ const ObjectManagementDialog = ({
           onTabChange={setRoleCenterTab}
           editingObject={editingObject}
           itemsList={itemsList}
-          projectPath={editor?.getCurrentProjectPath() ?? null}
+          projectPath={editor?.getCurrentProjectPath?.() ?? null}
           dialogueTrees={dialogueTrees}
           setDialogueTrees={setDialogueTrees}
           activeDialogueTab={activeDialogueTab}

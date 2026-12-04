@@ -20,6 +20,13 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   unresolved look keeps the role marker (pink diamond for an NPC/enemy, orange diamond for the hero).
 - [ ] A placed event draws a small orange heads-up badge with a pointer tail instead of a full-cell diamond;
   stacked events keep the count badge.
+- [ ] Clicking a placed NPC or enemy edits only that placement (direction, wander, waypoints, spawn
+  conditions, level). The sidebar row opens the shared preset editor; saving an instance never rewrites
+  `npcs/*.txt` or `enemies/*.txt`.
+- [ ] Make unique copies the preset under a new `name=`, repoints only the selected placement, and leaves
+  every other placement on the original preset. Duplicate instance adds another placement of the same preset.
+- [ ] A newly placed enemy instance stores a single enemy on the map (`number=1`, 1x1 cell); group fields are
+  not exposed yet, and existing group maps keep their saved values.
 
 ## Map pawns
 
@@ -73,6 +80,19 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   lists and arms click-to-place; the event grip is a second drag-to-place handle. Shared card:
   `src/components/SidebarDraftCard.tsx`; sidebars: `src/components/SidebarActorEntries.tsx`,
   `src/components/SidebarEventEntries.tsx`.
+- The rail is the preset library; the map is where instances live. Clicking an NPC/enemy row opens its preset
+  editor, while clicking a placed pawn opens the instance inspector (`ObjectManagementDialog` in instance mode).
+  The inspector keeps the preset name as a read-only reference with **Edit preset**, **Make unique** and
+  **Duplicate instance** actions (`src/components/actor/PresetReference.tsx`). Instances always save to the
+  map, never to the preset file; editing a preset warns that it affects every placement.
+- **Make unique** is the only way an instance stops sharing a preset: it writes `npcs/<name>.txt` or
+  `enemies/<name>.txt` with a fresh `name=`, then points only this placement at the new file
+  (`uniquePresetName` / `renameDefinitionName` in `src/utils/actorUnique.ts`). It reserves a free file stem
+  against every preset in the project and refuses to overwrite an existing one. **Duplicate instance** copies the
+  placement at `x+1` and keeps the same preset. An enemy instance edits `level`, direction, wander radius,
+  waypoints and spawn conditions; `map_level` becomes the map's `level=` and never leaks into the preset file.
+  Loading a map promotes an existing enemy `level=` to `map_level`, so editing the preset's base level later cannot
+  change that placement.
 
 ## Events and scripts
 

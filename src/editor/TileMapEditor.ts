@@ -4076,9 +4076,19 @@ export class TileMapEditor {
 
   private enemyRecord(enemy: MapObject): Record<string, unknown> {
     const record: Record<string, unknown> = { ...(enemy.properties || {}) };
+    // map_level is the per-placement override; level stays the preset's base level.
+    const rawMapLevel = record.map_level;
+    const instanceLevel = rawMapLevel != null && String(rawMapLevel).trim() !== '' ? rawMapLevel : record.level;
+    delete record.map_level;
+    delete record.level;
     applyExportLocation(record, enemy);
     if (enemy.category) record.category = enemy.category;
-    if (enemy.level) record.level = String(enemy.level);
+    const parsedLevel = Number(instanceLevel);
+    if (String(instanceLevel ?? '').trim() !== '' && Number.isFinite(parsedLevel) && parsedLevel > 0) {
+      record.level = String(Math.trunc(parsedLevel));
+    } else if (enemy.level) {
+      record.level = String(enemy.level);
+    }
     if (enemy.number) record.number = String(enemy.number);
     if (enemy.wander_radius !== undefined) record.wander_radius = String(enemy.wander_radius);
     delete record.type;
@@ -4192,6 +4202,8 @@ export class TileMapEditor {
         if (value == null || value === '') continue;
         // A map NPC's direction is its initial facing; keep it apart from the NPC file's stance direction.
         if (type === 'npc' && key === 'direction') { properties.map_direction = value; continue; }
+        // Enemy level is a per-placement value; the preset's base level lives in enemies/*.txt.
+        if (type === 'enemy' && key === 'level') { properties.map_level = value; continue; }
         // Flare stores all waypoints on one line ("x1,y1,x2,y2"); Studio edits one per line.
         if (type === 'npc' && key === 'waypoints' && typeof value === 'string') {
           const nums = value.split(',').map(part => part.trim()).filter(Boolean);

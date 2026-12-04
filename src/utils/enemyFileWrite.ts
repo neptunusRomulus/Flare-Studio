@@ -18,7 +18,10 @@ const STUDIO_ONLY_KEYS = new Set([
 ]);
 
 const LIST_KEYS = new Set(['loot', 'stat', 'stat_per_level', 'stat_per_primary']);
-const MAP_ONLY_KEYS = new Set<string>(SPAWN_CONDITION_KEYS);
+const MAP_ONLY_KEYS = new Set<string>([
+  ...SPAWN_CONDITION_KEYS,
+  'number', 'location', 'chance', 'direction', 'waypoints', 'wander_radius', 'map_level',
+]);
 
 /** Project-relative enemies/...txt path, same rule as the editor save. */
 export function enemyRelPath(object: Pick<MapObject, 'name' | 'properties'>): string {

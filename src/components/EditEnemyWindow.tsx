@@ -10,7 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import * as SliderPrimitive from '@radix-ui/react-slider';
-import { Sword, X, Save, Plus, FolderOpen, Shield, Footprints, Swords, Feather, Search } from 'lucide-react';
+import { AlertTriangle, Sword, X, Save, Plus, FolderOpen, Shield, Footprints, Swords, Feather, Search } from 'lucide-react';
 import NameField from '@/components/NameField';
 import NpcAssetThumb from '@/components/NpcAssetThumb';
 import { statsFromStrength, strengthFromStats, strengthLabel, STRENGTH_TIERS, type StrengthTier } from '@/editor/enemyStrength';
@@ -983,6 +983,11 @@ const [name, setName] = useState(() => enemy?.name || '');
           </div>
         </MoreToggle>
       </section>
+
+      <div className="flex items-start gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+        <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+        <span>This is the shared enemy preset. Changes here affect every map placement that uses it. Use <strong>Make unique</strong> on a placement to diverge without touching the others.</span>
+      </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 min-h-0 custom-scrollbar">
         <EnemyLookSection

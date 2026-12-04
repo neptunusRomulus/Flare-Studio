@@ -7,7 +7,7 @@ type Props = {
   isEnemyLayer: boolean;
   actorEntries: MapObject[];
   draggingNpcId: number | null;
-  handleEditObject: (id: number) => void;
+  handleEditObjectPreset: (id: number) => void;
   handleEditEnemyTemplate: (id: number) => void;
   handleDuplicateObject: (id: number) => void;
   handleDeleteObject: (id: number) => void;
@@ -25,7 +25,7 @@ const SidebarActorArea: React.FC<Props> = ({
   isEnemyLayer,
   actorEntries,
   draggingNpcId,
-  handleEditObject,
+  handleEditObjectPreset,
   handleEditEnemyTemplate,
   handleDuplicateObject,
   handleDeleteObject,
@@ -43,7 +43,7 @@ const SidebarActorArea: React.FC<Props> = ({
       isEnemyLayer={isEnemyLayer}
       actorEntries={actorEntries}
       draggingNpcId={draggingNpcId}
-      onEditObject={handleEditObject}
+      onEditObjectPreset={handleEditObjectPreset}
       onEditEnemyTemplate={handleEditEnemyTemplate}
       onDuplicateObject={handleDuplicateObject}
       onDeleteObject={handleDeleteObject}

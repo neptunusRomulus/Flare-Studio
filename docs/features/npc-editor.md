@@ -16,6 +16,17 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   from the project while keeping typed values. Enforced by `src/components/VendorDialogs.test.tsx` and
   `src/components/dialogue/ChatLineDetails.test.tsx`.
 
+## Preset and instance
+
+- The sidebar NPC row and **Edit NPC** open the preset editor: name, appearance and roles are shared by every
+  placement of that `npcs/*.txt` file. The map pawn opens the instance inspector instead, which edits only the
+  placement (direction, wander radius, waypoints, spawn conditions) and never writes the preset file.
+- A placement stores `filename=npcs/<name>.txt`; its map keys are the ones Flare accepts on an NPC instance
+  (`location`, `direction`, `waypoints`, `wander_radius`, `requires_*`). **Make unique** copies the preset and
+  repoints just this placement; **Duplicate instance** keeps the shared preset.
+- Saving an unplaced NPC preset still mirrors the definition into the file; saving an instance must leave the
+  preset byte-identical (`useObjectEditing.instanceSave.test.tsx`).
+
 ## Edit NPC
 
 - Name and appearance (fantasycore picker, default sprite) are on the first screen. Roles use on/off switches;

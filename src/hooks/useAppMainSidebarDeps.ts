@@ -191,6 +191,7 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
         })(),
         draggingNpcId: appState.draggingNpcId,
         handleEditObject: objectEditing.handleEditObject,
+        handleEditObjectPreset: objectEditing.handleEditObjectPreset,
         handleEditEnemyTemplate: objectEditing.handleEditEnemyTemplate,
         handleDuplicateObject,
         handleDeleteObject,

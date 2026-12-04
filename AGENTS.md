@@ -15,6 +15,9 @@ demand (see the map at the bottom). Do not paste implementation detail back into
 - Current facts take priority over historical chat: this `AGENTS.md`, then `../flare-studio-notes/Benim/Durum.md` and the newest dated note. The archive can contain superseded plans and implementation claims.
 
 ## Workflow
+- Response protocol, every request: say what you think (assessment, risks, tradeoffs), ask what is genuinely unclear,
+  give a short numbered plan, then wait for the owner's "go" before starting work. Trivial, unambiguous instructions
+  ("add this rule", a typo fix) proceed directly. The gate is on starting a task; the commit/push autonomy below stands.
 - Work on branch `main-dev2`. No PRs or extra branches unless asked; a risky change may go in a worktree, but only when the owner asks for one.
 - Commit and push small, verified changes without asking (the owner asked for this on 2026-11-22). Still ask before the
   irreversible ones: `--force`, tag, release, `git reset --hard`, deleting files or branches.

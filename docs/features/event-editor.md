@@ -2,13 +2,17 @@
 
 Hints, not contracts: verify against `src/` before trusting a line.
 Opened by clicking a placed event on the map (`src/components/EventDialog.tsx`, helper modules in
-`src/editor/eventScripts.ts` and `src/editor/eventFormProperties.ts`).
+`src/editor/eventScripts.ts` and `src/editor/eventFormProperties.ts`). The same window is used in two modes:
+the **instance inspector** from the map, and the **action-script preset** editor from the Events rail or the
+instance's **Edit preset** button.
 
 ## What the user can do
 
 - Inspect and change a placed event: position, hotspot, `activate`, `requires_*`, cooldown/delay, tooltip.
 - Edit the reusable `scripts/<id>.txt` the instance points at, as a queue of `[event]` steps (set_status,
-  reward_*, loot, spawn, msg, cutscene, book, script, …).
+  reward_*, loot, spawn, msg, cutscene, book, script, …). Changes there affect every placement of that script;
+  **Make unique** copies the script and repoints only the open placement.
+- **Duplicate instance** places another copy of the same event/script next to it, with the same instance keys.
 - Add any event component to a step from a searchable card grid: every flare-engine component is a labeled
   card with an inline value (booleans are switches), not a raw-key datalist.
 - Pick values from the project instead of typing paths: a map link lists every map in the project and keeps
@@ -23,6 +27,9 @@ Opened by clicking a placed event on the map (`src/components/EventDialog.tsx`, 
 
 Written before the split below, one line per provable outcome; each is true today and must stay true.
 
+- [x] Instance edits and action-script edits stay separate: saving the map-click inspector never modifies the
+  existing `scripts/*.txt` it points at, and **Make unique** copies the script to a free `scripts/*_unique*.txt`
+  path and repoints only the edited placement. Enforced by `src/editor/eventScriptUnique.test.ts`.
 - [x] A saved script keeps every step the form does not model — unknown `[event]` component keys, repeated
   values, comments, blank lines and step order survive the round trip.
   Enforced by `src/editor/eventScripts.test.ts` ("preserves comments when unchanged") and

@@ -210,6 +210,19 @@ export function eventScriptRelPath(name: string): string {
   return `scripts/${slug}.txt`;
 }
 
+/** A free script path for Make unique, preserving the source folder and avoiding existing files. */
+export function uniqueEventScriptPath(source: string, existing: Iterable<string>): string {
+  const used = new Set(Array.from(existing, (path) => normalizeEventScriptPath(path).toLowerCase()).filter(Boolean));
+  const stem = eventScriptStem(source).replace(/_unique(_\d+)?$/i, '') || 'event';
+  let candidate = eventScriptRelPath(`${stem}_unique`);
+  let n = 2;
+  while (used.has(candidate.toLowerCase())) {
+    candidate = eventScriptRelPath(`${stem}_unique_${n}`);
+    n += 1;
+  }
+  return candidate;
+}
+
 export function normalizeEventScriptPath(value: unknown): string {
   const path = (Array.isArray(value) ? String(value[0] ?? '') : String(value ?? '')).trim().replace(/\\/g, '/').replace(/^\.\//, '');
   if (!path) return '';

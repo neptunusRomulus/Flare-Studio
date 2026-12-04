@@ -12,7 +12,7 @@ export default function PresetReference({
   canDuplicate,
 }: {
   name: string;
-  kind: 'NPC' | 'Enemy';
+  kind: 'NPC' | 'Enemy' | 'Event';
   onEditPreset?: () => void;
   onMakeUnique?: () => void;
   onDuplicateInstance?: () => void;
@@ -20,7 +20,7 @@ export default function PresetReference({
 }) {
   return (
     <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
-      <Label className="text-xs text-muted-foreground font-normal">{kind} preset</Label>
+      <Label className="text-xs text-muted-foreground font-normal">{kind === 'Event' ? 'Action preset' : `${kind} preset`}</Label>
       <Input value={name} readOnly className="h-8" aria-label={`${kind} preset name`} />
       <div className="flex flex-wrap gap-2">
         {onEditPreset && (
@@ -40,7 +40,7 @@ export default function PresetReference({
         )}
       </div>
       <p className="text-[11px] text-muted-foreground">
-        Changes here affect only this placement. Use Make unique to detach it from the shared preset.
+        Preset edits affect every placement. Use Make unique to give this one its own copy.
       </p>
     </div>
   );

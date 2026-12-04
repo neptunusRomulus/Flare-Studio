@@ -35,12 +35,13 @@ import EventInformationSection from '@/components/events/EventInformationSection
 import EventPositioningSection from '@/components/events/EventPositioningSection';
 import EventRequirementsSection from '@/components/events/EventRequirementsSection';
 import EventScriptForm from '@/components/events/EventScriptForm';
+import PresetReference from '@/components/actor/PresetReference';
 import { FieldHint } from '@/components/ui/field-hint';
 import { askConfirm } from '@/components/ui/inlineConfirmCore';
 import { useRegisterDirty } from '@/context/SaveHealthContext';
 import { extraProcgenEvents, PROCGEN_RULES_DIR } from '@/editor/procgenRules';
 import { RANDOM_MAP_LISTS_DIR } from '@/editor/randomMapList';
-import { listTxtUnder } from '@/hooks/useEventScripts';
+import { EVENT_SCRIPT_REFRESH, listTxtUnder } from '@/hooks/useEventScripts';
 import RandomDungeonDialog from '@/components/engine/RandomDungeonDialog';
 import { parseMapHeader, type MapStyle } from '@/editor/randomDungeon';
 import { currentMapFile, dungeonRoomMapName, dungeonSlugForLink, mapStyleFrom } from '@/components/events/dungeonLink';
@@ -52,6 +53,7 @@ import {
   emptyEventScript,
   eventScriptDisplayName,
   mergeEventScript,
+  uniqueEventScriptPath,
   normalizeEventScriptPath,
   parseEventScript,
   type EventScriptFile,
@@ -155,6 +157,59 @@ const EventDialog: React.FC<EventDialogProps> = ({
 
     if (typeof syncMapObjectsWrapper === 'function') syncMapObjectsWrapper();
     onOpenChange(false);
+  };
+
+  const handleMakeUnique = async () => {
+    const sourceRel = normalizeEventScriptPath(eventData.engine.script);
+    if (!sourceRel || !currentProjectPath || editingEventId == null) return;
+    try {
+      const root = projectRoot(currentProjectPath);
+      const text = await window.electronAPI?.readFile?.(`${root}/${sourceRel}`);
+      if (text == null) {
+        setScriptError('Could not read the action script.');
+        return;
+      }
+      const existing = await listTxtUnder(currentProjectPath, 'scripts');
+      const rel = uniqueEventScriptPath(sourceRel, existing);
+      const written = await window.electronAPI?.writeFile?.(`${root}/${rel}`, text);
+      if (!written) {
+        setScriptError('Could not write the unique action script.');
+        return;
+      }
+      const nextData = { ...eventData, engine: { ...eventData.engine, script: rel } };
+      setEventData(nextData);
+      if (typeof editor?.updateMapObject === 'function') {
+        editor.updateMapObject(editingEventId, buildEventInstanceUpdate({ eventData: nextData, extraRows, script: rel }));
+      }
+      if (typeof syncMapObjectsWrapper === 'function') syncMapObjectsWrapper();
+      window.dispatchEvent(new Event(EVENT_SCRIPT_REFRESH));
+      setScriptError('');
+    } catch {
+      setScriptError('Could not make this action script unique.');
+    }
+  };
+
+  const handleDuplicateEventInstance = () => {
+    if (!editor || editingEventId == null || typeof editor.getMapObjects !== 'function') return;
+    const source = (editor.getMapObjects() as Array<Record<string, unknown>>).find((object) => object.id === editingEventId);
+    if (!source || Number(source.x) < 0 || Number(source.y) < 0) return;
+    let x = Number(source.x) + 1;
+    let y = Number(source.y);
+    if (mapWidth > 0 && x >= mapWidth) {
+      x = Number(source.x);
+      y = Math.min(Math.max(0, mapHeight - 1), y + 1);
+    }
+    const newObj = editor.addMapObject('event', x, y, Number(source.width) || 1, Number(source.height) || 1);
+    if (newObj && typeof editor.updateMapObject === 'function') {
+      editor.updateMapObject(newObj.id, {
+        ...source,
+        id: newObj.id,
+        x,
+        y,
+        properties: { ...((source.properties as Record<string, string | string[]>) || {}) },
+      });
+    }
+    if (typeof syncMapObjectsWrapper === 'function') syncMapObjectsWrapper();
   };
 
   const [eventData, setEventData] = useState<EventData>({
@@ -453,6 +508,7 @@ const EventDialog: React.FC<EventDialogProps> = ({
     if (typeof openMapForRecovery === 'function') await openMapForRecovery(name);
   };
 
+  const scriptPreset = normalizeEventScriptPath(eventData.engine.script);
   const isLocEnabled = ['Trigger', 'Leave'].includes(eventData.timing.activeActivation || '');
   const isHotspotEnabled = ['Interact', 'Trigger'].includes(eventData.timing.activeActivation || '');
 
@@ -477,6 +533,7 @@ const EventDialog: React.FC<EventDialogProps> = ({
             </div>
           ) : (
           <>
+          {scriptError ? <div className="px-1 text-xs text-destructive">{scriptError}</div> : null}
           <EventInformationSection
             eventData={eventData}
             setEventData={setEventData}
@@ -513,10 +570,20 @@ const EventDialog: React.FC<EventDialogProps> = ({
             removeItemRequirement={removeItemRequirement}
           />
 
+          <div className="px-1">
+            <PresetReference
+              kind="Event"
+              name={scriptPreset ? eventScriptDisplayName(scriptPreset) : 'No action preset'}
+              onEditPreset={scriptPreset ? () => onEditScript?.(scriptPreset) : undefined}
+              onMakeUnique={isEditing && scriptPreset ? () => { void handleMakeUnique(); } : undefined}
+              onDuplicateInstance={isEditing ? handleDuplicateEventInstance : undefined}
+              canDuplicate={isEditing}
+            />
+          </div>
+
           <EventActionsSection
             script={eventData.engine.script}
             onScriptChange={(script) => setEventData((prev) => ({ ...prev, engine: { ...prev.engine, script } }))}
-            onEditScript={onEditScript}
           />
 
           <div className="px-1">

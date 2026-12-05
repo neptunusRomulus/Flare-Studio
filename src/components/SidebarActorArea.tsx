@@ -6,6 +6,8 @@ type Props = {
   isNpcLayer: boolean;
   isEnemyLayer: boolean;
   actorEntries: MapObject[];
+  /** Every NPC placement on the live map, including duplicates of one preset. */
+  instanceObjects?: MapObject[];
   draggingNpcId: number | null;
   handleEditObjectPreset: (id: number) => void;
   handleEditEnemyTemplate: (id: number) => void;
@@ -24,6 +26,7 @@ const SidebarActorArea: React.FC<Props> = ({
   isNpcLayer,
   isEnemyLayer,
   actorEntries,
+  instanceObjects,
   draggingNpcId,
   handleEditObjectPreset,
   handleEditEnemyTemplate,
@@ -42,6 +45,7 @@ const SidebarActorArea: React.FC<Props> = ({
       isNpcLayer={isNpcLayer}
       isEnemyLayer={isEnemyLayer}
       actorEntries={actorEntries}
+      instanceObjects={instanceObjects}
       draggingNpcId={draggingNpcId}
       onEditObjectPreset={handleEditObjectPreset}
       onEditEnemyTemplate={handleEditEnemyTemplate}

@@ -20,6 +20,7 @@ export default function useAssembledSidebar(params: unknown) {
     isNpcLayer: actorsData?.['isNpcLayer'] as boolean | undefined,
     isEnemyLayer: actorsData?.['isEnemyLayer'] as boolean | undefined,
     actorEntries: actorsData?.['actorEntries'] as any | undefined,
+    instanceObjects: actorsData?.['instanceObjects'] as any | undefined,
     draggingNpcId: actorsData?.['draggingNpcId'] as number | null | undefined,
     handleEditObject: actorsData?.['handleEditObject'] as any | undefined,
     handleEditObjectPreset: actorsData?.['handleEditObjectPreset'] as any | undefined,

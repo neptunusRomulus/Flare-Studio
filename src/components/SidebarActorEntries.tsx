@@ -24,6 +24,8 @@ type ActorEntriesPanelProps = {
   isNpcLayer: boolean;
   isEnemyLayer: boolean;
   actorEntries: MapObject[];
+  /** All NPC placements; used for the instance count when rows are deduped per preset. */
+  instanceObjects?: MapObject[];
   draggingNpcId: number | null;
   onEditObjectPreset: (actorId: number) => void;
   onEditEnemyTemplate: (actorId: number) => void;
@@ -71,6 +73,7 @@ const SidebarActorEntries = ({
   isNpcLayer,
   isEnemyLayer,
   actorEntries,
+  instanceObjects,
   draggingNpcId,
   onEditObjectPreset,
   onEditEnemyTemplate,
@@ -94,7 +97,7 @@ const SidebarActorEntries = ({
   const { instances, loading: instancesLoading, refresh: refreshInstances } = useNpcInstances({
     projectPath,
     currentMapName: mapName,
-    objects: isNpcLayer ? actorEntries : [],
+    objects: isNpcLayer ? (instanceObjects ?? actorEntries) : [],
   });
   const instanceCounts = React.useMemo(() => npcInstanceCounts(instances), [instances]);
   const [instancesNpc, setInstancesNpc] = React.useState<MapObject | null>(null);

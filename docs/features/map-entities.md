@@ -79,7 +79,7 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   while event names stop there, because an event is a real `scripts/*.txt` file.
   Add cards have no coordinates: position is instance data set by placing on the map. Unplaced = -1,-1, shown
   as "Not placed", not exported to the map (`src/editor/entityPlacementRules.ts`).
-- Dragging anywhere on an NPC or enemy row places an unplaced actor, or moves that actor when it is already placed; dragging an event row always creates a new event instance. The 6-dot grip reorders the NPC/enemy
+- Dragging anywhere on an NPC or enemy row places an instance of that preset; dragging the same row again creates another independent instance with its own id. Dragging an event row always creates a new event instance. The rail keeps one row per preset, with a count of its placements. The 6-dot grip reorders the NPC/enemy
   lists and arms click-to-place; the event grip is a second drag-to-place handle. Shared card:
   `src/components/SidebarDraftCard.tsx`; sidebars: `src/components/SidebarActorEntries.tsx`,
   `src/components/SidebarEventEntries.tsx`.
@@ -111,7 +111,7 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   `set_status`, `reward_*`, `loot`, `spawn`, `msg`, `cutscene`, `book`, `script`). The Events rail lists those
   files with a human label (`scripts/open_gate.txt` reads `Open Gate`) and a usage count; the file stem stays
   the identity on disk. "+" creates one from the same inline draft card as NPCs and enemies, without opening
-  the editor. Drag anywhere on the row (or the grip, or arm and drag an area) onto the map to place an unplaced actor or move a placed one. Use the instance menu to clone a placed actor.
+  the editor. Drag anywhere on the row (or the grip, or arm and drag an area) onto the map to place an instance; repeat to add more instances of the same preset. Use the instance menu to edit, clone, or delete one placement.
 - Event Requirements pick statuses and items from searchable cards; the free-text status input and typed
   fallback stay. Enforced by `src/components/events/EventRequirementsSection.test.tsx`.
 - The instance inspector (double-click a placed event) sets location, hotspot, `activate` (`on_trigger`,

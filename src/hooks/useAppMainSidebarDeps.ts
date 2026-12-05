@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { ImportReviewData } from './useAppMainState';
 import { toast } from '@/hooks/use-toast';
 import { clearProjectForReload } from './useProjectSession';
+import { npcFileForActor } from '@/editor/npcInstances';
 
 /** The slice of the project manager that the sidebar reads. */
 export type ProjectManagerView = {
@@ -175,7 +176,16 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
         isEnemyLayer: showEnemyActorArea,
         actorEntries: (() => {
           if (showNpcActorArea) {
-            return appState.mapObjects.filter((obj) => obj.type === 'npc');
+            // One library row per NPC preset, not one row per map placement.
+            // Prefer a placed instance so dragging the row creates a new instance.
+            const byPreset = new Map<string, (typeof appState.mapObjects)[number]>();
+            for (const obj of appState.mapObjects) {
+              if (obj.type !== 'npc') continue;
+              const key = npcFileForActor(obj);
+              const current = byPreset.get(key);
+              if (!current || (current.x < 0 && obj.x >= 0)) byPreset.set(key, obj);
+            }
+            return Array.from(byPreset.values());
           }
           if (showEnemyActorArea) {
             const seen = new Set<string>();
@@ -189,6 +199,7 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
           }
           return [];
         })(),
+        instanceObjects: appState.mapObjects.filter((obj) => obj.type === 'npc'),
         draggingNpcId: appState.draggingNpcId,
         handleEditObject: objectEditing.handleEditObject,
         handleEditObjectPreset: objectEditing.handleEditObjectPreset,

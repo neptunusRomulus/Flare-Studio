@@ -13,7 +13,8 @@ export default function useMapHandlers(args: {
   const syncMapObjects = useCallback(() => {
     if (editor) {
       const objects = editor.getMapObjects();
-      setMapObjects(objects || []);
+      // Clone so React sees a new array even when the editor mutates in place.
+      setMapObjects([...(objects || [])]);
     } else {
       setMapObjects([]);
     }

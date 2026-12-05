@@ -8,6 +8,7 @@ export type ActorsSidebarParams = {
   isNpcLayer: boolean;
   isEnemyLayer: boolean;
   actorEntries: MapObject[];
+  instanceObjects?: MapObject[];
   draggingNpcId: number | null;
   handleEditObject: (id: number) => void;
   handleEditObjectPreset: (id: number) => void;
@@ -70,6 +71,7 @@ export default function useActorsSidebar(params?: Partial<ActorsSidebarParams>) 
     isNpcLayer: false,
     isEnemyLayer: false,
     actorEntries: [],
+    instanceObjects: [],
     draggingNpcId: null,
     handleEditObject: noopHandleNumber,
     handleEditObjectPreset: noopHandleNumber,
@@ -111,6 +113,7 @@ export default function useActorsSidebar(params?: Partial<ActorsSidebarParams>) 
     isNpcLayer: p.isNpcLayer,
     isEnemyLayer: p.isEnemyLayer,
     actorEntries: p.actorEntries,
+    instanceObjects: p.instanceObjects ?? p.actorEntries,
     draggingNpcId: p.draggingNpcId,
     handleEditObject: p.handleEditObject,
     handleEditObjectPreset: p.handleEditObjectPreset,

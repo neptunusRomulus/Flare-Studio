@@ -2476,7 +2476,7 @@ export class TileMapEditor {
   // Callback for when eyedropper switches back to brush tool
   private eyedropperCallback: (() => void) | null = null;
   private objectsChangedCallback: ((objects: MapObject[]) => void) | null = null;
-  private objectRightClickCallback: ((objectId: number, screenX: number, screenY: number) => void) | null = null;
+  private objectContextMenuCallback: ((objectId: number, screenX: number, screenY: number) => void) | null = null;
   public suppressClick: boolean = false;
   private cellRightClickCallback: ((cellX: number, cellY: number, screenX: number, screenY: number) => void) | null = null;
 
@@ -2500,8 +2500,8 @@ export class TileMapEditor {
     }
   }
 
-  public setObjectRightClickCallback(callback: ((objectId: number, screenX: number, screenY: number) => void) | null): void {
-    this.objectRightClickCallback = callback;
+  public setObjectContextMenuCallback(callback: ((objectId: number, screenX: number, screenY: number) => void) | null): void {
+    this.objectContextMenuCallback = callback;
   }
 
   public setCellRightClickCallback(callback: ((cellX: number, cellY: number, screenX: number, screenY: number) => void) | null): void {

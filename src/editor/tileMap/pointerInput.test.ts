@@ -51,15 +51,15 @@ describe('handleEventDrag', () => {
   });
 });
 
-describe('right-click mouseup', () => {
-  it('does not run the left-click edit callback after opening a menu', () => {
+describe('instance menu click', () => {
+  const makeHost = () => {
     const npc = { id: 1, type: 'npc', name: 'Guard', x: 2, y: 2, width: 1, height: 1, properties: {} } as unknown as MapObject;
-    const objectRightClickCallback = vi.fn();
+    const objectContextMenuCallback = vi.fn();
     const objectEditCallback = vi.fn();
     const host = {
       isSaveLocked: false,
-      clickStartX: 0,
-      clickStartY: 0,
+      clickStartX: 40,
+      clickStartY: 40,
       hasMovedSinceClick: false,
       suppressClick: false,
       eventToCanvas: () => ({ x: 40, y: 40 }),
@@ -69,7 +69,7 @@ describe('right-click mouseup', () => {
       screenToTile: () => ({ x: 2, y: 2 }),
       isHeroAtPosition: () => false,
       getDraggableActorAt: () => npc,
-      objectRightClickCallback,
+      objectContextMenuCallback,
       objectEditCallback,
       isMouseDown: false,
       isMiddlePanning: false,
@@ -80,17 +80,38 @@ describe('right-click mouseup', () => {
       isDraggingHero: false,
       isDraggingActor: false,
       isDraggingEvent: false,
+      selectedObject: null,
+      selectedObjectId: null,
+      actorDragOrigin: null,
       getActiveLayer: () => ({ type: 'npc' }),
       getObjectsAtPosition: () => [npc],
       hoverX: 2,
       hoverY: 2,
+      finishActorDrag: () => { host.isDraggingActor = false; },
+      finishEventDrag: vi.fn(),
     } as unknown as PointerInputHost;
+    return { host, objectContextMenuCallback, objectEditCallback };
+  };
+
+  it('opens the instance menu on a left click instead of the editor', () => {
+    const { host, objectContextMenuCallback, objectEditCallback } = makeHost();
+    const event = { button: 0, clientX: 40, clientY: 40, preventDefault: vi.fn() } as unknown as MouseEvent;
+
+    handleMouseDown(host, event);
+    handleMouseUp(host);
+
+    expect(objectContextMenuCallback).toHaveBeenCalledWith(1, 40, 40);
+    expect(objectEditCallback).not.toHaveBeenCalled();
+  });
+
+  it('does nothing on a right click over an instance', () => {
+    const { host, objectContextMenuCallback, objectEditCallback } = makeHost();
     const event = { button: 2, clientX: 40, clientY: 40, preventDefault: vi.fn() } as unknown as MouseEvent;
 
     handleMouseDown(host, event);
     handleMouseUp(host);
 
-    expect(objectRightClickCallback).toHaveBeenCalledWith(1, 40, 40);
+    expect(objectContextMenuCallback).not.toHaveBeenCalled();
     expect(objectEditCallback).not.toHaveBeenCalled();
   });
 });

@@ -132,10 +132,10 @@ export default function EditorCanvas(props: Props) {
 
   React.useEffect(() => {
     if (!editor) return;
-    editor.setObjectRightClickCallback((objectId, screenX, screenY) => {
+    editor.setObjectContextMenuCallback((objectId, screenX, screenY) => {
       setInstanceMenu({ objectId, screenX, screenY });
     });
-    return () => editor.setObjectRightClickCallback(null);
+    return () => editor.setObjectContextMenuCallback(null);
   }, [editor]);
 
   const [cursorScreenPos, setCursorScreenPos] = React.useState<{x: number, y: number} | null>(null);

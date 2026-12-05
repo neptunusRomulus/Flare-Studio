@@ -6,7 +6,7 @@ import { launchElectronApp, stopViteServer, getAppWindow } from '../electron-uti
 
 test.setTimeout(120_000);
 
-test('right-clicking a placed NPC opens its instance menu', async () => {
+test('left-clicking a placed NPC opens its instance menu', async () => {
   const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'playwright-context-menu-'));
   const projectName = `Context Menu ${Date.now()}`;
   const projectPath = path.join(projectRoot, projectName);
@@ -62,13 +62,24 @@ test('right-clicking a placed NPC opens its instance menu', async () => {
 
     const box = await canvas.boundingBox();
     if (!box) throw new Error('Map canvas has no bounding box');
-    await window.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
-
     const menu = window.getByRole('menu', { name: /NPC instance menu/i });
+
+    // Right-click over an instance is inert, and must not open the editor.
+    await window.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
+    await expect(menu).toHaveCount(0);
+    await expect(window.getByText('NPC Instance', { exact: true })).toHaveCount(0);
+
+    // Left-click opens the menu; it must not open the editor directly.
+    await window.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(menu).toBeVisible({ timeout: 5_000 });
+    await expect(window.getByText('NPC Instance', { exact: true })).toHaveCount(0);
     await expect(menu.getByRole('menuitem', { name: 'Edit instance' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Clone on this map' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+
+    // The explicit Edit instance item still opens the inspector.
+    await menu.getByRole('menuitem', { name: 'Edit instance' }).click();
+    await expect(window.getByText('NPC Instance', { exact: true })).toBeVisible({ timeout: 5_000 });
   } finally {
     await app.close();
     await stopViteServer(viteProcess);

@@ -73,7 +73,7 @@ export interface PointerInputHost {
   minimapWindowScale: number;
   minimapZoom: number;
   notifyObjectsChanged(): void;
-  objectRightClickCallback: ((objectId: number, screenX: number, screenY: number) => void) | null;
+  objectContextMenuCallback: ((objectId: number, screenX: number, screenY: number) => void) | null;
   suppressClick: boolean;
   objectEditCallback: ((objectId: number) => void) | null;
   objects: MapObject[];
@@ -103,20 +103,6 @@ export interface PointerInputHost {
   zoomAtCursor(newZoom: number, cursorX: number, cursorY: number): void;
 }
 
-/** Right-click forgiveness: the sprite stands above its origin tile. */
-function actorNearTile(host: PointerInputHost, tileX: number, tileY: number): MapObject | null {
-  const candidates = host.objects.filter((obj) => {
-    if ((obj.type !== 'npc' && obj.type !== 'enemy') || obj.x < 0 || obj.y < 0) return false;
-    return tileX >= obj.x - 1 && tileX <= obj.x + 1 && tileY >= obj.y - 4 && tileY <= obj.y + 1;
-  });
-  if (candidates.length === 0) return null;
-  return candidates.sort((a, b) => {
-    const da = Math.hypot(tileX - a.x, tileY - (a.y - 1.5));
-    const db = Math.hypot(tileX - b.x, tileY - (b.y - 1.5));
-    return da - db;
-  })[0];
-}
-
 export function handleMouseDown(host: PointerInputHost, event: MouseEvent): void {
   // Prevent editing while save is in progress
   if (host.isSaveLocked) {
@@ -126,7 +112,8 @@ export function handleMouseDown(host: PointerInputHost, event: MouseEvent): void
   host.clickStartX = event.clientX;
   host.clickStartY = event.clientY;
   host.hasMovedSinceClick = false;
-  // Right-click opens a context menu; the following mouseup must not also open an editor.
+  // Right-click on an instance does nothing; the following mouseup must not edit it.
+  // (Right-click on an empty cell still opens the tile context menu.)
   host.suppressClick = event.button === 2;
 
   const { x, y } = host.eventToCanvas(event);
@@ -183,17 +170,15 @@ export function handleMouseDown(host: PointerInputHost, event: MouseEvent): void
         return;
       }
 
-      const actorAtPosition = host.getDraggableActorAt(tileCoords.x, tileCoords.y)
-        ?? (event.button === 2 ? actorNearTile(host, tileCoords.x, tileCoords.y) : null);
+      const actorAtPosition = host.getDraggableActorAt(tileCoords.x, tileCoords.y);
       if (actorAtPosition) {
-        // Right-click on a placed NPC/enemy - open its instance menu.
-        if (event.button === 2 && (actorAtPosition.type === 'npc' || actorAtPosition.type === 'enemy') && host.objectRightClickCallback) {
+        if (event.button !== 0) {
+          // Right-click on an instance is intentionally inert.
           host.isMouseDown = false;
-          host.objectRightClickCallback(actorAtPosition.id, event.clientX, event.clientY);
           return;
         }
-        
-        // Left-click - start dragging
+
+        // Left-click - drag, or open the instance menu if the pointer does not move.
         host.isDraggingActor = true;
         host.draggingActorId = actorAtPosition.id;
         host.actorDragOrigin = { x: actorAtPosition.x, y: actorAtPosition.y };
@@ -208,10 +193,9 @@ export function handleMouseDown(host: PointerInputHost, event: MouseEvent): void
           tileCoords.x >= obj.x && tileCoords.x < obj.x + obj.width &&
           tileCoords.y >= obj.y && tileCoords.y < obj.y + obj.height
       );
-      if (eventsAtPosition.length > 0 && event.button === 2 && host.objectRightClickCallback) {
-        const idx = eventsAtPosition.length > 1 ? Math.min(host.hoveredEventIndex, eventsAtPosition.length - 1) : 0;
+      if (eventsAtPosition.length > 0 && event.button !== 0) {
+        // Right-click on an instance is intentionally inert.
         host.isMouseDown = false;
-        host.objectRightClickCallback(eventsAtPosition[idx].id, event.clientX, event.clientY);
         return;
       }
       if (eventsAtPosition.length > 0 && event.button === 0) {
@@ -416,15 +400,15 @@ export function handleMouseUp(host: PointerInputHost): void {
   }
 
   if (host.isDraggingActor) {
-    if (wasClick && host.objectEditCallback && host.draggingActorId !== null) {
-      host.objectEditCallback(host.draggingActorId);
+    if (wasClick && host.objectContextMenuCallback && host.draggingActorId !== null) {
+      host.objectContextMenuCallback(host.draggingActorId, host.clickStartX, host.clickStartY);
     }
     host.finishActorDrag();
   }
 
   if (host.isDraggingEvent) {
-    if (wasClick && host.eventEditCallback && host.draggingEventObjectId !== null) {
-      host.eventEditCallback(host.draggingEventObjectId);
+    if (wasClick && host.objectContextMenuCallback && host.draggingEventObjectId !== null) {
+      host.objectContextMenuCallback(host.draggingEventObjectId, host.clickStartX, host.clickStartY);
     }
     host.finishEventDrag();
   }
@@ -435,10 +419,10 @@ export function handleMouseUp(host: PointerInputHost): void {
     
     if (activeLayer && interactiveLayers.includes(activeLayer.type) && host.hoverX >= 0 && host.hoverY >= 0) {
       const objectsAtPosition = host.getObjectsAtPosition(host.hoverX, host.hoverY);
-      // Only trigger generic object edit if it isn't an event (events are handled above because they are implicitly dragged)
+      // Only trigger the instance menu if it isn't an event (events are handled above because they are implicitly dragged)
       const objectAtMenu = objectsAtPosition.find(obj => obj.x === host.hoverX && obj.y === host.hoverY);
-      if (objectAtMenu && host.objectEditCallback && objectAtMenu.type !== 'event') {
-        host.objectEditCallback(objectAtMenu.id);
+      if (objectAtMenu && host.objectContextMenuCallback && objectAtMenu.type !== 'event') {
+        host.objectContextMenuCallback(objectAtMenu.id, host.clickStartX, host.clickStartY);
       }
     }
   }

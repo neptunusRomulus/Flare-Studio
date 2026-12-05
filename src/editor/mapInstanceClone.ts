@@ -1,5 +1,5 @@
 import type { MapObject } from '@/types';
-import { keysFor } from '@/adapters/flare/attributeKeys.cjs';
+import { keysFor } from '@/adapters/flare/flareAdapter.cjs';
 import { npcFileForActor } from '@/editor/npcInstances';
 import { EVENT_INSTANCE_KEYS, EVENT_INSTANCE_KEY_SET } from '@/editor/eventScripts';
 

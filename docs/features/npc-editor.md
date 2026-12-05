@@ -23,7 +23,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   placement (direction, wander radius, waypoints, spawn conditions) and never writes the preset file.
 - A placement stores `filename=npcs/<name>.txt`; its map keys are the ones Flare accepts on an NPC instance
   (`location`, `direction`, `waypoints`, `wander_radius`, `requires_*`). **Make unique** copies the preset and
-  repoints just this placement; **Duplicate instance** keeps the shared preset.
+  repoints just this placement. Right-clicking the pawn offers **Clone on this map** / **Clone to ▸ <map>**,
+  which add another placement of the same preset.
 - Saving an unplaced NPC preset still mirrors the definition into the file; saving an instance must leave the
   preset byte-identical (`useObjectEditing.instanceSave.test.tsx`).
 

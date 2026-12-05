@@ -62,26 +62,6 @@ export default function useAppMainObjectCommands({
     if (typeof realSyncMapObjects === 'function') realSyncMapObjects();
   }, [editor, realSyncMapObjects, currentProjectPath]);
 
-  /** Place another instance of the same NPC/enemy preset next to this one. */
-  const handleDuplicateInstance = useCallback((objectId: number) => {
-    if (!editor) return;
-    const objects = typeof editor.getMapObjects === 'function' ? editor.getMapObjects() : [];
-    const source = objects.find((o: MapObject) => o.id === objectId);
-    if (!source || (source.type !== 'npc' && source.type !== 'enemy') || source.x < 0 || source.y < 0) return;
-    const x = source.x + 1;
-    const newObj = editor.addMapObject(source.type, x, source.y, source.width ?? 1, source.height ?? 1);
-    if (newObj && typeof editor.updateMapObject === 'function') {
-      editor.updateMapObject(newObj.id, {
-        ...source,
-        id: newObj.id,
-        x,
-        y: source.y,
-        properties: { ...(source.properties || {}) },
-      });
-    }
-    if (typeof realSyncMapObjects === 'function') realSyncMapObjects();
-  }, [editor, realSyncMapObjects]);
-
   const handleDeleteObject = useCallback((objectId: number) => {
     if (!editor || typeof editor.removeMapObject !== 'function') return;
     editor.removeMapObject(objectId);
@@ -220,7 +200,6 @@ export default function useAppMainObjectCommands({
   }, [currentProjectPath, itemsHook, toast]);
   return {
     handleDuplicateObject,
-    handleDuplicateInstance,
     handleDeleteObject,
     handleDuplicateEvent,
     handleDeleteEvent,

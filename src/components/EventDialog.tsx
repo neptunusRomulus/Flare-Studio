@@ -189,29 +189,6 @@ const EventDialog: React.FC<EventDialogProps> = ({
     }
   };
 
-  const handleDuplicateEventInstance = () => {
-    if (!editor || editingEventId == null || typeof editor.getMapObjects !== 'function') return;
-    const source = (editor.getMapObjects() as Array<Record<string, unknown>>).find((object) => object.id === editingEventId);
-    if (!source || Number(source.x) < 0 || Number(source.y) < 0) return;
-    let x = Number(source.x) + 1;
-    let y = Number(source.y);
-    if (mapWidth > 0 && x >= mapWidth) {
-      x = Number(source.x);
-      y = Math.min(Math.max(0, mapHeight - 1), y + 1);
-    }
-    const newObj = editor.addMapObject('event', x, y, Number(source.width) || 1, Number(source.height) || 1);
-    if (newObj && typeof editor.updateMapObject === 'function') {
-      editor.updateMapObject(newObj.id, {
-        ...source,
-        id: newObj.id,
-        x,
-        y,
-        properties: { ...((source.properties as Record<string, string | string[]>) || {}) },
-      });
-    }
-    if (typeof syncMapObjectsWrapper === 'function') syncMapObjectsWrapper();
-  };
-
   const [eventData, setEventData] = useState<EventData>({
     name: '',
     description: '',
@@ -576,8 +553,6 @@ const EventDialog: React.FC<EventDialogProps> = ({
               name={scriptPreset ? eventScriptDisplayName(scriptPreset) : 'No action preset'}
               onEditPreset={scriptPreset ? () => onEditScript?.(scriptPreset) : undefined}
               onMakeUnique={isEditing && scriptPreset ? () => { void handleMakeUnique(); } : undefined}
-              onDuplicateInstance={isEditing ? handleDuplicateEventInstance : undefined}
-              canDuplicate={isEditing}
             />
           </div>
 

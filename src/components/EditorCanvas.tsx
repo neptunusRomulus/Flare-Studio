@@ -4,6 +4,7 @@ import { normalizeTileRect } from '@/components/targetGroups';
 import CanvasMapTabs from '@/components/CanvasMapTabs';
 import MapInitOverlay from '@/components/MapInitOverlay';
 import MapHoverDisplay from '@/components/MapHoverDisplay';
+import MapInstanceContextMenu from '@/components/MapInstanceContextMenu';
 import NpcDeletePopup from '@/components/NpcDeletePopup';
 import NpcHoverTooltip from '@/components/NpcHoverTooltip';
 import SelectionInfo from '@/components/SelectionInfo';
@@ -45,6 +46,12 @@ type EditorContext = {
   handleUnplaceActorFromMap: (objectId: number) => void;
   handleDeleteMapNpcInstance: (objectId: number) => void;
   handleDuplicateMapNpcInstance: (objectId: number) => void;
+  projectMaps: string[];
+  currentMapName: string;
+  handleEditMapInstance: (objectId: number) => void;
+  handleDeleteMapInstance: (objectId: number) => void;
+  handleCloneMapInstance: (objectId: number) => void;
+  handleCloneMapInstanceToMap: (objectId: number, mapFile: string) => void;
   npcHoverTooltip: { x: number; y: number } | null;
   uiHelpers?: {
     showTooltipWithDelay: (text: React.ReactNode, target: HTMLElement) => void;
@@ -81,6 +88,8 @@ type Props = {
 export default function EditorCanvas(props: Props) {
   const { ctx, bottomToolbarProps, isDarkMode, appMenu } = props;
   const canvasAreaRef = React.useRef<HTMLDivElement | null>(null);
+  const [instanceMenu, setInstanceMenu] = React.useState<{ objectId: number; screenX: number; screenY: number } | null>(null);
+
   const {
     editor,
     canvasRef,
@@ -106,6 +115,12 @@ export default function EditorCanvas(props: Props) {
     handleUnplaceActorFromMap,
     handleDeleteMapNpcInstance,
     handleDuplicateMapNpcInstance,
+    projectMaps,
+    currentMapName,
+    handleEditMapInstance,
+    handleDeleteMapInstance,
+    handleCloneMapInstance,
+    handleCloneMapInstanceToMap,
     npcHoverTooltip,
     hasSelection,
     selectionCount,
@@ -114,6 +129,14 @@ export default function EditorCanvas(props: Props) {
     handleClearSelection,
     mapTabs,
   } = ctx;
+
+  React.useEffect(() => {
+    if (!editor) return;
+    editor.setObjectRightClickCallback((objectId, screenX, screenY) => {
+      setInstanceMenu({ objectId, screenX, screenY });
+    });
+    return () => editor.setObjectRightClickCallback(null);
+  }, [editor]);
 
   const [cursorScreenPos, setCursorScreenPos] = React.useState<{x: number, y: number} | null>(null);
   const [ctrlCursorTileCoords, setCtrlCursorTileCoords] = React.useState<{x: number, y: number} | null>(null);
@@ -609,6 +632,20 @@ export default function EditorCanvas(props: Props) {
           <span>{`${minimapHoverCoords.x}, ${minimapHoverCoords.y}`}</span>
         </div>
       ) : null}
+
+      <MapInstanceContextMenu
+        open={instanceMenu != null}
+        x={instanceMenu?.screenX ?? 0}
+        y={instanceMenu?.screenY ?? 0}
+        object={instanceMenu ? (editor?.getMapObjects().find((obj) => obj.id === instanceMenu.objectId) ?? null) : null}
+        maps={projectMaps}
+        currentMapName={currentMapName}
+        onClose={() => setInstanceMenu(null)}
+        onEdit={handleEditMapInstance}
+        onCloneHere={handleCloneMapInstance}
+        onCloneToMap={handleCloneMapInstanceToMap}
+        onDelete={handleDeleteMapInstance}
+      />
 
       <CellContextMenu
         isOpen={contextMenu.isOpen}

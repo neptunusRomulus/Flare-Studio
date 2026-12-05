@@ -1,22 +1,18 @@
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { ExternalLink, CopyPlus, Unlink } from 'lucide-react';
+import { ExternalLink, Unlink } from 'lucide-react';
 
 export default function PresetReference({
   name,
   kind,
   onEditPreset,
   onMakeUnique,
-  onDuplicateInstance,
-  canDuplicate,
 }: {
   name: string;
   kind: 'NPC' | 'Enemy' | 'Event';
   onEditPreset?: () => void;
   onMakeUnique?: () => void;
-  onDuplicateInstance?: () => void;
-  canDuplicate?: boolean;
 }) {
   return (
     <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
@@ -31,11 +27,6 @@ export default function PresetReference({
         {onMakeUnique && (
           <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={onMakeUnique}>
             <Unlink className="w-3.5 h-3.5 mr-1" /> Make unique
-          </Button>
-        )}
-        {onDuplicateInstance && (
-          <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={onDuplicateInstance} disabled={!canDuplicate}>
-            <CopyPlus className="w-3.5 h-3.5 mr-1" /> Duplicate instance
           </Button>
         )}
       </div>

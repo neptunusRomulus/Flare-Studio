@@ -34,7 +34,6 @@ type ObjectManagementDialogProps = {
   handleEditObjectPreset: (id: number) => void | Promise<void>;
   handleEditEnemyTemplate: (id: number) => void | Promise<void>;
   handleMakeUnique: (id: number) => void | Promise<void>;
-  handleDuplicateInstance: (id: number) => void;
   updateEditingObjectProperty: (key: string, value: string | null) => void;
   updateEditingObjectBoolean: (key: string, checked: boolean) => void;
   getEditingObjectProperty: (key: string, fallback?: string) => string;
@@ -84,7 +83,6 @@ const ObjectManagementDialog = ({
   handleEditObjectPreset,
   handleEditEnemyTemplate,
   handleMakeUnique,
-  handleDuplicateInstance,
   updateEditingObjectProperty,
   updateEditingObjectBoolean,
   getEditingObjectProperty,
@@ -257,8 +255,6 @@ const ObjectManagementDialog = ({
               name={editingObject.name || ''}
               onEditPreset={() => void handleEditEnemyTemplate(editingObject.id)}
               onMakeUnique={() => void handleMakeUnique(editingObject.id)}
-              onDuplicateInstance={() => handleDuplicateInstance(editingObject.id)}
-              canDuplicate={editingObject.x >= 0 && editingObject.y >= 0}
             />
 
             <div className="grid grid-cols-3 gap-3 items-end">
@@ -344,7 +340,6 @@ const ObjectManagementDialog = ({
             projectPath={editor?.getCurrentProjectPath?.() ?? null}
             onEditPreset={() => void handleEditObjectPreset(editingObject.id)}
             onMakeUnique={() => void handleMakeUnique(editingObject.id)}
-            onDuplicateInstance={() => handleDuplicateInstance(editingObject.id)}
           />
         )}
 

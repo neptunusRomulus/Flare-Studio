@@ -15,7 +15,6 @@ export default function NpcInstanceFields({
   projectPath,
   onEditPreset,
   onMakeUnique,
-  onDuplicateInstance,
 }: {
   editingObject: MapObject;
   setEditingObject: (obj: MapObject) => void;
@@ -24,7 +23,6 @@ export default function NpcInstanceFields({
   projectPath?: string | null;
   onEditPreset: () => void;
   onMakeUnique: () => void;
-  onDuplicateInstance: () => void;
 }) {
   const values = propertyRecord(editingObject.properties as Record<string, string | string[]> | undefined);
   return (
@@ -34,8 +32,6 @@ export default function NpcInstanceFields({
         name={editingObject.name || ''}
         onEditPreset={onEditPreset}
         onMakeUnique={onMakeUnique}
-        onDuplicateInstance={onDuplicateInstance}
-        canDuplicate={editingObject.x >= 0 && editingObject.y >= 0}
       />
 
       <div className="flex gap-3 items-end">

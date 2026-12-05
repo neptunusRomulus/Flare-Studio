@@ -31,7 +31,6 @@ function renderDialog(mode: 'instance' | 'preset') {
       handleEditObjectPreset={vi.fn()}
       handleEditEnemyTemplate={vi.fn()}
       handleMakeUnique={vi.fn()}
-      handleDuplicateInstance={vi.fn()}
       updateEditingObjectProperty={vi.fn()}
       updateEditingObjectBoolean={vi.fn()}
       getEditingObjectProperty={(key, fallback = '') => {

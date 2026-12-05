@@ -254,10 +254,6 @@ export function useEditorState(optsRef: React.RefObject<Partial<UseEditorStateOp
       opts.setMapObjects?.(objects);
     });
 
-    editorInstance.setNpcRightClickCallback((npcId, screenX, screenY) => {
-      opts.setNpcDeletePopup?.({ npcId, screenX, screenY });
-    });
-
     editorInstance.setHeroEditCallback((currentX, currentY, mapW, mapH, onConfirm) => {
       opts.setHeroEditData?.({ currentX, currentY, mapWidth: mapW, mapHeight: mapH, onConfirm });
       opts.setShowHeroEditDialog?.(true);

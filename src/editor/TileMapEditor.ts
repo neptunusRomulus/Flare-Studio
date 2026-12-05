@@ -2476,7 +2476,7 @@ export class TileMapEditor {
   // Callback for when eyedropper switches back to brush tool
   private eyedropperCallback: (() => void) | null = null;
   private objectsChangedCallback: ((objects: MapObject[]) => void) | null = null;
-  private npcRightClickCallback: ((npcId: number, screenX: number, screenY: number) => void) | null = null;
+  private objectRightClickCallback: ((objectId: number, screenX: number, screenY: number) => void) | null = null;
   private cellRightClickCallback: ((cellX: number, cellY: number, screenX: number, screenY: number) => void) | null = null;
 
   // Stamp tool state
@@ -2499,8 +2499,8 @@ export class TileMapEditor {
     }
   }
 
-  public setNpcRightClickCallback(callback: ((npcId: number, screenX: number, screenY: number) => void) | null): void {
-    this.npcRightClickCallback = callback;
+  public setObjectRightClickCallback(callback: ((objectId: number, screenX: number, screenY: number) => void) | null): void {
+    this.objectRightClickCallback = callback;
   }
 
   public setCellRightClickCallback(callback: ((cellX: number, cellY: number, screenX: number, screenY: number) => void) | null): void {

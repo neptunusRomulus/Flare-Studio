@@ -16,7 +16,6 @@ type ObjMgmtCtx = {
   handleEditObjectPreset?: (id: number) => void | Promise<void>;
   handleEditEnemyTemplate?: (id: number) => void | Promise<void>;
   handleMakeUnique?: (id: number) => void | Promise<void>;
-  handleDuplicateInstance?: (id: number) => void;
   updateEditingObjectProperty?: (key: string, value: string | null) => void;
   updateEditingObjectBoolean?: (key: string, value: boolean) => void;
   getEditingObjectProperty?: (key: string, fallback?: string) => string;
@@ -64,7 +63,6 @@ export default function ObjectManagementDialogContainer({ ctx }: { ctx: unknown 
       handleEditObjectPreset={c.handleEditObjectPreset ?? (() => {})}
       handleEditEnemyTemplate={c.handleEditEnemyTemplate ?? (() => {})}
       handleMakeUnique={c.handleMakeUnique ?? (() => {})}
-      handleDuplicateInstance={c.handleDuplicateInstance ?? (() => {})}
       updateEditingObjectProperty={(k, v) => (c.updateEditingObjectProperty ? c.updateEditingObjectProperty(k, v) : undefined)}
       updateEditingObjectBoolean={(k, v) => (c.updateEditingObjectBoolean ? c.updateEditingObjectBoolean(k, v) : undefined)}
       getEditingObjectProperty={(k, fallback) => (c.getEditingObjectProperty ? c.getEditingObjectProperty(k, fallback) : (fallback ?? ''))}

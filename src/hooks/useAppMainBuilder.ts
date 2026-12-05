@@ -24,6 +24,7 @@ import { useSaveHealth } from '@/context/SaveHealthContext';
 import type { ScriptUsageLiveMap } from '@/editor/eventScripts';
 import useObjectEditing from './useObjectEditing';
 import useAppMainObjectCommands from './useAppMainObjectCommands';
+import { useMapInstanceActions } from './useMapInstanceActions';
 import useAppMainSidebarDeps, { type ProjectManagerView } from './useAppMainSidebarDeps';
 import useVendorDialogs from './useVendorDialogs';
 import useClearLayerHandler from './useClearLayerHandler';
@@ -597,6 +598,14 @@ export default function useAppMainBuilder() {
     setShowVendorRandomDialog: vendorState.setShowVendorRandomDialog
   });
 
+  const mapInstanceActions = useMapInstanceActions({
+    editor,
+    currentProjectPath,
+    currentMapName: mapConfig.mapName,
+    openMapNames: tabs.map((tab) => tab.name),
+    onEdit: objectEditing.handleEditObject,
+  });
+
   // Wire canvas click on objects to open the edit dialog
   useEffect(() => {
     if (editor && typeof editor.setObjectEditCallback === 'function') {
@@ -751,7 +760,6 @@ export default function useAppMainBuilder() {
 
   const {
     handleDuplicateObject,
-    handleDuplicateInstance,
     handleDeleteObject,
     handleReorderActors,
     handleReorderEvents,
@@ -1187,6 +1195,12 @@ export default function useAppMainBuilder() {
         handleUnplaceActorFromMap: handleUnplaceActorFromMap ?? (() => {}),
         handleDeleteMapNpcInstance: handleDeleteMapNpcInstance ?? (() => {}),
         handleDuplicateMapNpcInstance: handleDuplicateMapNpcInstance ?? (() => {}),
+        projectMaps: (projectManager as { projectMaps?: string[] }).projectMaps ?? [],
+        currentMapName: mapConfig.mapName,
+        handleEditMapInstance: mapInstanceActions.edit,
+        handleDeleteMapInstance: mapInstanceActions.deleteInstance,
+        handleCloneMapInstance: mapInstanceActions.cloneHere,
+        handleCloneMapInstanceToMap: (objectId: number, mapFile: string) => { void mapInstanceActions.cloneToMap(objectId, mapFile); },
         npcHoverTooltip: appState.npcHoverTooltip,
         uiHelpers: { tooltip, toolbarRef: toolbarState.toolbarContainerRef, canvasRef },
         hasSelection: toolbarState.hasSelection,
@@ -1320,7 +1334,6 @@ export default function useAppMainBuilder() {
           handleEditObjectPreset: objectEditing.handleEditObjectPreset,
           handleEditEnemyTemplate: objectEditing.handleEditEnemyTemplate,
           handleMakeUnique: objectEditing.handleMakeUnique,
-          handleDuplicateInstance,
           updateEditingObjectProperty: objectEditing.updateEditingObjectProperty,
           updateEditingObjectBoolean: objectEditing.updateEditingObjectBoolean,
           getEditingObjectProperty: objectEditing.getEditingObjectProperty,
@@ -1484,7 +1497,6 @@ export default function useAppMainBuilder() {
       handleObjectDialogSave: objectEditing.handleObjectDialogSave,
       handleEditObjectPreset: objectEditing.handleEditObjectPreset,
       handleMakeUnique: objectEditing.handleMakeUnique,
-      handleDuplicateInstance,
       handleUpdateObject: objectEditing.handleUpdateObject,
       updateEditingObjectProperty: objectEditing.updateEditingObjectProperty,
       updateEditingObjectBoolean: objectEditing.updateEditingObjectBoolean,

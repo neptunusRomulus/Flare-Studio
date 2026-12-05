@@ -1,5 +1,5 @@
 import type { TileLayer, Tool, MapObject } from '@/types';
-import { canvasToClient, clientToCanvas } from '@/editor/canvasCoords';
+import { clientToCanvas } from '@/editor/canvasCoords';
 import { classifyWheel, pinchFactor } from '@/editor/wheelNav';
 
 export interface PointerInputHost {
@@ -73,7 +73,7 @@ export interface PointerInputHost {
   minimapWindowScale: number;
   minimapZoom: number;
   notifyObjectsChanged(): void;
-  npcRightClickCallback: ((npcId: number, screenX: number, screenY: number) => void) | null;
+  objectRightClickCallback: ((objectId: number, screenX: number, screenY: number) => void) | null;
   objectEditCallback: ((objectId: number) => void) | null;
   objects: MapObject[];
   openHeroEditDialog(): void;
@@ -100,6 +100,20 @@ export interface PointerInputHost {
   updateMapObject(objectId: number, updates: Partial<MapObject>, options?: { recordHistory?: boolean }): boolean;
   zoom: number;
   zoomAtCursor(newZoom: number, cursorX: number, cursorY: number): void;
+}
+
+/** Right-click forgiveness: the sprite stands above its origin tile. */
+function actorNearTile(host: PointerInputHost, tileX: number, tileY: number): MapObject | null {
+  const candidates = host.objects.filter((obj) => {
+    if ((obj.type !== 'npc' && obj.type !== 'enemy') || obj.x < 0 || obj.y < 0) return false;
+    return tileX >= obj.x - 1 && tileX <= obj.x + 1 && tileY >= obj.y - 4 && tileY <= obj.y + 1;
+  });
+  if (candidates.length === 0) return null;
+  return candidates.sort((a, b) => {
+    const da = Math.hypot(tileX - a.x, tileY - (a.y - 1.5));
+    const db = Math.hypot(tileX - b.x, tileY - (b.y - 1.5));
+    return da - db;
+  })[0];
 }
 
 export function handleMouseDown(host: PointerInputHost, event: MouseEvent): void {
@@ -166,15 +180,13 @@ export function handleMouseDown(host: PointerInputHost, event: MouseEvent): void
         return;
       }
 
-      const actorAtPosition = host.getDraggableActorAt(tileCoords.x, tileCoords.y);
+      const actorAtPosition = host.getDraggableActorAt(tileCoords.x, tileCoords.y)
+        ?? (event.button === 2 ? actorNearTile(host, tileCoords.x, tileCoords.y) : null);
       if (actorAtPosition) {
-        // Right-click on NPC/actor - show delete confirmation
-        if (event.button === 2 && actorAtPosition.type === 'npc' && host.npcRightClickCallback) {
+        // Right-click on a placed NPC/enemy - open its instance menu.
+        if (event.button === 2 && (actorAtPosition.type === 'npc' || actorAtPosition.type === 'enemy') && host.objectRightClickCallback) {
           host.isMouseDown = false;
-          // Get screen position of the actor for popup placement
-          const actorScreenPos = host.mapToScreen(actorAtPosition.x, actorAtPosition.y);
-          const { x: screenX, y: screenY } = canvasToClient(actorScreenPos.x, actorScreenPos.y, host.mapCanvas);
-          host.npcRightClickCallback(actorAtPosition.id, screenX, screenY);
+          host.objectRightClickCallback(actorAtPosition.id, event.clientX, event.clientY);
           return;
         }
         
@@ -193,6 +205,12 @@ export function handleMouseDown(host: PointerInputHost, event: MouseEvent): void
           tileCoords.x >= obj.x && tileCoords.x < obj.x + obj.width &&
           tileCoords.y >= obj.y && tileCoords.y < obj.y + obj.height
       );
+      if (eventsAtPosition.length > 0 && event.button === 2 && host.objectRightClickCallback) {
+        const idx = eventsAtPosition.length > 1 ? Math.min(host.hoveredEventIndex, eventsAtPosition.length - 1) : 0;
+        host.isMouseDown = false;
+        host.objectRightClickCallback(eventsAtPosition[idx].id, event.clientX, event.clientY);
+        return;
+      }
       if (eventsAtPosition.length > 0 && event.button === 0) {
         // Use hoveredEventIndex to pick the correct event when multiple share a cell
         const idx = eventsAtPosition.length > 1 ? Math.min(host.hoveredEventIndex, eventsAtPosition.length - 1) : 0;

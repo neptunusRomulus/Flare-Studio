@@ -12,7 +12,9 @@ instance's **Edit preset** button.
 - Edit the reusable `scripts/<id>.txt` the instance points at, as a queue of `[event]` steps (set_status,
   reward_*, loot, spawn, msg, cutscene, book, script, …). Changes there affect every placement of that script;
   **Make unique** copies the script and repoints only the open placement.
-- **Duplicate instance** places another copy of the same event/script next to it, with the same instance keys.
+- Right-clicking a placed event opens **Edit instance**, **Clone on this map**, **Clone to ▸ <map>**, and
+  **Delete**. Cloning keeps the same script/action preset and instance keys; Clone to writes the target map in
+  the background.
 - Add any event component to a step from a searchable card grid: every flare-engine component is a labeled
   card with an inline value (booleans are switches), not a raw-key datalist.
 - Pick values from the project instead of typing paths: a map link lists every map in the project and keeps

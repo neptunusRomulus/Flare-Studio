@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MapObject } from '@/types';
-import { handleEventDrag, type PointerInputHost } from '@/editor/tileMap/pointerInput';
+import { handleEventDrag, handleMouseDown, handleMouseUp, type PointerInputHost } from '@/editor/tileMap/pointerInput';
 
 function harness(properties: Record<string, string>) {
   const event = {
@@ -48,5 +48,49 @@ describe('handleEventDrag', () => {
       { x: 15, y: 25, properties: { location: '15,25,3,2', hotspot: 'location' } },
       { recordHistory: false },
     );
+  });
+});
+
+describe('right-click mouseup', () => {
+  it('does not run the left-click edit callback after opening a menu', () => {
+    const npc = { id: 1, type: 'npc', name: 'Guard', x: 2, y: 2, width: 1, height: 1, properties: {} } as unknown as MapObject;
+    const objectRightClickCallback = vi.fn();
+    const objectEditCallback = vi.fn();
+    const host = {
+      isSaveLocked: false,
+      clickStartX: 0,
+      clickStartY: 0,
+      hasMovedSinceClick: false,
+      suppressClick: false,
+      eventToCanvas: () => ({ x: 40, y: 40 }),
+      showMinimap: false,
+      lastMiniMapBounds: null,
+      spacePressed: false,
+      screenToTile: () => ({ x: 2, y: 2 }),
+      isHeroAtPosition: () => false,
+      getDraggableActorAt: () => npc,
+      objectRightClickCallback,
+      objectEditCallback,
+      isMouseDown: false,
+      isMiddlePanning: false,
+      isPanning: false,
+      isResizingMinimap: false,
+      isSelecting: false,
+      isDrawingShape: false,
+      isDraggingHero: false,
+      isDraggingActor: false,
+      isDraggingEvent: false,
+      getActiveLayer: () => ({ type: 'npc' }),
+      getObjectsAtPosition: () => [npc],
+      hoverX: 2,
+      hoverY: 2,
+    } as unknown as PointerInputHost;
+    const event = { button: 2, clientX: 40, clientY: 40, preventDefault: vi.fn() } as unknown as MouseEvent;
+
+    handleMouseDown(host, event);
+    handleMouseUp(host);
+
+    expect(objectRightClickCallback).toHaveBeenCalledWith(1, 40, 40);
+    expect(objectEditCallback).not.toHaveBeenCalled();
   });
 });

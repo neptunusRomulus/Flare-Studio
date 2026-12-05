@@ -54,9 +54,12 @@ export default function MapInstanceContextMenu({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
-    window.addEventListener('mousedown', onDown);
+    // Attach after the opening right-click finishes bubbling; otherwise the same
+    // mousedown is seen as an outside click and closes the menu immediately.
+    const timer = window.setTimeout(() => window.addEventListener('mousedown', onDown), 0);
     window.addEventListener('keydown', onKey);
     return () => {
+      window.clearTimeout(timer);
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
     };

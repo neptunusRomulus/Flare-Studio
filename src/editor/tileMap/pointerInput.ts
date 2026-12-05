@@ -74,6 +74,7 @@ export interface PointerInputHost {
   minimapZoom: number;
   notifyObjectsChanged(): void;
   objectRightClickCallback: ((objectId: number, screenX: number, screenY: number) => void) | null;
+  suppressClick: boolean;
   objectEditCallback: ((objectId: number) => void) | null;
   objects: MapObject[];
   openHeroEditDialog(): void;
@@ -125,6 +126,8 @@ export function handleMouseDown(host: PointerInputHost, event: MouseEvent): void
   host.clickStartX = event.clientX;
   host.clickStartY = event.clientY;
   host.hasMovedSinceClick = false;
+  // Right-click opens a context menu; the following mouseup must not also open an editor.
+  host.suppressClick = event.button === 2;
 
   const { x, y } = host.eventToCanvas(event);
 
@@ -390,7 +393,8 @@ export function handleMouseUp(host: PointerInputHost): void {
     host.mapCanvas.style.cursor = host.spacePressed ? 'grab' : '';
     return;
   }
-  const wasClick = !host.hasMovedSinceClick;
+  const wasClick = !host.hasMovedSinceClick && !host.suppressClick;
+  host.suppressClick = false;
 
   if (host.isResizingMinimap) {
     host.isResizingMinimap = false;

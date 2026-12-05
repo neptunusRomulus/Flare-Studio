@@ -2477,6 +2477,7 @@ export class TileMapEditor {
   private eyedropperCallback: (() => void) | null = null;
   private objectsChangedCallback: ((objects: MapObject[]) => void) | null = null;
   private objectRightClickCallback: ((objectId: number, screenX: number, screenY: number) => void) | null = null;
+  public suppressClick: boolean = false;
   private cellRightClickCallback: ((cellX: number, cellY: number, screenX: number, screenY: number) => void) | null = null;
 
   // Stamp tool state

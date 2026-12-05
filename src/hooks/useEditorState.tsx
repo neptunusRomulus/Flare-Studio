@@ -113,7 +113,6 @@ export function useEditorState(optsRef: React.RefObject<Partial<UseEditorStateOp
     const source = editor.getMapObjects().find((obj: MapObject) => obj.id === objectId);
     if (!source) return;
 
-    const shouldDuplicate = (source.type === 'enemy' || source.type === 'npc') && source.x >= 0 && source.y >= 0;
     if (source.type === 'npc') {
       const resolved = resolveNpcDropTile(
         editor.getMapObjects(),
@@ -121,7 +120,7 @@ export function useEditorState(optsRef: React.RefObject<Partial<UseEditorStateOp
         spawnY,
         editor.getMapWidth(),
         editor.getMapHeight(),
-        shouldDuplicate ? undefined : objectId,
+        objectId,
       );
       if (!resolved) {
         toast({ title: 'No free tile to place this NPC' });
@@ -133,19 +132,9 @@ export function useEditorState(optsRef: React.RefObject<Partial<UseEditorStateOp
       spawnX = resolved.x;
       spawnY = resolved.y;
     }
-    if (shouldDuplicate) {
-      const newObject = editor.addMapObject(source.type as 'enemy' | 'npc', spawnX, spawnY, source.width ?? 1, source.height ?? 1);
-      if (newObject) {
-        const { id, x: oldX, y: oldY, ...copyData } = source;
-        editor.updateMapObject(newObject.id, {
-          ...copyData,
-          x: spawnX,
-          y: spawnY,
-        });
-      }
-    } else {
-      editor.updateMapObject(objectId, { x: spawnX, y: spawnY });
-    }
+    // Dragging a sidebar instance places or moves that instance. Extra copies are
+    // created explicitly from the instance menu (Clone on this map / Clone to).
+    editor.updateMapObject(objectId, { x: spawnX, y: spawnY });
 
     syncMapObjectsWrapper();
   }, [editor, syncMapObjectsWrapper, optsRef]);

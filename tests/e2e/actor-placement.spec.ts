@@ -87,19 +87,31 @@ test('actor can be placed on the map canvas by dragging from the NPC sidebar', a
     await createButton.click();
     await expect(nameInput).toHaveCount(0, { timeout: 15000 });
 
-    const npcEntry = window.locator('div.w-full.box-border.rounded-md', { hasText: 'Drag NPC Test' }).first();
+    const npcRows = window.locator('div.w-full.box-border.rounded-md', { hasText: 'Drag NPC Test' });
+    const npcEntry = npcRows.first();
     await expect(npcEntry).toBeVisible({ timeout: 15000 });
 
     const canvas = window.locator('canvas').first();
     // Dragging anywhere on the NPC row places an instance on the map.
     await npcEntry.dragTo(canvas, { force: true });
-
     await expect(npcEntry).toHaveClass(/bg-background\/50/, { timeout: 15000 });
-    // The map now has an unsaved placement; save it so the close guard does not block teardown.
+
+    // Dragging the same placed NPC to another tile moves it; it must not create a copy.
+    await npcEntry.dragTo(canvas, { force: true, targetPosition: { x: 240, y: 200 } });
+    await expect(npcRows).toHaveCount(1, { timeout: 15000 });
+
+    // The map now has an unsaved placement; save it so we can inspect the written map.
     await window.keyboard.press('Control+s');
     await window.waitForTimeout(1500);
+
+    const mapsDir = path.join(projectPath, 'maps');
+    const mapFiles = fs.readdirSync(mapsDir).filter((file) => file.endsWith('.txt'));
+    expect(mapFiles).toHaveLength(1);
+    const savedMap = fs.readFileSync(path.join(mapsDir, mapFiles[0]), 'utf8');
+    expect((savedMap.match(/\[npc\]/g) ?? [])).toHaveLength(1);
   } finally {
     await electronApp.close();
     await stopViteServer(viteProcess);
+    fs.rmSync(projectPath, { recursive: true, force: true });
   }
 });

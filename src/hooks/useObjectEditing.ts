@@ -10,6 +10,7 @@ import { hydrateEnemyObject, enemyFilePath } from '@/utils/enemyFileHydrate';
 import { writeEnemyDefinition } from '@/utils/enemyFileWrite';
 import { hydrateNpcObject, npcFilePath } from '@/utils/npcFileHydrate';
 import { writeNpcDefinitionsForObjects, sanitizeNpcFileName } from '@/flare/manualSaveExport';
+import { findPresetPlacements, presetImpactMessage } from '@/editor/presetUsage';
 import { projectRoot, writeProjectFiles } from '@/editor/projectFiles';
 import { uniquePresetName, renameDefinitionName } from '@/utils/actorUnique';
 
@@ -612,6 +613,13 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     setObjectValidationErrors([]);
 
     const updated = { ...editingObject, properties: sanitized };
+    if (objectDialogMode === 'preset' && updated.type === 'npc' && currentProjectPath) {
+      const placements = await findPresetPlacements(currentProjectPath, 'npc', npcFilePath(currentProjectPath, updated));
+      if (placements.length > 0) {
+        const ok = await askConfirm(`${presetImpactMessage(placements)} Continue?`);
+        if (!ok) return;
+      }
+    }
     handleUpdateObject(updated, opts);
     if (objectDialogMode === 'preset' && updated.type === 'npc' && currentProjectPath) {
       try {

@@ -87,7 +87,7 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   editor, while clicking a placed pawn opens the instance inspector (`ObjectManagementDialog` in instance mode).
   The inspector keeps the preset name as a read-only reference with **Edit preset** and **Make unique**
   actions (`src/components/actor/PresetReference.tsx`). Instances always save to the map, never to the preset
-  file; editing a preset warns that it affects every placement.
+  file; saving a preset asks for confirmation and names the number of placements and maps that will change.
 - Left-clicking a placed NPC/enemy/event opens `MapInstanceContextMenu` at the pointer: **Edit instance**,
   **Clone on this map**, **Clone to ▸ <map>**, and **Delete**. Cloning places another instance of the same
   preset (no new preset file); Clone to writes the target map directly, without switching tabs, and reports the

@@ -18,8 +18,19 @@ vi.mock('@/flare/npcAppearance', () => ({
   resolveDefaultNpcAppearance: vi.fn().mockResolvedValue({}),
 }));
 
+vi.mock('@/editor/presetUsage', () => ({
+  findPresetPlacements: vi.fn().mockResolvedValue([]),
+  presetImpactMessage: () => 'This preset has 2 placements across 1 map.',
+}));
+
+vi.mock('@/components/ui/inline-confirm', () => ({
+  askConfirm: vi.fn().mockResolvedValue(true),
+}));
+
 import { writeNpcDefinitionsForObjects } from '@/flare/manualSaveExport';
 import { writeProjectFiles } from '@/editor/projectFiles';
+import { findPresetPlacements } from '@/editor/presetUsage';
+import { askConfirm } from '@/components/ui/inline-confirm';
 
 const npc = (): MapObject => ({
   id: 7,
@@ -53,6 +64,8 @@ describe('object dialog save', () => {
   beforeEach(() => {
     vi.mocked(writeNpcDefinitionsForObjects).mockClear();
     vi.mocked(writeProjectFiles).mockClear();
+    vi.mocked(findPresetPlacements).mockResolvedValue([]);
+    vi.mocked(askConfirm).mockResolvedValue(true);
     window.electronAPI = {
       readFile: vi.fn(async (path: string) => (path.endsWith('/npcs/guard.txt') ? 'name=Guard\n' : '')),
       writeFile: vi.fn(),
@@ -85,6 +98,35 @@ describe('object dialog save', () => {
     await act(async () => { await result.current.handleEditObject(7); });
     act(() => { result.current.updateEditingObjectProperty('direction', '3'); });
     await act(async () => { await result.current.handleObjectDialogSave(); });
+    expect(writeNpcDefinitionsForObjects).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a preset save when the impact confirmation is declined', async () => {
+    const { result, updateMapObject } = setup();
+    vi.mocked(findPresetPlacements).mockResolvedValue([
+      { mapFile: 'town.json', mapTitle: 'Town', x: 2, y: 3 },
+      { mapFile: 'cave.txt', mapTitle: 'Cave', x: 4, y: 5 },
+    ]);
+    vi.mocked(askConfirm).mockResolvedValue(false);
+    await act(async () => { await result.current.handleEditObjectPreset(7); });
+    act(() => { result.current.updateEditingObjectProperty('direction', '2'); });
+    await act(async () => { await result.current.handleObjectDialogSave(); });
+
+    expect(askConfirm).toHaveBeenCalledWith('This preset has 2 placements across 1 map. Continue?');
+    expect(writeNpcDefinitionsForObjects).not.toHaveBeenCalled();
+    expect(updateMapObject).not.toHaveBeenCalled();
+  });
+
+  it('writes the preset after the impact confirmation is accepted', async () => {
+    const { result } = setup();
+    vi.mocked(findPresetPlacements).mockResolvedValue([
+      { mapFile: 'town.json', mapTitle: 'Town', x: 2, y: 3 },
+    ]);
+    await act(async () => { await result.current.handleEditObjectPreset(7); });
+    act(() => { result.current.updateEditingObjectProperty('direction', '2'); });
+    await act(async () => { await result.current.handleObjectDialogSave(); });
+
+    expect(askConfirm).toHaveBeenCalled();
     expect(writeNpcDefinitionsForObjects).toHaveBeenCalledTimes(1);
   });
 

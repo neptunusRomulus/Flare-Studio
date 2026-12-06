@@ -22,6 +22,8 @@ import { propertyRecord, propertyText } from '@/editor/propertyText';
 import { ENEMY_STAT_IDS, enemyFilePath, formatStatProperty, statsFromProperties } from '@/utils/enemyFileHydrate';
 import { enemyFileTextFromObject, writeEnemyDefinition } from '@/utils/enemyFileWrite';
 import { canonicalIdentity } from '@/editor/identityRename';
+import { findPresetPlacements, presetImpactMessage } from '@/editor/presetUsage';
+import { askConfirm } from '@/components/ui/inline-confirm';
 import { renameIfNameChanged, uniqueSlugFromName } from '@/editor/identityFromName';
 import { loadProjectTextMap } from '@/editor/projectFiles';
 import { useToast } from '@/hooks/use-toast';
@@ -703,6 +705,14 @@ const [name, setName] = useState(() => enemy?.name || '');
     };
 
     if (projectPath) {
+      const presetIdentity = String(enemy.category || enemy.name || '').trim();
+      const placements = presetIdentity
+        ? await findPresetPlacements(projectPath, 'enemy', presetIdentity)
+        : [];
+      if (placements.length > 0) {
+        const ok = await askConfirm(`${presetImpactMessage(placements)} Continue?`);
+        if (!ok) return;
+      }
       try {
         const wrote = await writeEnemyDefinition(projectPath, updated);
         if (!wrote) console.error('Failed to write enemy file');

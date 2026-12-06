@@ -3,6 +3,7 @@ import { TileMapEditor } from '../editor/TileMapEditor';
 import type { TileMapEditor as TileMapEditorType } from '../editor/TileMapEditor';
 import type { MapObject } from '@/types';
 import { deleteMapNpcInstanceAction, nearestFreeTile, npcOccupiedTiles, resolveNpcDropTile } from '@/editor/mapNpcActions';
+import { presetDefaultsForNewInstance } from '@/editor/actorInstanceDefaults';
 import { toast } from '@/hooks/use-toast';
 
 export type HeroEditData = {
@@ -147,10 +148,8 @@ export function useEditorState(optsRef: React.RefObject<Partial<UseEditorStateOp
         source.height ?? 1,
       );
       if (newObject) {
-        const { id: _sourceId, x: _sourceX, y: _sourceY, ...copyData } = source;
         editor.updateMapObject(newObject.id, {
-          ...copyData,
-          properties: { ...(source.properties ?? {}) },
+          ...presetDefaultsForNewInstance(source),
           x: spawnX,
           y: spawnY,
         });

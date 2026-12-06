@@ -3,6 +3,7 @@ import type { MapObject } from '@/types';
 import type { TemplateActorListing } from '@/flare/templateActors';
 import {
   ActorSpriteLoader,
+  actorDirection,
   actorLookPath,
   animationImagePath,
   firstStanceFrame,
@@ -19,6 +20,7 @@ const STANCE_TEXT = [
   'duration=800ms',
   'frame=7,0,10,20,30,40,15,38',
   'frame=7,1,50,60,31,41',
+  'frame=3,0,70,80,32,42,16,39',
   'frame=0,0,1,2,3,4',
   '[run]',
   'frame=7,0,99,99,9,9,9,9',
@@ -98,11 +100,12 @@ function actor(properties: Record<string, string | string[]> = {}): MapObject {
 describe('parseAnimationFrames', () => {
   it('keeps only stance frames and parses engine frame offsets', () => {
     const frames = parseAnimationFrames(STANCE_TEXT);
-    expect([...frames.keys()].sort()).toEqual([0, 7]);
+    expect([...frames.keys()].sort()).toEqual([0, 3, 7]);
     expect(frames.get(7)).toEqual([
       { x: 10, y: 20, w: 30, h: 40, ox: 15, oy: 38 },
       { x: 50, y: 60, w: 31, h: 41, ox: 15, oy: 41 },
     ]);
+    expect(frames.get(3)?.[0]).toEqual({ x: 70, y: 80, w: 32, h: 42, ox: 16, oy: 39 });
   });
 
   it('defaults the floor point to bottom-center for frames without offsets', () => {
@@ -119,7 +122,27 @@ describe('firstStanceFrame', () => {
   it('prefers the requested direction, then south/0', () => {
     const frames = parseAnimationFrames(STANCE_TEXT);
     expect(firstStanceFrame(frames)?.x).toBe(10);
+    expect(firstStanceFrame(frames, 3)?.x).toBe(70);
     expect(firstStanceFrame(frames, 0)?.x).toBe(1);
+  });
+});
+
+describe('actorDirection', () => {
+  it('uses the NPC map facing and ignores the definition stance direction', () => {
+    expect(actorDirection('npc', actor({ map_direction: '3' }))).toBe(3);
+    expect(actorDirection('npc', actor({ map_direction: 'N' }))).toBe(3);
+    expect(actorDirection('npc', actor({ map_direction: 'n' }))).toBe(3);
+    expect(actorDirection('npc', actor({ direction: '5' }))).toBe(7);
+    expect(actorDirection('npc', actor({ direction: '5', map_direction: 'invalid' }))).toBe(7);
+    expect(actorDirection('npc', actor({ spawn_direction: '0' }))).toBe(0);
+    expect(actorDirection('npc', actor({ map_direction: '3', spawn_direction: '0' }))).toBe(3);
+    expect(actorDirection('npc', actor())).toBe(7);
+  });
+
+  it('uses the enemy placement direction', () => {
+    expect(actorDirection('enemy', actor({ direction: '0' }))).toBe(0);
+    expect(actorDirection('enemy', actor({ direction: 'SW' }))).toBe(0);
+    expect(actorDirection('enemy', actor({ map_direction: '5' }))).toBe(7);
   });
 });
 
@@ -180,6 +203,37 @@ describe('ActorSpriteLoader', () => {
     expect(layers?.[0].frame).toEqual({ x: 10, y: 20, w: 30, h: 40, ox: 15, oy: 38 });
     expect(layers?.[0].image).toEqual({ src: 'data:proj/images/npcs/knight.png' });
     expect(onLoaded).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws the stance frame for the placement direction and caches per direction', async () => {
+    const { api } = makeApi({
+      'proj/animations/npcs/knight.txt': STANCE_TEXT,
+      'proj/images/npcs/knight.png': 'png',
+    });
+    const loader = new ActorSpriteLoader(api);
+    const north = actor({ animations: 'animations/npcs/knight.txt', map_direction: '3' });
+    const south = actor({ animations: 'animations/npcs/knight.txt' });
+
+    expect(loader.getActor('npc', north, 'proj', () => undefined)).toBeNull();
+    expect(loader.getActor('npc', south, 'proj', () => undefined)).toBeNull();
+    await settle();
+
+    expect(loader.getActor('npc', north, 'proj', () => undefined)?.[0].frame.x).toBe(70);
+    expect(loader.getActor('npc', south, 'proj', () => undefined)?.[0].frame.x).toBe(10);
+  });
+
+  it('draws an enemy in its placement direction', async () => {
+    const { api } = makeApi({
+      'proj/animations/enemies/goblin.txt': STANCE_TEXT,
+      'proj/images/npcs/knight.png': 'png',
+    });
+    const loader = new ActorSpriteLoader(api);
+    const enemy = { ...actor({ animations: 'animations/enemies/goblin.txt', direction: '3' }), type: 'enemy' as const };
+
+    expect(loader.getActor('enemy', enemy, 'proj', () => undefined)).toBeNull();
+    await settle();
+
+    expect(loader.getActor('enemy', enemy, 'proj', () => undefined)?.[0].frame.x).toBe(70);
   });
 
   it('falls back to the fantasycore default look when the actor has none', async () => {

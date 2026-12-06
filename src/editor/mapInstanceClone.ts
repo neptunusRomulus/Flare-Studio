@@ -48,6 +48,8 @@ export function mapInstanceRecord(
     const mapDirection = text(props.map_direction);
     delete props.map_direction;
     delete props.spawn_direction;
+    // Do not clone a preset's stance direction as the placement's map facing.
+    delete props.direction;
     if (mapDirection) props.direction = mapDirection;
     const waypoints = text(props.waypoints);
     if (waypoints) props.waypoints = waypoints.split(/\r?\n/).map((p) => p.trim()).filter(Boolean).join(',');

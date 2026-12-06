@@ -65,7 +65,7 @@ export default function NpcInstanceFields({
           placeholder="e.g. 5,5;10,5;10,10" />
       </div>
 
-      <DirectionPicker value={getEditingObjectProperty('map_direction', '')} onChange={(value) => updateEditingObjectProperty('map_direction', value)} />
+      <DirectionPicker value={getEditingObjectProperty('map_direction', '') || getEditingObjectProperty('spawn_direction', '')} onChange={(value) => updateEditingObjectProperty('map_direction', value)} />
 
       <EnemySpawnConditionsSection
         values={values}

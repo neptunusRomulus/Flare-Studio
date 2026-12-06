@@ -34,15 +34,21 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 ## Map pawns
 
 - `src/editor/tileMap/actorSprites.ts` resolves the art: an NPC/enemy look is `properties.animations` →
-  `properties.tilesetPath` → `properties.gfx`, its mod-root-relative `image=` PNG is cropped by the south
-  (direction 7) `[stance]` frame and drawn with that frame's offsets. No look falls back to the installed
-  fantasycore defaults (`peasant_man1`, `goblin`).
+  `properties.tilesetPath` → `properties.gfx`, its mod-root-relative `image=` PNG is cropped by the
+  `[stance]` frame for the placement's facing and drawn with that frame's offsets. An NPC faces its
+  `map_direction`, an enemy its `direction`, and an unset facing falls back to south (7). No look falls
+  back to the installed fantasycore defaults (`peasant_man1`, `goblin`).
+- JSON map projects saved before the `map_direction` split migrate a placement's `direction` (or older
+  Studio `spawn_direction`) to `map_direction` once on load; when both exist `map_direction` wins and the
+  leaked preset stance `direction` is dropped. This keeps a legacy placement's facing while never
+  exporting a preset stance.
 - The hero is composed from the installed Flare's `engine/hero_options.txt` (option 0 gives base and head) and
   `engine/hero_layers.txt` (draw order for `S`), reading `animations/avatar/<base>/<part>.txt`; parts draw in
   layer order at their own frame offsets.
 - Images load through `readFileAsDataURL` + `Image`: the loader asks `listTemplateActors` first (that IPC
   registers the installed Flare's `mods/` as a readable root), then reads the art. Results cache per
-  look/project/Flare path and clear on project change; pawns are static (first stance frame, no animation).
+  look/direction/project/Flare path and clear on project change; pawns are static (one stance frame per
+  facing, no animation).
 - Event pawns use `drawEventBadge` (`src/editor/tileMap/renderDraw.ts`); the drag preview draws the same badge
   in `src/editor/tileMap/renderOverlays.ts`.
 

@@ -1,7 +1,7 @@
 /**
  * Map pawns drawn with the game's own art.
  *
- * NPCs and enemies are drawn from the first frame of their stance animation
+ * NPCs and enemies are drawn from the stance frame for their placement facing
  * (the same image, sprite rect and "virtual floor point" the engine uses), and
  * the hero is drawn as the default avatar composition (feet, legs, hands, chest,
  * head from animations/avatar/<base>/*.txt, in the order engine/hero_layers.txt
@@ -13,6 +13,7 @@
  */
 import type { MapObject } from '@/types';
 import type { TemplateActorListing } from '@/flare/templateActors';
+import { directionNumber } from '@/editor/directions';
 
 export interface SpriteFrame {
   x: number;
@@ -166,6 +167,20 @@ export function actorLookPath(object: MapObject): string | null {
   return firstString(properties.animations) ?? firstString(properties.tilesetPath) ?? firstString(properties.gfx);
 }
 
+/**
+ * The direction a map pawn faces. NPC placements keep their facing in
+ * map_direction (a map file's direction key is imported there); an NPC's
+ * direction property is the preset's stance direction and must not leak into
+ * the map. Enemies keep their placement facing in direction.
+ */
+export function actorDirection(kind: 'npc' | 'enemy', object: MapObject): number {
+  const properties = (object.properties || {}) as Record<string, unknown>;
+  const raw = kind === 'npc'
+    ? (properties.map_direction != null && properties.map_direction !== '' ? properties.map_direction : properties.spawn_direction)
+    : properties.direction;
+  return directionNumber(raw) ?? SOUTH_DIRECTION;
+}
+
 export interface ActorSpriteApi<TImage> {
   readFile: (path: string) => Promise<string | null>;
   readFileAsDataURL: (path: string) => Promise<string | null>;
@@ -220,12 +235,13 @@ export class ActorSpriteLoader<TImage> {
     onLoaded: () => void,
   ): SpriteLayers<TImage> | null {
     const lookPath = actorLookPath(object);
-    const key = `${kind}|${lookPath ?? ''}|${projectPath ?? ''}|${this.api.getFlarePath() ?? ''}`;
+    const direction = actorDirection(kind, object);
+    const key = `${kind}|${lookPath ?? ''}|${direction}|${projectPath ?? ''}|${this.api.getFlarePath() ?? ''}`;
     const cached = this.results.get(key);
     if (cached) return cached.layers;
     if (this.pending.has(key)) return null;
     this.pending.add(key);
-    void this.loadActor(kind, lookPath, projectPath)
+    void this.loadActor(kind, lookPath, projectPath, direction)
       .then((layers) => {
         this.results.set(key, { layers });
         if (layers) onLoaded();
@@ -326,6 +342,7 @@ export class ActorSpriteLoader<TImage> {
     kind: 'npc' | 'enemy',
     lookPath: string | null,
     projectPath: string | null,
+    direction: number,
   ): Promise<SpriteLayers<TImage> | null> {
     const listing = await this.getListing();
     const modDir = listing?.modDir ?? null;
@@ -354,7 +371,7 @@ export class ActorSpriteLoader<TImage> {
     );
     if (!image) return null;
 
-    const frame = firstStanceFrame(animation.frames);
+    const frame = firstStanceFrame(animation.frames, direction);
     if (!frame) return null;
 
     return [{ image, frame }];

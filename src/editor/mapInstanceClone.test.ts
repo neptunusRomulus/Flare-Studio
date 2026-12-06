@@ -38,6 +38,16 @@ describe('map instance cloning', () => {
     expect(record.portrait).toBeUndefined();
   });
 
+  it('does not clone a preset stance direction as the map facing', () => {
+    const record = mapInstanceRecord(obj({ properties: { npcFilename: 'npcs/guard.txt', direction: '5' } }), 2, 3);
+    expect(record.direction).toBeUndefined();
+  });
+
+  it('prefers map_direction over a hydrated preset stance direction', () => {
+    const record = mapInstanceRecord(obj({ properties: { npcFilename: 'npcs/guard.txt', map_direction: '3', direction: '5' } }), 2, 3);
+    expect(record.direction).toBe('3');
+  });
+
   it('appends an event instance without touching existing text', () => {
     const text = appendMapInstanceToText(MAP, obj({ type: 'event', name: 'Gate', properties: { script: 'scripts/gate.txt', activate: 'on_trigger', hotspot: 'location' } }), 2, 0);
     expect(text.startsWith(MAP.trimEnd())).toBe(true);

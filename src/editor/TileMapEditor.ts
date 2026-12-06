@@ -4111,6 +4111,9 @@ export class TileMapEditor {
     const mapDirection = record.map_direction;
     delete record.map_direction;
     delete record.spawn_direction;
+    // A preset's direction is its stance facing, not the placement's facing; only
+    // map_direction may become the map's direction key.
+    delete record.direction;
     if (mapDirection != null && mapDirection !== '') record.direction = mapDirection;
     // Studio keeps one waypoint per line; Flare reads "x1,y1,x2,y2" from a single line.
     if (typeof record.waypoints === 'string' && record.waypoints) {
@@ -4216,6 +4219,11 @@ export class TileMapEditor {
         if (value == null || value === '') continue;
         // A map NPC's direction is its initial facing; keep it apart from the NPC file's stance direction.
         if (type === 'npc' && key === 'direction') { properties.map_direction = value; continue; }
+        // Old Studio map exports used spawn_direction for the same facing.
+        if (type === 'npc' && key === 'spawn_direction') {
+          if (properties.map_direction == null || properties.map_direction === '') properties.map_direction = value;
+          continue;
+        }
         // Enemy level is a per-placement value; the preset's base level lives in enemies/*.txt.
         if (type === 'enemy' && key === 'level') { properties.map_level = value; continue; }
         // Flare stores all waypoints on one line ("x1,y1,x2,y2"); Studio edits one per line.
@@ -6039,6 +6047,21 @@ export class TileMapEditor {
         normalized.category = 'npc';
         normalized.type = 'npc';
         normalized.wander_radius = 0;
+        // JSON projects saved before 2c8655c kept an NPC placement's facing in
+        // `direction` (older Studio builds used `spawn_direction`). Move either to
+        // map_direction once; a preset's stance direction (added later by hydration)
+        // must never become the map's placement facing.
+        const properties = { ...normalized.properties };
+        const hasMapDirection = properties.map_direction != null && properties.map_direction !== '';
+        const legacyDirection =
+          properties.direction != null && properties.direction !== '' ? properties.direction :
+          properties.spawn_direction != null && properties.spawn_direction !== '' ? properties.spawn_direction : null;
+        if (!hasMapDirection && legacyDirection != null) {
+          properties.map_direction = legacyDirection;
+        }
+        delete properties.direction;
+        delete properties.spawn_direction;
+        normalized.properties = properties;
       } else if (normalized.category === 'creature' || normalized.type === 'enemy') {
         normalized.type = 'enemy';
         if (normalized.category === 'creature') delete normalized.category;

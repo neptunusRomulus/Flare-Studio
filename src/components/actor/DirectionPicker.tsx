@@ -1,17 +1,19 @@
 import { ArrowUp, ArrowUpRight, ArrowRight, ArrowDownRight, ArrowDown, ArrowDownLeft, ArrowLeft, ArrowUpLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HintLabel } from '@/components/ui/field-hint';
+import { directionNumber } from '@/editor/directions';
 
+// Flare's direction ids: SW=0, W=1, NW=2, N=3, NE=4, E=5, SE=6, S=7.
 const DIRECTIONS = [
-  { value: '7', label: 'NW', icon: ArrowUpLeft },
-  { value: '0', label: 'N', icon: ArrowUp },
-  { value: '1', label: 'NE', icon: ArrowUpRight },
-  { value: '6', label: 'W', icon: ArrowLeft },
+  { value: 2, label: 'NW', icon: ArrowUpLeft },
+  { value: 3, label: 'N', icon: ArrowUp },
+  { value: 4, label: 'NE', icon: ArrowUpRight },
+  { value: 1, label: 'W', icon: ArrowLeft },
   { value: 'center', label: '', icon: null },
-  { value: '2', label: 'E', icon: ArrowRight },
-  { value: '5', label: 'SW', icon: ArrowDownLeft },
-  { value: '4', label: 'S', icon: ArrowDown },
-  { value: '3', label: 'SE', icon: ArrowDownRight },
+  { value: 5, label: 'E', icon: ArrowRight },
+  { value: 0, label: 'SW', icon: ArrowDownLeft },
+  { value: 7, label: 'S', icon: ArrowDown },
+  { value: 6, label: 'SE', icon: ArrowDownRight },
 ] as const;
 
 export default function DirectionPicker({
@@ -23,6 +25,7 @@ export default function DirectionPicker({
   onChange: (value: string | null) => void;
   hint?: string;
 }) {
+  const selected = directionNumber(value);
   return (
     <div>
       <div className="flex items-center gap-1 mb-1">
@@ -38,7 +41,7 @@ export default function DirectionPicker({
             );
           }
           const Icon = dir.icon!;
-          const isSelected = value === dir.value;
+          const isSelected = selected === dir.value;
           return (
             <Button
               key={dir.value}
@@ -46,7 +49,7 @@ export default function DirectionPicker({
               variant="outline"
               aria-label={dir.label}
               aria-pressed={isSelected}
-              onClick={() => onChange(isSelected ? null : dir.value)}
+              onClick={() => onChange(isSelected ? null : String(dir.value))}
               className={`flex flex-col items-center justify-center w-9 h-9 gap-0.5 rounded text-[9px] font-medium transition-colors p-0 ${
                 isSelected
                   ? 'bg-orange-500/20 text-orange-600 dark:text-orange-400 border border-orange-500/50'

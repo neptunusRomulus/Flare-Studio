@@ -6,6 +6,7 @@ import { deleteMapNpcInstanceAction, nearestFreeTile } from '@/editor/mapNpcActi
 import { appendMapInstanceToText } from '@/editor/mapInstanceClone';
 import { importMapText } from '@/adapters/flare/flareAdapter.cjs';
 import { invalidateNpcInstances } from '@/hooks/useNpcInstances';
+import { enemyPresetIdentity } from '@/editor/actorPresetIdentity';
 
 type Options = {
   editor: TileMapEditor | null;
@@ -38,12 +39,7 @@ function occupiedTiles(objects: MapObject[], exceptId?: number, movingType?: str
 }
 
 function enemyIdentity(object: MapObject): string {
-  const props = (object.properties || {}) as Record<string, unknown>;
-  const raw = String(props.enemyFilename || props.sourcePath || '')
-    .replace(/\\/g, '/')
-    .replace(/^.*enemies\//, '')
-    .replace(/\.txt$/i, '');
-  return (raw || String(object.name || '').replace(/\.txt$/i, '')).toLowerCase();
+  return enemyPresetIdentity(object);
 }
 
 function cloneObject(source: MapObject, id: number, x: number, y: number): MapObject {
@@ -136,7 +132,12 @@ export function useMapInstanceActions({ editor, currentProjectPath, currentMapNa
         const { x, y } = free;
         const next = appendMapInstanceToText(text, source, x, y);
         const targetPath = `${currentProjectPath.replace(/\\/g, '/').replace(/\/$/, '')}/maps/${file}`;
-        await window.electronAPI.writeFile(targetPath, next);
+        const wrote = await window.electronAPI.writeFile(targetPath, next);
+        if (!wrote) {
+          // Restore the exact text we read so a partial write cannot leave a broken map.
+          await window.electronAPI.writeFile(targetPath, text);
+          throw new Error('Target map could not be written.');
+        }
         invalidateNpcInstances(currentProjectPath);
         toast({ title: 'Cloned to map', description: `${source.name || source.type} → ${label} (${x}, ${y}).` });
         return;
@@ -152,9 +153,14 @@ export function useMapInstanceActions({ editor, currentProjectPath, currentMapNa
       const { x, y } = free;
       const nextId = targetObjects.reduce((max: number, obj: MapObject) => Math.max(max, Number(obj.id) || 0), 0) + 1;
       const cloned = cloneObject(source, nextId, x, y);
+      const previousData = { ...mapData, objects: targetObjects };
       mapData.objects = [...targetObjects, cloned];
       const saved = await window.electronAPI.saveMapProject(currentProjectPath, mapData as unknown as Parameters<typeof window.electronAPI.saveMapProject>[1]);
-      if (saved === false) throw new Error('Target map could not be saved.');
+      if (saved === false) {
+        // Put the pre-clone object list back if the write reported failure.
+        await window.electronAPI.saveMapProject(currentProjectPath, previousData as unknown as Parameters<typeof window.electronAPI.saveMapProject>[1]);
+        throw new Error('Target map could not be saved.');
+      }
       invalidateNpcInstances(currentProjectPath);
       toast({ title: 'Cloned to map', description: `${source.name || source.type} → ${label} (${x}, ${y}).` });
     } catch (error) {

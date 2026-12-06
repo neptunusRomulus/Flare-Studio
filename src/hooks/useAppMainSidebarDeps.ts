@@ -3,6 +3,7 @@ import type { ImportReviewData } from './useAppMainState';
 import { toast } from '@/hooks/use-toast';
 import { clearProjectForReload } from './useProjectSession';
 import { npcFileForActor } from '@/editor/npcInstances';
+import { enemyPresetIdentity } from '@/editor/actorPresetIdentity';
 
 /** The slice of the project manager that the sidebar reads. */
 export type ProjectManagerView = {
@@ -191,7 +192,7 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
             const seen = new Set<string>();
             return appState.mapObjects.filter((obj) => {
               if (obj.type !== 'enemy') return false;
-              const key = `${obj.type}:${obj.category || obj.name || obj.id}`;
+              const key = enemyPresetIdentity(obj);
               if (seen.has(key)) return false;
               seen.add(key);
               return true;

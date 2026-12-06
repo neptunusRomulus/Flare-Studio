@@ -128,4 +128,18 @@ describe('useMapInstanceActions', () => {
     expect(saved.objects).toHaveLength(2);
     expect(saved.objects[1]).toEqual(expect.objectContaining({ id: 10, type: 'npc', x: 1, y: 1, properties: expect.objectContaining({ npcFilename: 'npcs/guard.txt' }) }));
   });
+
+  it('restores the target JSON map when the clone save reports failure', async () => {
+    const objects = [npc(1, 1, 1)];
+    const editor = fakeEditor(objects);
+    const openMapProject = vi.fn(async () => ({ width: 8, height: 8, objects: [{ id: 9, type: 'event', x: 0, y: 0 }], layers: [] }));
+    const saveMapProject = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    api({ openMapProject, saveMapProject });
+    const { result } = renderHook(() => useMapInstanceActions({ editor, currentProjectPath: '/p', currentMapName: 'Cave', onEdit: vi.fn() }));
+    await act(async () => { await result.current.cloneToMap(1, 'Other.json'); });
+
+    expect(saveMapProject).toHaveBeenCalledTimes(2);
+    expect(saveMapProject.mock.calls[1][1].objects).toHaveLength(1);
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Clone failed' }));
+  });
 });

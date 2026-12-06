@@ -79,7 +79,7 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   while event names stop there, because an event is a real `scripts/*.txt` file.
   Add cards have no coordinates: position is instance data set by placing on the map. Unplaced = -1,-1, shown
   as "Not placed", not exported to the map (`src/editor/entityPlacementRules.ts`).
-- Dragging anywhere on an NPC or enemy row places an instance of that preset; dragging the same row again creates another independent instance with its own id. Dragging an event row always creates a new event instance. The rail keeps one row per preset, with a count of its placements. The 6-dot grip reorders the NPC/enemy
+- Dragging anywhere on an NPC or enemy row places an instance of that preset; dragging the same row again creates another independent instance with its own id, starting from the preset defaults (Clone copies the source instance's overrides instead). Dragging an event row always creates a new event instance. NPC rows are keyed by their definition file and enemy rows by their canonical preset file (not just the display category), so distinct presets are not merged. The rail keeps one row per preset, with a count of its placements. The 6-dot grip reorders the NPC/enemy
   lists and arms click-to-place; the event grip is a second drag-to-place handle. Shared card:
   `src/components/SidebarDraftCard.tsx`; sidebars: `src/components/SidebarActorEntries.tsx`,
   `src/components/SidebarEventEntries.tsx`.
@@ -90,10 +90,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   file; saving a preset asks for confirmation and names the number of placements and maps that will change.
 - Left-clicking a placed NPC/enemy/event opens `MapInstanceContextMenu` at the pointer: **Edit instance**,
   **Clone on this map**, **Clone to ▸ <map>**, and **Delete**. Cloning places another instance of the same
-  preset (no new preset file); Clone to writes the target map directly, without switching tabs, and reports the
+  preset (no new preset file); Clone to writes the target map directly, without switching tabs, restores the target if the write fails, and reports the
   result in a toast. If the target map is open in another tab the clone is refused until that tab is closed, so
   its in-memory copy cannot overwrite the new placement. Remove placement removes the placement; when another placement still uses the same NPC/enemy preset
-  the row stays, otherwise the last placement is unplaced to keep the preset in the rail. The menu is wired
+  the row stays, otherwise the last placement is unplaced with a toast so the preset stays in the rail. Events are triggers and may share a tile with actors or other events; actors still avoid actor tiles. The menu is wired
   through `setObjectContextMenuCallback` (`src/editor/tileMap/pointerInput.ts`); right-click over an instance is inert.
   standing above its origin tile.
 - **Make unique** is the only way an instance stops sharing a preset: it writes `npcs/<name>.txt` or

@@ -46,3 +46,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - Dialogue opens as a chat (`src/components/dialogue/MomentChatView.tsx`, helpers in
   `src/editor/dialogueChat.ts`): NPC bubbles left with portrait, player right, "shows when" condition chips,
   effect chips. Deleting a chip or line removes only its own file line.
+
+## Deleting a preset
+
+Deleting is separate from removing a placement. **Delete preset** is available in the preset editor; it is refused
+while another map still places the preset, and otherwise deletes the definition file and its last placement. Preset
+ids live in `.flare-studio/presets.json`, so a rename keeps the id.

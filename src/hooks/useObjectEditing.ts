@@ -14,6 +14,8 @@ import { findPresetPlacements, presetImpactMessage } from '@/editor/presetUsage'
 import { projectRoot, writeProjectFiles } from '@/editor/projectFiles';
 import { uniquePresetName, renameDefinitionName } from '@/utils/actorUnique';
 import { newStudioInstanceId } from '@/editor/studioInstanceIds';
+import { ensurePresetId, presetPathForObject, removePresetId } from '@/editor/presetRegistry';
+import { toast } from '@/hooks/use-toast';
 
 /**
  * Load an image from an absolute file path via Electron and return its pixel dimensions.
@@ -211,6 +213,11 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     try {
       if (object.type === 'npc') await writeNpcDefinitionsForObjects([object], currentProjectPath);
       else if (object.type === 'enemy') await writeEnemyDefinition(currentProjectPath, object);
+      const id = await ensurePresetId(currentProjectPath, presetPathForObject(currentProjectPath, object), object.presetId);
+      if (id && object.presetId !== id) {
+        object.presetId = id;
+        editor?.updateMapObject?.(object.id, { presetId: id });
+      }
     } catch (err) {
       console.warn('Failed to create actor preset', err);
     }
@@ -556,11 +563,12 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
 
     const wrote = await writeProjectFiles(currentProjectPath, [{ path: rel, content: renameDefinitionName(text, newName) }]);
     if (!wrote) return;
+    const presetId = await ensurePresetId(currentProjectPath, rel, newStudioInstanceId());
 
     const updated: MapObject = {
       ...obj,
       name: newName,
-      presetId: newStudioInstanceId(),
+      presetId,
       properties: {
         ...(obj.properties || {}),
         ...(obj.type === 'npc' ? { npcFilename: rel } : { enemyFilename: rel }),
@@ -569,6 +577,49 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     setEditingObject(updated);
     handleUpdateObject(updated, { keepOpen: true });
   }, [editor, mapObjects, currentProjectPath, handleUpdateObject]);
+
+  const handleDeletePreset = useCallback(async () => {
+    const object = editingObject;
+    if (!object || !currentProjectPath || objectDialogMode !== 'preset') return;
+    if (object.type !== 'npc' && object.type !== 'enemy') return;
+
+    const presetPath = presetPathForObject(currentProjectPath, object);
+    const usageIdentity = object.type === 'npc' ? presetPath : (object.category || object.name || '');
+    const placements = await findPresetPlacements(currentProjectPath, object.type, usageIdentity);
+    if (placements.length > 1) {
+      const maps = Array.from(new Set(placements.map((placement) => placement.mapTitle).filter(Boolean)));
+      toast({
+        title: 'Preset is still used',
+        description: `${placements.length} placements across ${maps.length} map${maps.length === 1 ? '' : 's'}. Remove them first.`,
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const accepted = await askConfirm(`Delete preset "${object.name || presetPath}"? This also removes its last placement.`);
+    if (!accepted) return;
+
+    const api = window.electronAPI;
+    if (!api?.deleteProjectFile) {
+      toast({ title: 'Delete failed', description: 'File deletion is unavailable.', variant: 'destructive' });
+      return;
+    }
+    const fullPath = object.type === 'npc' ? npcFilePath(currentProjectPath, object) : enemyFilePath(currentProjectPath, object);
+    const deleteResult = await api.deleteProjectFile(fullPath);
+    const deleted = typeof deleteResult === 'boolean'
+      ? deleteResult
+      : Boolean((deleteResult as { success?: boolean } | null)?.success);
+    if (!deleted) {
+      toast({ title: 'Delete failed', description: 'The preset file could not be removed.', variant: 'destructive' });
+      return;
+    }
+    await removePresetId(currentProjectPath, presetPath);
+    (editor as { removeMapObject?: (id: number) => void } | null)?.removeMapObject?.(object.id);
+    setEditingObject(null);
+    setShowObjectDialog(false);
+    syncMapObjects?.();
+    toast({ title: 'Preset deleted', description: 'Its last placement was removed too.' });
+  }, [editingObject, currentProjectPath, objectDialogMode, editor, syncMapObjects]);
 
   const handleObjectDialogClose = useCallback(async () => {
     if (editingObject && objectBaselineRef.current && JSON.stringify(editingObject) !== objectBaselineRef.current) {
@@ -771,6 +822,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     handleEditObjectPreset,
     handleEditEnemyTemplate,
     handleMakeUnique,
+    handleDeletePreset,
     handleUpdateObject,
     handleObjectDialogClose,
     handleObjectDialogSave,

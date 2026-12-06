@@ -412,6 +412,7 @@ const useProjectIO = ({
 
       if (editor && typeof editor.loadFlareMapTxt === 'function') {
         editor.loadFlareMapTxt!(content);
+        await editor.applyPresetRegistry?.(currentProjectPath);
         if (typeof editor.setMapName === 'function') editor.setMapName(filename.replace(/\.txt$/i, ''));
         updateLayersListRef.current?.();
         syncMapObjectsRef.current?.();

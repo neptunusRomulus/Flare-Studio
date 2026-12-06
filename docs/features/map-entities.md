@@ -109,7 +109,12 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   `# studio-instances:` JSON comment, which Flare's `FileParser` skips; moving an instance keeps its id, and
   importing/exporting a text map no longer rewrites an NPC's original `filename` to `npcs/<object name>.txt`.
   This uses `src/editor/studioInstanceIds.ts`. Keys this Studio version does not recognise are remembered from the
-  imported text and written back verbatim; they are never invented for objects created in the editor.
+  imported text and written back verbatim; they are never invented for objects created in the editor. Preset ids are
+  backed by `.flare-studio/presets.json` (`src/editor/presetRegistry.ts`), so two maps agree and renaming/moving the
+  preset file preserves the id. The registry is synced after a text map loads.
+- Deleting a preset is separate from removing a placement. The preset editor offers **Delete preset** only when no
+  other placement in the project uses it; the action confirms, removes the preset's last placement, deletes the
+  `npcs/*.txt`/`enemies/*.txt` file, and drops its registry entry.
 
 ## Events and scripts
 

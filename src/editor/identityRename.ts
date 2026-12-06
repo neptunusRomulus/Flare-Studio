@@ -11,6 +11,7 @@ import {
   type RefKind,
 } from './projectRefs';
 import { loadProjectTextMap, projectRoot, writeChangedTextMap } from './projectFiles';
+import { movePresetId } from './presetRegistry';
 
 export type IdentityKind = RefKind;
 
@@ -248,5 +249,9 @@ export async function renameProjectIdentity(
   }
   const saved = await writeChangedTextMap(projectPath, applied.files, previousAfterMoves);
   if (!saved) return { ok: false, error: 'Could not update project files.', nextId: check.nextId, usageCount: check.usageCount };
+  if (kind === 'npc' || kind === 'enemy') {
+    const primary = applied.moves[0];
+    if (primary) await movePresetId(projectPath, primary.from, primary.to);
+  }
   return { ...check, moved: applied.moves };
 }

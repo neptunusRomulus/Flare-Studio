@@ -51,6 +51,7 @@ function setup() {
     updateMapObject,
     triggerAutoSave: vi.fn(),
     addMapObject: vi.fn(),
+    removeMapObject: vi.fn(),
   };
   const hook = renderHook(() => useObjectEditing({
     editor,
@@ -70,6 +71,7 @@ describe('object dialog save', () => {
       readFile: vi.fn(async (path: string) => (path.endsWith('/npcs/guard.txt') ? 'name=Guard\n' : '')),
       writeFile: vi.fn(),
       readDir: vi.fn(async () => []),
+      deleteProjectFile: vi.fn(async () => true),
     } as unknown as typeof window.electronAPI;
   });
 
@@ -87,6 +89,26 @@ describe('object dialog save', () => {
     act(() => { result.current.updateEditingObjectProperty('direction', '2'); });
     await act(async () => { await result.current.handleObjectDialogSave(); });
     expect(writeNpcDefinitionsForObjects).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses to delete a preset that still has another placement', async () => {
+    const { result } = setup();
+    vi.mocked(findPresetPlacements).mockResolvedValue([
+      { mapFile: 'town.json', mapTitle: 'Town', x: 2, y: 3 },
+      { mapFile: 'cave.txt', mapTitle: 'Cave', x: 4, y: 5 },
+    ]);
+    await act(async () => { await result.current.handleEditObjectPreset(7); });
+    await act(async () => { await result.current.handleDeletePreset(); });
+    expect(window.electronAPI?.deleteProjectFile).not.toHaveBeenCalled();
+  });
+
+  it('deletes the preset file and its last placement', async () => {
+    const { result, updateMapObject } = setup();
+    vi.mocked(findPresetPlacements).mockResolvedValue([]);
+    await act(async () => { await result.current.handleEditObjectPreset(7); });
+    await act(async () => { await result.current.handleDeletePreset(); });
+    expect(window.electronAPI?.deleteProjectFile).toHaveBeenCalledWith('/proj/npcs/guard.txt');
+    expect(updateMapObject).not.toHaveBeenCalled();
   });
 
   it('returns to instance mode after a preset editor closes', async () => {

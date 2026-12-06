@@ -11,6 +11,7 @@
 } from '../types';
 import { EVENT_INSTANCE_KEY_SET, normalizeEventScriptPath } from '@/editor/eventScripts';
 import { npcFileForActor } from './npcInstances';
+import { syncPresetIds } from './presetRegistry';
 import {
   assignStudioInstanceIds,
   newStudioInstanceId,
@@ -4251,6 +4252,19 @@ export class TileMapEditor {
     assignStudioInstanceIds(this.objects, instanceMeta, (object) => this.studioPresetKey(object as MapObject));
     this.notifyObjectsChanged();
     this.draw();
+  }
+
+  /** Align this map's preset ids with the project-wide registry. */
+  public async applyPresetRegistry(projectPath: string): Promise<void> {
+    if (!projectPath) return;
+    try {
+      if (await syncPresetIds(projectPath, this.objects)) {
+        this.notifyObjectsChanged();
+        this.draw();
+      }
+    } catch (error) {
+      console.warn('Preset registry sync failed', error);
+    }
   }
 
   public generateFlareMapTxt(options: FlareExportOptions = {}): string {

@@ -31,6 +31,7 @@ function renderDialog(mode: 'instance' | 'preset') {
       handleEditObjectPreset={vi.fn()}
       handleEditEnemyTemplate={vi.fn()}
       handleMakeUnique={vi.fn()}
+      handleDeletePreset={vi.fn()}
       updateEditingObjectProperty={vi.fn()}
       updateEditingObjectBoolean={vi.fn()}
       getEditingObjectProperty={(key, fallback = '') => {
@@ -72,12 +73,14 @@ describe('ObjectManagementDialog NPC modes', () => {
     expect(screen.getByText('NPC Instance')).toBeTruthy();
     expect(screen.getByLabelText('NPC preset name')).toHaveValue('Guard');
     expect(screen.getByText('Make unique')).toBeTruthy();
+    expect(screen.queryByLabelText('Delete preset')).toBeNull();
     expect(screen.queryByText('NPC Preset')).toBeNull();
   });
 
   it('opens the full preset editor from the sidebar', () => {
     renderDialog('preset');
     expect(screen.getByText('NPC Preset')).toBeTruthy();
+    expect(screen.getByLabelText('Delete preset')).toBeTruthy();
     expect(screen.queryByText('NPC Instance')).toBeNull();
   });
 });

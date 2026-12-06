@@ -34,6 +34,7 @@ type ObjectManagementDialogProps = {
   handleEditObjectPreset: (id: number) => void | Promise<void>;
   handleEditEnemyTemplate: (id: number) => void | Promise<void>;
   handleMakeUnique: (id: number) => void | Promise<void>;
+  handleDeletePreset: () => void | Promise<void>;
   updateEditingObjectProperty: (key: string, value: string | null) => void;
   updateEditingObjectBoolean: (key: string, checked: boolean) => void;
   getEditingObjectProperty: (key: string, fallback?: string) => string;
@@ -83,6 +84,7 @@ const ObjectManagementDialog = ({
   handleEditObjectPreset,
   handleEditEnemyTemplate,
   handleMakeUnique,
+  handleDeletePreset,
   updateEditingObjectProperty,
   updateEditingObjectBoolean,
   getEditingObjectProperty,
@@ -446,6 +448,18 @@ const ObjectManagementDialog = ({
         </div>
         
         <div className="relative flex gap-2">
+          {objectDialogMode === 'preset' && (editingObject.type === 'npc' || editingObject.type === 'enemy') && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+              onClick={() => void handleDeletePreset()}
+              aria-label="Delete preset"
+              title="Delete this preset and its last placement"
+            >
+              <Trash2 className="w-4 h-4" />
+            </Button>
+          )}
           {objectDialogDirty && (
             <span
               className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-gray-400"

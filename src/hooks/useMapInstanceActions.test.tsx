@@ -101,6 +101,8 @@ describe('useMapInstanceActions', () => {
     expect(written[0]).toBe('/p/maps/Other.txt');
     expect(written[1]).toContain('[npc]');
     expect(written[1]).toContain('filename=npcs/guard.txt');
+    expect(written[1]).toContain('# studio-instances:');
+    expect(written[1]).toContain('npcs/guard.txt');
   });
 
   it('refuses to clone into a map that is open in another tab', async () => {

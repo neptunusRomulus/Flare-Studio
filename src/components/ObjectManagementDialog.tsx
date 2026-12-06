@@ -35,6 +35,7 @@ type ObjectManagementDialogProps = {
   handleEditEnemyTemplate: (id: number) => void | Promise<void>;
   handleMakeUnique: (id: number) => void | Promise<void>;
   handleDeletePreset: () => void | Promise<void>;
+  presetDeleteReason?: string;
   updateEditingObjectProperty: (key: string, value: string | null) => void;
   updateEditingObjectBoolean: (key: string, checked: boolean) => void;
   getEditingObjectProperty: (key: string, fallback?: string) => string;
@@ -85,6 +86,7 @@ const ObjectManagementDialog = ({
   handleEditEnemyTemplate,
   handleMakeUnique,
   handleDeletePreset,
+  presetDeleteReason,
   updateEditingObjectProperty,
   updateEditingObjectBoolean,
   getEditingObjectProperty,
@@ -454,11 +456,15 @@ const ObjectManagementDialog = ({
               size="icon"
               className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
               onClick={() => void handleDeletePreset()}
+              disabled={Boolean(presetDeleteReason)}
               aria-label="Delete preset"
-              title="Delete this preset and its last placement"
+              title={presetDeleteReason || 'Delete this preset and its last placement'}
             >
               <Trash2 className="w-4 h-4" />
             </Button>
+          )}
+          {presetDeleteReason && (
+            <span className="max-w-[240px] self-center text-[10px] leading-tight text-muted-foreground">{presetDeleteReason}</span>
           )}
           {objectDialogDirty && (
             <span

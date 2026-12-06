@@ -1,5 +1,6 @@
 import { importMapText } from '@/adapters/flare/flareAdapter.cjs';
 import { normalizeEventScriptPath } from '@/editor/eventScripts';
+import { loadProjectTextMap } from '@/editor/projectFiles';
 import {
   npcInstancesFromMapProject,
   npcInstancesFromMapText,
@@ -7,6 +8,8 @@ import {
 } from '@/editor/npcInstances';
 
 export type PresetKind = 'npc' | 'enemy' | 'event';
+
+export type PresetLiveMap = { name: string; objects: Array<Record<string, unknown>> };
 
 export type PresetPlacement = {
   mapFile: string;
@@ -53,6 +56,7 @@ export async function findPresetPlacements(
   projectPath: string | null | undefined,
   kind: PresetKind,
   identity: string,
+  liveMaps: PresetLiveMap[] = [],
 ): Promise<PresetPlacement[]> {
   if (!projectPath || !identity) return [];
   const api = typeof window !== 'undefined' ? (window.electronAPI as ElectronFsApi | undefined) : undefined;
@@ -67,9 +71,11 @@ export async function findPresetPlacements(
 
   const wanted = normalizePath(identity);
   const placements: PresetPlacement[] = [];
+  const liveNames = new Set(liveMaps.map((map) => normalizePath(map.name.replace(/\.(json|txt)$/i, ''))));
 
   for (const file of files || []) {
     if (!/\.(json|txt)$/i.test(file)) continue;
+    if (liveNames.has(normalizePath(file.replace(/\.(json|txt)$/i, '')))) continue;
     try {
       const text = /\.txt$/i.test(file)
         ? await api.readMapFile?.(projectPath, file) ?? await api.readFile(`${projectPath}/${file}`)
@@ -121,7 +127,54 @@ export async function findPresetPlacements(
     }
   }
 
+  for (const map of liveMaps) {
+    for (const record of map.objects) {
+      if (kind === 'npc') {
+        if (record.type !== 'npc') continue;
+        const props = (record.properties || {}) as Record<string, unknown>;
+        const file = props.npcFilename ?? props.filename;
+        if (normalizePath(file) !== wanted) continue;
+      } else if (kind === 'enemy') {
+        if (record.type !== 'enemy') continue;
+        const props = (record.properties || {}) as Record<string, unknown>;
+        if (normalizePath(props.category ?? record.category) !== wanted) continue;
+      } else {
+        if (record.type !== 'event') continue;
+        const props = (record.properties || {}) as Record<string, unknown>;
+        if (normalizePath(normalizeEventScriptPath(String(props.script ?? record.script ?? ''))) !== wanted) continue;
+      }
+      placements.push({ mapFile: `live:${map.name}`, mapTitle: map.name, ...placementXY(record) });
+    }
+  }
+
   return placements;
+}
+
+/** Other project files that name this preset (outside map placement lines). */
+export async function findPresetReferences(
+  projectPath: string | null | undefined,
+  kind: PresetKind,
+  identity: string,
+): Promise<Array<{ file: string; line: string }>> {
+  if (!projectPath || !identity) return [];
+  const files = await loadProjectTextMap(projectPath);
+  const wanted = normalizePath(identity);
+  const wantedStem = wanted.split('/').pop()?.replace(/\.txt$/i, '') || wanted;
+  const key = kind === 'npc' ? 'filename' : kind === 'enemy' ? 'category' : 'script';
+  const out: Array<{ file: string; line: string }> = [];
+  for (const [file, text] of Object.entries(files)) {
+    if (file.startsWith('maps/')) continue;
+    if (kind !== 'event' && normalizePath(file) === wanted) continue;
+    for (const line of String(text || '').split(/\r?\n/)) {
+      const match = new RegExp(`^\\s*${key}\\s*=\\s*(.+?)\\s*$`, 'i').exec(line);
+      if (!match) continue;
+      const value = normalizePath(match[1]);
+      if (value === wanted || normalizePath(value.replace(/\.txt$/i, '')) === wantedStem) {
+        out.push({ file, line: line.trim() });
+      }
+    }
+  }
+  return out;
 }
 
 /** Human sentence for the preset-save confirmation. */

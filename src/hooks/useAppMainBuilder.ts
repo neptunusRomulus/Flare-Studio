@@ -22,6 +22,9 @@ import useEventDrag from './useEventDrag';
 import useEventScripts from './useEventScripts';
 import { useSaveHealth } from '@/context/SaveHealthContext';
 import type { ScriptUsageLiveMap } from '@/editor/eventScripts';
+import { normalizeEventScriptPath } from '@/editor/eventScripts';
+import { findPresetPlacements, findPresetReferences } from '@/editor/presetUsage';
+import { removePresetId } from '@/editor/presetRegistry';
 import useObjectEditing from './useObjectEditing';
 import useAppMainObjectCommands from './useAppMainObjectCommands';
 import { useMapInstanceActions } from './useMapInstanceActions';
@@ -32,6 +35,7 @@ import { normalizeItemsForState } from '@/utils/items';
 import { buildConstantStockString } from '@/utils/parsers';
 // ItemRole type intentionally not imported — unused in this module
 import { toast } from '@/hooks/use-toast';
+import { askConfirm } from '@/components/ui/inline-confirm';
 import useActiveGidCallback from './useActiveGidCallback';
 import useHoverGidCallback from './useHoverGidCallback';
 import useDeleteActiveTab from './useDeleteActiveTab';
@@ -542,6 +546,42 @@ export default function useAppMainBuilder() {
     return Boolean(path);
   }, [eventScripts]);
 
+  const handleDeleteEventPreset = useCallback(async (scriptPath: string, eventId?: number | null) => {
+    if (!currentProjectPath) return;
+    const rel = normalizeEventScriptPath(scriptPath);
+    if (!rel) return;
+    const placements = await findPresetPlacements(currentProjectPath, 'event', rel, eventLiveMaps as unknown as import('@/editor/presetUsage').PresetLiveMap[]);
+    const references = await findPresetReferences(currentProjectPath, 'event', rel);
+    if (placements.length > 1 || references.length > 0) {
+      toast({
+        title: 'Action preset is still used',
+        description: references.length > 0
+          ? `Referenced by ${references.map((ref) => ref.file).slice(0, 3).join(', ')}.`
+          : `${placements.length} placements still use it.`,
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (!(await askConfirm(`Delete action preset "${rel}"? This also removes its last placement.`))) return;
+    const recheck = await findPresetPlacements(currentProjectPath, 'event', rel, eventLiveMaps as unknown as import('@/editor/presetUsage').PresetLiveMap[]);
+    if (recheck.length > 1) return;
+    const deleteResult = await window.electronAPI.deleteProjectFile(`${currentProjectPath.replace(/\\/g, '/').replace(/\/$/, '')}/scripts/${rel}`);
+    const deleted = typeof deleteResult === 'boolean' ? deleteResult : Boolean((deleteResult as { success?: boolean } | null)?.success);
+    if (!deleted) {
+      toast({ title: 'Delete failed', description: 'The action preset file could not be removed.', variant: 'destructive' });
+      return;
+    }
+    await removePresetId(currentProjectPath, rel);
+    const target = eventId != null
+      ? appState.mapObjects.find((object) => object.id === eventId && object.type === 'event')
+      : appState.mapObjects.find((object) => object.type === 'event' && normalizeEventScriptPath(String(object.properties?.script ?? '')) === rel);
+    if (target) editor?.removeMapObject?.(target.id);
+    appState.setEventDialogOpen(false);
+    appState.setEditingEventId(null);
+    realSyncMapObjects();
+    toast({ title: 'Action preset deleted', description: 'Its last placement was removed too.' });
+  }, [currentProjectPath, eventLiveMaps, appState, editor, realSyncMapObjects]);
+
   const handleEditEvent = useCallback((eventId: number) => {
     appState.setEditingEventId(eventId);
     appState.setEditingScriptPath(null);
@@ -579,7 +619,8 @@ export default function useAppMainBuilder() {
     syncMapObjects: realSyncMapObjects,
     createTabFor, 
     switchToTab, 
-    currentProjectPath 
+    currentProjectPath,
+    liveMaps: eventLiveMaps as unknown as import('@/editor/presetUsage').PresetLiveMap[],
   });
 
   const vendorDialogs = useVendorDialogs({
@@ -1335,6 +1376,7 @@ export default function useAppMainBuilder() {
           handleEditEnemyTemplate: objectEditing.handleEditEnemyTemplate,
           handleMakeUnique: objectEditing.handleMakeUnique,
           handleDeletePreset: objectEditing.handleDeletePreset,
+          presetDeleteReason: objectEditing.presetDeleteReason,
           updateEditingObjectProperty: objectEditing.updateEditingObjectProperty,
           updateEditingObjectBoolean: objectEditing.updateEditingObjectBoolean,
           getEditingObjectProperty: objectEditing.getEditingObjectProperty,
@@ -1499,6 +1541,8 @@ export default function useAppMainBuilder() {
       handleEditObjectPreset: objectEditing.handleEditObjectPreset,
       handleMakeUnique: objectEditing.handleMakeUnique,
       handleDeletePreset: objectEditing.handleDeletePreset,
+      presetDeleteReason: objectEditing.presetDeleteReason,
+      handleDeleteEventPreset,
       handleUpdateObject: objectEditing.handleUpdateObject,
       updateEditingObjectProperty: objectEditing.updateEditingObjectProperty,
       updateEditingObjectBoolean: objectEditing.updateEditingObjectBoolean,

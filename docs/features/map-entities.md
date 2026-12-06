@@ -111,10 +111,14 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   This uses `src/editor/studioInstanceIds.ts`. Keys this Studio version does not recognise are remembered from the
   imported text and written back verbatim; they are never invented for objects created in the editor. Preset ids are
   backed by `.flare-studio/presets.json` (`src/editor/presetRegistry.ts`), so two maps agree and renaming/moving the
-  preset file preserves the id. The registry is synced after a text map loads.
+  preset file preserves the id. The registry is synced after a text map loads. Invalid registry JSON is backed up
+  beside the registry before a clean one is written; registry mutations are serialized so two saves cannot silently
+  overwrite each other. Cross-map text clones append a fresh `studioId` with the source `presetId` to the target
+  map's metadata comment.
 - Deleting a preset is separate from removing a placement. The preset editor offers **Delete preset** only when no
-  other placement in the project uses it; the action confirms, removes the preset's last placement, deletes the
-  `npcs/*.txt`/`enemies/*.txt` file, and drops its registry entry.
+  other placement in the project uses it and no other data file references it; unsaved tab placements count too. The
+  action confirms, then removes the preset's last placement, deletes the `npcs/*.txt`/`enemies/*.txt`/`scripts/*.txt`
+  file, and drops its registry entry. Event action presets use the same rule and remove their last event instance.
 
 ## Events and scripts
 

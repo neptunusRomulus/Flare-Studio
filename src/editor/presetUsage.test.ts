@@ -47,6 +47,17 @@ describe('findPresetPlacements', () => {
     ]);
   });
 
+  it('uses live tab objects instead of the stale saved map', async () => {
+    stubApi();
+    const placements = await findPresetPlacements('/project', 'enemy', 'goblin', [
+      { name: 'cave', objects: [{ id: 9, type: 'enemy', x: 9, y: 9, category: 'goblin' }] },
+    ]);
+    expect(placements).toEqual([
+      { mapFile: 'town.json', mapTitle: 'Town', x: 4, y: 5 },
+      { mapFile: 'live:cave', mapTitle: 'cave', x: 9, y: 9 },
+    ]);
+  });
+
   it('finds event scripts and NPC definition files', async () => {
     stubApi();
     await expect(findPresetPlacements('/project', 'event', 'scripts/quest.txt')).resolves.toEqual([

@@ -48,6 +48,8 @@ export default function DialogsContainer({ ctx }: { ctx: unknown }) {
     editingObject?: MapObject | null;
     handleUpdateObject?: (obj: MapObject) => void;
     currentProjectPath?: string | null;
+    handleDeletePreset?: (enemy: MapObject) => void | Promise<void>;
+    presetDeleteReason?: string;
   };
   const local = ctx as LocalSeparateCtx;
   const dialogCtx = dialogCtxForContainers(ctx);
@@ -97,6 +99,8 @@ export default function DialogsContainer({ ctx }: { ctx: unknown }) {
         enemy={enemyCtx.editingObject}
         onSave={enemyCtx.handleUpdateObject}
         projectPath={enemyCtx.currentProjectPath ?? undefined}
+        onDeletePreset={enemyCtx.handleDeletePreset}
+        deletePresetBlockedReason={enemyCtx.presetDeleteReason}
       />
     </>
   );

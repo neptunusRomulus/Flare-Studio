@@ -10,7 +10,7 @@ import { hydrateEnemyObject, enemyFilePath } from '@/utils/enemyFileHydrate';
 import { writeEnemyDefinition } from '@/utils/enemyFileWrite';
 import { hydrateNpcObject, npcFilePath } from '@/utils/npcFileHydrate';
 import { writeNpcDefinitionsForObjects, sanitizeNpcFileName } from '@/flare/manualSaveExport';
-import { findPresetPlacements, presetImpactMessage } from '@/editor/presetUsage';
+import { findPresetPlacements, findPresetReferences, presetImpactMessage, type PresetLiveMap } from '@/editor/presetUsage';
 import { projectRoot, writeProjectFiles } from '@/editor/projectFiles';
 import { uniquePresetName, renameDefinitionName } from '@/utils/actorUnique';
 import { newStudioInstanceId } from '@/editor/studioInstanceIds';
@@ -107,13 +107,15 @@ type UseObjectEditingOptions = {
   switchToTab?: (id: string) => Promise<void>;
   currentProjectPath?: string | null;
   handleEditObject?: (id: number) => void;
+  liveMaps?: PresetLiveMap[];
 };
 
 const useObjectEditing = (opts?: UseObjectEditingOptions) => {
-  const { editor = null, syncMapObjects, createTabFor, switchToTab, currentProjectPath } = opts || {};
+  const { editor = null, syncMapObjects, createTabFor, switchToTab, currentProjectPath, liveMaps = [] } = opts || {};
 
   const [showObjectDialog, setShowObjectDialog] = useState(false);
   const [objectDialogMode, setObjectDialogMode] = useState<'instance' | 'preset'>('instance');
+  const [presetDeleteReason, setPresetDeleteReason] = useState('');
   const [showEnemyEditor, setShowEnemyEditor] = useState(false);
   const [editingObject, setEditingObject] = useState<MapObject | null>(null);
   const objectBaselineRef = useRef('');
@@ -578,19 +580,22 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     handleUpdateObject(updated, { keepOpen: true });
   }, [editor, mapObjects, currentProjectPath, handleUpdateObject]);
 
-  const handleDeletePreset = useCallback(async () => {
-    const object = editingObject;
+  const handleDeletePreset = useCallback(async (target?: MapObject) => {
+    const object = target || editingObject;
     if (!object || !currentProjectPath || objectDialogMode !== 'preset') return;
     if (object.type !== 'npc' && object.type !== 'enemy') return;
 
     const presetPath = presetPathForObject(currentProjectPath, object);
     const usageIdentity = object.type === 'npc' ? presetPath : (object.category || object.name || '');
-    const placements = await findPresetPlacements(currentProjectPath, object.type, usageIdentity);
-    if (placements.length > 1) {
+    const placements = await findPresetPlacements(currentProjectPath, object.type, usageIdentity, liveMaps);
+    const references = await findPresetReferences(currentProjectPath, object.type, usageIdentity);
+    if (placements.length > 1 || references.length > 0) {
       const maps = Array.from(new Set(placements.map((placement) => placement.mapTitle).filter(Boolean)));
       toast({
         title: 'Preset is still used',
-        description: `${placements.length} placements across ${maps.length} map${maps.length === 1 ? '' : 's'}. Remove them first.`,
+        description: references.length > 0
+          ? `Referenced by ${references.map((ref) => ref.file).slice(0, 3).join(', ')}. Remove those references first.`
+          : `${placements.length} placements across ${maps.length} map${maps.length === 1 ? '' : 's'}. Remove them first.`,
         variant: 'destructive',
       });
       return;
@@ -598,6 +603,11 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
 
     const accepted = await askConfirm(`Delete preset "${object.name || presetPath}"? This also removes its last placement.`);
     if (!accepted) return;
+    const recheck = await findPresetPlacements(currentProjectPath, object.type, usageIdentity, liveMaps);
+    if (recheck.length > 1 || (await findPresetReferences(currentProjectPath, object.type, usageIdentity)).length > 0) {
+      toast({ title: 'Preset changed', description: 'Another placement or reference appeared. Delete was cancelled.', variant: 'destructive' });
+      return;
+    }
 
     const api = window.electronAPI;
     if (!api?.deleteProjectFile) {
@@ -617,9 +627,10 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     (editor as { removeMapObject?: (id: number) => void } | null)?.removeMapObject?.(object.id);
     setEditingObject(null);
     setShowObjectDialog(false);
+    setShowEnemyEditor(false);
     syncMapObjects?.();
     toast({ title: 'Preset deleted', description: 'Its last placement was removed too.' });
-  }, [editingObject, currentProjectPath, objectDialogMode, editor, syncMapObjects]);
+  }, [editingObject, currentProjectPath, objectDialogMode, editor, syncMapObjects, liveMaps]);
 
   const handleObjectDialogClose = useCallback(async () => {
     if (editingObject && objectBaselineRef.current && JSON.stringify(editingObject) !== objectBaselineRef.current) {
@@ -656,6 +667,35 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     setShowQuestSettingsDialog(false);
   }, []);
 
+  useEffect(() => {
+    const object = editingObject;
+    const presetOpen = (showObjectDialog && objectDialogMode === 'preset') || showEnemyEditor;
+    if (!presetOpen || !object || !currentProjectPath || (object.type !== 'npc' && object.type !== 'enemy')) {
+      setPresetDeleteReason('');
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const presetPath = presetPathForObject(currentProjectPath, object);
+      const kind = object.type === 'npc' ? 'npc' as const : 'enemy' as const;
+      const identity = kind === 'npc' ? presetPath : (object.category || object.name || '');
+      const [placements, references] = await Promise.all([
+        findPresetPlacements(currentProjectPath, kind, identity, liveMaps),
+        findPresetReferences(currentProjectPath, kind, identity),
+      ]);
+      if (cancelled) return;
+      if (placements.length > 1) {
+        const maps = Array.from(new Set(placements.map((placement) => placement.mapTitle).filter(Boolean)));
+        setPresetDeleteReason(`Used by ${placements.length} placements on ${maps.join(', ') || `${maps.length} maps`}.`);
+      } else if (references.length > 0) {
+        setPresetDeleteReason(`Referenced by ${references.map((ref) => ref.file).slice(0, 2).join(', ')}.`);
+      } else {
+        setPresetDeleteReason('');
+      }
+    }, 80);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [showObjectDialog, objectDialogMode, showEnemyEditor, editingObject?.id, currentProjectPath, liveMaps]);
+
   const handleObjectDialogSave = useCallback(async (opts?: { keepOpen?: boolean }) => {
     if (!editingObject) return;
     const { errors, sanitized } = validateAndSanitizeObject(editingObject);
@@ -667,7 +707,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
 
     const updated = { ...editingObject, properties: sanitized };
     if (objectDialogMode === 'preset' && updated.type === 'npc' && currentProjectPath) {
-      const placements = await findPresetPlacements(currentProjectPath, 'npc', npcFilePath(currentProjectPath, updated));
+      const placements = await findPresetPlacements(currentProjectPath, 'npc', npcFilePath(currentProjectPath, updated), liveMaps);
       if (placements.length > 0) {
         const ok = await askConfirm(`${presetImpactMessage(placements)} Continue?`);
         if (!ok) return;
@@ -681,7 +721,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
         console.warn('Failed to write NPC file on preset save', err);
       }
     }
-  }, [editingObject, objectDialogMode, handleUpdateObject, currentProjectPath]);
+  }, [editingObject, objectDialogMode, handleUpdateObject, currentProjectPath, liveMaps]);
 
   const updateEditingObjectProperty = useCallback((key: string, value: string | null) => {
     setEditingObject((prev) => {
@@ -823,6 +863,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     handleEditEnemyTemplate,
     handleMakeUnique,
     handleDeletePreset,
+    presetDeleteReason,
     handleUpdateObject,
     handleObjectDialogClose,
     handleObjectDialogSave,

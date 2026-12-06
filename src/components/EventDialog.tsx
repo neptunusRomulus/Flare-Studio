@@ -86,11 +86,13 @@ const EventDialog: React.FC<EventDialogProps> = ({
   onEditScript,
 }) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { mapName: currentMapName, mapWidth, mapHeight, editor, syncMapObjectsWrapper, controls, itemsList = [], openOrCreateMapTab, openMapForRecovery } = useAppContext() as any;
+  const appCtx = useAppContext() as any;
+  const { mapName: currentMapName, mapWidth, mapHeight, editor, syncMapObjectsWrapper, controls, itemsList = [], openOrCreateMapTab, openMapForRecovery } = appCtx;
   const itemGroups = useMemo(() => (itemsList as any[]).filter((item) => item.role === 'loot_groups'), [itemsList]);
   const inventoryItems = useMemo(() => (itemsList as any[]).filter((item) => item.role !== 'loot_groups'), [itemsList]);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const currentProjectPath: string | null = (controls as any)?.currentProjectPath ?? null;
+  const handleDeleteEventPreset = appCtx?.handleDeleteEventPreset as ((path: string, eventId?: number | null) => void | Promise<void>) | undefined;
   const flareEngine = useFlareEngine({
     currentProjectPath,
     mapName: currentMapName,
@@ -553,6 +555,7 @@ const EventDialog: React.FC<EventDialogProps> = ({
               name={scriptPreset ? eventScriptDisplayName(scriptPreset) : 'No action preset'}
               onEditPreset={scriptPreset ? () => onEditScript?.(scriptPreset) : undefined}
               onMakeUnique={isEditing && scriptPreset ? () => { void handleMakeUnique(); } : undefined}
+              onDeletePreset={scriptPreset ? () => { void handleDeleteEventPreset?.(scriptPreset, editingEventId); } : undefined}
             />
           </div>
 

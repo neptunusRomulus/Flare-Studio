@@ -10,7 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import * as SliderPrimitive from '@radix-ui/react-slider';
-import { AlertTriangle, Sword, X, Save, Plus, FolderOpen, Shield, Footprints, Swords, Feather, Search } from 'lucide-react';
+import { AlertTriangle, Sword, X, Save, Plus, FolderOpen, Shield, Footprints, Swords, Feather, Search, Trash2 } from 'lucide-react';
 import NameField from '@/components/NameField';
 import NpcAssetThumb from '@/components/NpcAssetThumb';
 import { statsFromStrength, strengthFromStats, strengthLabel, STRENGTH_TIERS, type StrengthTier } from '@/editor/enemyStrength';
@@ -62,6 +62,8 @@ interface EditEnemyWindowProps {
   inline?: boolean;
   showCloseConfirm?: boolean;
   onCloseDecision?: (decision: 'save' | 'discard' | 'cancel') => void;
+  onDeletePreset?: (enemy: MapObject) => void | Promise<void>;
+  deletePresetBlockedReason?: string;
 }
 
 const ENEMY_FORM_KEYS: string[] = [
@@ -101,7 +103,7 @@ function enemySourceRel(enemy?: MapObject | null): string {
 const TIER_COLOR = { weak: 'text-muted-foreground', balanced: 'text-sky-500', strong: 'text-orange-500' } as const;
 
 
-export default function EditEnemyWindow({ open, onOpenChange, enemy, onSave, projectPath = '', inline = false, showCloseConfirm = false, onCloseDecision }: EditEnemyWindowProps) {
+export default function EditEnemyWindow({ open, onOpenChange, enemy, onSave, projectPath = '', inline = false, showCloseConfirm = false, onCloseDecision, onDeletePreset, deletePresetBlockedReason }: EditEnemyWindowProps) {
   const { toast } = useToast();
   const itemsHook = useItems({ currentProjectPath: projectPath || null, toast, normalizeItemsForState });
   const powerOptions = useProjectReferences(projectPath, 'powers');
@@ -1318,6 +1320,21 @@ const [name, setName] = useState(() => enemy?.name || '');
     setStoryMore={setStoryMore}
         />
       </div>
+
+      {onDeletePreset && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={() => { if (enemy) void onDeletePreset(enemy); }}
+          disabled={Boolean(deletePresetBlockedReason)}
+          aria-label="Delete preset"
+          title={deletePresetBlockedReason || 'Delete this preset and its last placement'}
+          className="absolute bottom-3 right-14 z-[60] h-9 w-9 p-0 text-destructive hover:text-destructive hover:bg-destructive/10 disabled:opacity-40"
+        >
+          <Trash2 className="w-4 h-4" />
+        </Button>
+      )}
 
       <Button
         type="button"

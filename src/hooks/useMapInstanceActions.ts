@@ -7,6 +7,9 @@ import { appendMapInstanceToText } from '@/editor/mapInstanceClone';
 import { importMapText } from '@/adapters/flare/flareAdapter.cjs';
 import { invalidateNpcInstances } from '@/hooks/useNpcInstances';
 import { enemyPresetIdentity } from '@/editor/actorPresetIdentity';
+import { newStudioInstanceId, readStudioInstanceMeta, studioInstanceEntries, writeStudioInstanceMeta } from '@/editor/studioInstanceIds';
+import { ensurePresetId, presetPathForObject } from '@/editor/presetRegistry';
+import { normalizeEventScriptPath } from '@/editor/eventScripts';
 
 type Options = {
   editor: TileMapEditor | null;
@@ -48,6 +51,7 @@ function cloneObject(source: MapObject, id: number, x: number, y: number): MapOb
     id,
     x,
     y,
+    studioId: newStudioInstanceId(),
     width: Math.max(1, source.width || 1),
     height: Math.max(1, source.height || 1),
     properties: { ...(source.properties || {}) },
@@ -132,7 +136,16 @@ export function useMapInstanceActions({ editor, currentProjectPath, currentMapNa
         const { x, y } = free;
         const check = await window.electronAPI.readMapFile(currentProjectPath, file);
         if ((check ?? '') !== text) throw new Error('Target map changed while cloning; try again.');
-        const next = appendMapInstanceToText(text, source, x, y);
+        const presetId = await ensurePresetId(currentProjectPath, presetPathForObject(currentProjectPath, source), source.presetId);
+        const studioId = newStudioInstanceId();
+        let next = appendMapInstanceToText(text, source, x, y);
+        const presetKey = source.type === 'event'
+          ? normalizeEventScriptPath(String(source.properties?.script ?? ''))
+          : presetPathForObject(currentProjectPath, source);
+        next = writeStudioInstanceMeta(next, [
+          ...readStudioInstanceMeta(next),
+          { id: studioId, type: source.type, preset: presetKey, presetId, name: source.name || '' },
+        ]);
         const targetPath = `${currentProjectPath.replace(/\\/g, '/').replace(/\/$/, '')}/maps/${file}`;
         const wrote = await window.electronAPI.writeFile(targetPath, next);
         if (!wrote) {
@@ -159,7 +172,7 @@ export function useMapInstanceActions({ editor, currentProjectPath, currentMapNa
       if (!free) throw new Error('No free tile on the target map.');
       const { x, y } = free;
       const nextId = targetObjects.reduce((max: number, obj: MapObject) => Math.max(max, Number(obj.id) || 0), 0) + 1;
-      const cloned = cloneObject(source, nextId, x, y);
+      const cloned = { ...cloneObject(source, nextId, x, y), presetId: await ensurePresetId(currentProjectPath, presetPathForObject(currentProjectPath, source), source.presetId) };
       const previousData = { ...mapData, objects: targetObjects };
       mapData.objects = [...targetObjects, cloned];
       const saved = await window.electronAPI.saveMapProject(currentProjectPath, mapData as unknown as Parameters<typeof window.electronAPI.saveMapProject>[1]);

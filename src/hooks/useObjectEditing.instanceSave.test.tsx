@@ -20,6 +20,7 @@ vi.mock('@/flare/npcAppearance', () => ({
 
 vi.mock('@/editor/presetUsage', () => ({
   findPresetPlacements: vi.fn().mockResolvedValue([]),
+  findPresetReferences: vi.fn().mockResolvedValue([]),
   presetImpactMessage: () => 'This preset has 2 placements across 1 map (Town).',
 }));
 

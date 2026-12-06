@@ -17,6 +17,7 @@ type ObjMgmtCtx = {
   handleEditEnemyTemplate?: (id: number) => void | Promise<void>;
   handleMakeUnique?: (id: number) => void | Promise<void>;
   handleDeletePreset?: () => void | Promise<void>;
+  presetDeleteReason?: string;
   updateEditingObjectProperty?: (key: string, value: string | null) => void;
   updateEditingObjectBoolean?: (key: string, value: boolean) => void;
   getEditingObjectProperty?: (key: string, fallback?: string) => string;
@@ -65,6 +66,7 @@ export default function ObjectManagementDialogContainer({ ctx }: { ctx: unknown 
       handleEditEnemyTemplate={c.handleEditEnemyTemplate ?? (() => {})}
       handleMakeUnique={c.handleMakeUnique ?? (() => {})}
       handleDeletePreset={c.handleDeletePreset ?? (() => {})}
+      presetDeleteReason={c.presetDeleteReason}
       updateEditingObjectProperty={(k, v) => (c.updateEditingObjectProperty ? c.updateEditingObjectProperty(k, v) : undefined)}
       updateEditingObjectBoolean={(k, v) => (c.updateEditingObjectBoolean ? c.updateEditingObjectBoolean(k, v) : undefined)}
       getEditingObjectProperty={(k, fallback) => (c.getEditingObjectProperty ? c.getEditingObjectProperty(k, fallback) : (fallback ?? ''))}

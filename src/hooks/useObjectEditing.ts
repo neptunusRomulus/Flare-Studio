@@ -13,6 +13,7 @@ import { writeNpcDefinitionsForObjects, sanitizeNpcFileName } from '@/flare/manu
 import { findPresetPlacements, presetImpactMessage } from '@/editor/presetUsage';
 import { projectRoot, writeProjectFiles } from '@/editor/projectFiles';
 import { uniquePresetName, renameDefinitionName } from '@/utils/actorUnique';
+import { newStudioInstanceId } from '@/editor/studioInstanceIds';
 
 /**
  * Load an image from an absolute file path via Electron and return its pixel dimensions.
@@ -559,6 +560,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     const updated: MapObject = {
       ...obj,
       name: newName,
+      presetId: newStudioInstanceId(),
       properties: {
         ...(obj.properties || {}),
         ...(obj.type === 'npc' ? { npcFilename: rel } : { enemyFilename: rel }),

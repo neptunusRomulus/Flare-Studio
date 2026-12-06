@@ -95,7 +95,7 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   its in-memory copy cannot overwrite the new placement. Remove placement removes the placement; when another placement still uses the same NPC/enemy preset
   the row stays, otherwise the last placement is unplaced with a toast so the preset stays in the rail. Events are triggers and may share a tile with actors or other events; actors still avoid actor tiles. The menu is wired
   through `setObjectContextMenuCallback` (`src/editor/tileMap/pointerInput.ts`); right-click over an instance is inert.
-  standing above its origin tile.
+  Left-click hit testing forgives the sprite standing above its origin tile.
 - **Make unique** is the only way an instance stops sharing a preset: it writes `npcs/<name>.txt` or
   `enemies/<name>.txt` with a fresh `name=`, then points only this placement at the new file
   (`uniquePresetName` / `renameDefinitionName` in `src/utils/actorUnique.ts`). It reserves a free file stem
@@ -104,6 +104,11 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   waypoints and spawn conditions; `map_level` becomes the map's `level=` and never leaks into the preset file.
   Loading a map promotes an existing enemy `level=` to `map_level`, so editing the preset's base level later cannot
   change that placement.
+- Every placement stores a stable `studioId`; every preset reference stores a stable `presetId` shared by all of
+  its placements. JSON maps keep these fields on the object. Flare text maps carry them in a leading
+  `# studio-instances:` JSON comment, which Flare's `FileParser` skips; moving an instance keeps its id, and
+  importing/exporting a text map no longer rewrites an NPC's original `filename` to `npcs/<object name>.txt`.
+  This uses `src/editor/studioInstanceIds.ts`; unknown future map keys are still not preserved.
 
 ## Events and scripts
 

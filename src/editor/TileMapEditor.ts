@@ -10,6 +10,14 @@
   PaintMode
 } from '../types';
 import { EVENT_INSTANCE_KEY_SET, normalizeEventScriptPath } from '@/editor/eventScripts';
+import { npcFileForActor } from './npcInstances';
+import {
+  assignStudioInstanceIds,
+  newStudioInstanceId,
+  readStudioInstanceMeta,
+  studioInstanceEntries,
+  writeStudioInstanceMeta,
+} from './studioInstanceIds';
 import { placedOfType } from './entityPlacementRules';
 import { applyExportLocation, updatesWithSyncedLocation } from './actorLocation';
 import { MAP_TARGET_CURSOR } from '@/components/mapTargets';
@@ -4113,9 +4121,12 @@ export class TileMapEditor {
     }
     applyExportLocation(record, npc);
     const named = npc.properties?.npcFilename;
+    const imported = npc.properties?.filename;
     const filename = typeof named === 'string' && named.trim()
       ? named
-      : `npcs/${slugFileName(npc.name || `npc_${npc.id}`)}.txt`;
+      : typeof imported === 'string' && imported.trim()
+        ? imported
+        : `npcs/${slugFileName(npc.name || `npc_${npc.id}`)}.txt`;
     record.filename = filename;
     delete record.type;
     delete record.npcFilename;
@@ -4123,6 +4134,7 @@ export class TileMapEditor {
   }
 
   public loadFlareMapTxt(txt: string): void {
+    const instanceMeta = readStudioInstanceMeta(txt);
     const map = importMapText(txt) as {
       width?: number;
       height?: number;
@@ -4233,6 +4245,7 @@ export class TileMapEditor {
     for (const event of map.events || []) place('event', event);
     for (const enemy of map.enemies || []) place('enemy', enemy);
     for (const npc of map.npcs || []) place('npc', npc);
+    assignStudioInstanceIds(this.objects, instanceMeta, (object) => this.studioPresetKey(object as MapObject));
     this.notifyObjectsChanged();
     this.draw();
   }
@@ -4282,7 +4295,10 @@ export class TileMapEditor {
     if (exported.errors.length > 0) {
       console.error('Map export blocked:', exported.errors.join(' | '));
     }
-    return exported.text;
+    return writeStudioInstanceMeta(
+      exported.text,
+      studioInstanceEntries(this.objects, (object) => this.studioPresetKey(object as MapObject)),
+    );
   }
 
   public generateFlareTilesetDef(_options: FlareExportOptions = {}): string {
@@ -5235,6 +5251,18 @@ export class TileMapEditor {
   // Return the current project data without writing to disk. This mirrors the
   // structure used by saveProjectData but is returned directly so the UI can
   // persist an in-memory snapshot (for tabs) without requiring a file save.
+  /** Preset identity used to reattach a stable instance id after reload. */
+  private studioPresetKey(object: MapObject): string {
+    if (object.type === 'npc') return npcFileForActor(object);
+    if (object.type === 'enemy') {
+      const props = (object.properties || {}) as Record<string, unknown>;
+      const raw = String(props.enemyFilename || props.sourcePath || '').replace(/\\/g, '/');
+      return raw || `enemies/${object.category || object.name || 'enemy'}.txt`;
+    }
+    const props = (object.properties || {}) as Record<string, unknown>;
+    return normalizeEventScriptPath(String(props.script || '')) || `event/${object.name || 'event'}`;
+  }
+
   public getProjectData(): EditorProjectData {
     // CRITICAL: Sync current layer's painting data to the active tab before saving
     // This ensures any unpainted tiles are included in the save
@@ -5984,6 +6012,7 @@ export class TileMapEditor {
       const normalized: MapObject = {
         ...object,
         id: typeof object.id === 'number' && !Number.isNaN(object.id) ? object.id : index + 1,
+        studioId: typeof object.studioId === 'string' && object.studioId ? object.studioId : newStudioInstanceId(),
         width: typeof object.width === 'number' && object.width > 0 ? object.width : 1,
         height: typeof object.height === 'number' && object.height > 0 ? object.height : 1,
         properties: object.properties || {}
@@ -6005,6 +6034,8 @@ export class TileMapEditor {
   public addMapObject(type: 'event' | 'enemy' | 'npc', x: number, y: number, width: number = 1, height: number = 1): MapObject {
     const object: MapObject = {
       id: this.nextObjectId++,
+      studioId: newStudioInstanceId(),
+      presetId: newStudioInstanceId(),
       name: `${type}_${this.nextObjectId - 1}`,
       type: type,
       x: x,

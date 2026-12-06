@@ -26,6 +26,10 @@ export interface TilesetInfo {
 
 export interface MapObject {
   id: number;
+  /** Stable Studio identity for this placement (not the Flare runtime id). */
+  studioId?: string;
+  /** Stable identity shared by every placement of the same preset. */
+  presetId?: string;
   name: string;
   description?: string;
   type: string;

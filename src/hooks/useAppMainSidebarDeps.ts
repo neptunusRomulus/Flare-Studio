@@ -182,7 +182,7 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
             const byPreset = new Map<string, (typeof appState.mapObjects)[number]>();
             for (const obj of appState.mapObjects) {
               if (obj.type !== 'npc') continue;
-              const key = npcFileForActor(obj);
+              const key = obj.presetId || npcFileForActor(obj);
               const current = byPreset.get(key);
               if (!current || (current.x < 0 && obj.x >= 0)) byPreset.set(key, obj);
             }
@@ -192,7 +192,7 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
             const seen = new Set<string>();
             return appState.mapObjects.filter((obj) => {
               if (obj.type !== 'enemy') return false;
-              const key = enemyPresetIdentity(obj);
+              const key = obj.presetId || enemyPresetIdentity(obj);
               if (seen.has(key)) return false;
               seen.add(key);
               return true;

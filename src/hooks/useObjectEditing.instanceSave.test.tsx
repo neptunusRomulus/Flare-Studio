@@ -20,7 +20,7 @@ vi.mock('@/flare/npcAppearance', () => ({
 
 vi.mock('@/editor/presetUsage', () => ({
   findPresetPlacements: vi.fn().mockResolvedValue([]),
-  presetImpactMessage: () => 'This preset has 2 placements across 1 map.',
+  presetImpactMessage: () => 'This preset has 2 placements across 1 map (Town).',
 }));
 
 vi.mock('@/components/ui/inline-confirm', () => ({
@@ -112,7 +112,7 @@ describe('object dialog save', () => {
     act(() => { result.current.updateEditingObjectProperty('direction', '2'); });
     await act(async () => { await result.current.handleObjectDialogSave(); });
 
-    expect(askConfirm).toHaveBeenCalledWith('This preset has 2 placements across 1 map. Continue?');
+    expect(askConfirm).toHaveBeenCalledWith('This preset has 2 placements across 1 map (Town). Continue?');
     expect(writeNpcDefinitionsForObjects).not.toHaveBeenCalled();
     expect(updateMapObject).not.toHaveBeenCalled();
   });

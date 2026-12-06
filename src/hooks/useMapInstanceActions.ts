@@ -130,6 +130,8 @@ export function useMapInstanceActions({ editor, currentProjectPath, currentMapNa
         const free = nearestFreeTile(clamp(source.x, width), clamp(source.y, height), occupiedTiles(targetObjects, undefined, source.type), width, height);
         if (!free) throw new Error('No free tile on the target map.');
         const { x, y } = free;
+        const check = await window.electronAPI.readMapFile(currentProjectPath, file);
+        if ((check ?? '') !== text) throw new Error('Target map changed while cloning; try again.');
         const next = appendMapInstanceToText(text, source, x, y);
         const targetPath = `${currentProjectPath.replace(/\\/g, '/').replace(/\/$/, '')}/maps/${file}`;
         const wrote = await window.electronAPI.writeFile(targetPath, next);
@@ -148,6 +150,11 @@ export function useMapInstanceActions({ editor, currentProjectPath, currentMapNa
       const width = Number(mapData.width) || 1;
       const height = Number(mapData.height) || 1;
       const targetObjects = Array.isArray(mapData.objects) ? mapData.objects : [];
+      const recheck = await window.electronAPI.openMapProject(currentProjectPath, label) as TargetMapData | null;
+      const recheckObjects = Array.isArray(recheck?.objects) ? recheck!.objects : [];
+      if (JSON.stringify(recheckObjects) !== JSON.stringify(targetObjects)) {
+        throw new Error('Target map changed while cloning; try again.');
+      }
       const free = nearestFreeTile(clamp(source.x, width), clamp(source.y, height), occupiedTiles(targetObjects, undefined, source.type), width, height);
       if (!free) throw new Error('No free tile on the target map.');
       const { x, y } = free;

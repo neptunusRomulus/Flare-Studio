@@ -64,7 +64,7 @@ describe('presetImpactMessage', () => {
       { mapFile: 'a', mapTitle: 'A', x: 1, y: 1 },
       { mapFile: 'a', mapTitle: 'A', x: 2, y: 2 },
       { mapFile: 'b', mapTitle: 'B', x: 3, y: 3 },
-    ])).toBe('This preset has 3 placements across 2 maps. Saving will update every one of them.');
+    ])).toBe('This preset has 3 placements across 2 maps (A, B). Saving will update every one of them.');
   });
   it('is empty with no placements', () => {
     expect(presetImpactMessage([])).toBe('');

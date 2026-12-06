@@ -127,6 +127,8 @@ export async function findPresetPlacements(
 /** Human sentence for the preset-save confirmation. */
 export function presetImpactMessage(placements: PresetPlacement[]): string {
   if (placements.length === 0) return '';
-  const maps = new Set(placements.map((placement) => placement.mapTitle));
-  return `This preset has ${placements.length} placement${placements.length === 1 ? '' : 's'} across ${maps.size} map${maps.size === 1 ? '' : 's'}. Saving will update every one of them.`;
+  const titles = Array.from(new Set(placements.map((placement) => placement.mapTitle).filter(Boolean)));
+  const maps = titles.length || new Set(placements.map((placement) => placement.mapFile)).size;
+  const named = titles.slice(0, 4).join(', ') + (titles.length > 4 ? ', …' : '');
+  return `This preset has ${placements.length} placement${placements.length === 1 ? '' : 's'} across ${maps} map${maps === 1 ? '' : 's'}${named ? ` (${named})` : ''}. Saving will update every one of them.`;
 }

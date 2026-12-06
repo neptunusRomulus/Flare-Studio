@@ -75,7 +75,7 @@ test('left-clicking a placed NPC opens its instance menu', async () => {
     await expect(window.getByText('NPC Instance', { exact: true })).toHaveCount(0);
     await expect(menu.getByRole('menuitem', { name: 'Edit instance' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Clone on this map' })).toBeVisible();
-    await expect(menu.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Remove placement' })).toBeVisible();
 
     // The explicit Edit instance item still opens the inspector.
     await menu.getByRole('menuitem', { name: 'Edit instance' }).click();

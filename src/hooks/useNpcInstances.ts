@@ -21,6 +21,16 @@ type Params = {
 const scanCache = new Map<string, NpcInstance[]>();
 
 const LOCAL_MAP_FILE = '__current_map__';
+const INSTANCES_CHANGED_EVENT = 'flare:npc-instances-changed';
+
+/** Drop a project's cached scan after a write that changes placements. */
+export function invalidateNpcInstances(projectPath?: string | null) {
+  if (!projectPath) return;
+  scanCache.delete(projectPath);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(INSTANCES_CHANGED_EVENT, { detail: { projectPath } }));
+  }
+}
 
 export default function useNpcInstances({ projectPath, currentMapName = '', objects = [] }: Params) {
   const [remote, setRemote] = useState<NpcInstance[]>([]);
@@ -107,6 +117,15 @@ export default function useNpcInstances({ projectPath, currentMapName = '', obje
     if (projectPath) scanCache.delete(projectPath);
     setScanTick((tick) => tick + 1);
   }, [projectPath]);
+
+  useEffect(() => {
+    const onChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ projectPath?: string }>).detail;
+      if (!detail?.projectPath || detail.projectPath === projectPath) refresh();
+    };
+    window.addEventListener(INSTANCES_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(INSTANCES_CHANGED_EVENT, onChanged);
+  }, [projectPath, refresh]);
 
   return { instances, loading, refresh };
 }

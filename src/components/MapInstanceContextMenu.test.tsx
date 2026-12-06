@@ -36,11 +36,11 @@ describe('MapInstanceContextMenu', () => {
     expect(props.onCloneToMap).toHaveBeenCalledWith(7, 'Forest.txt');
   });
 
-  it('offers clone-on-map and delete', () => {
+  it('offers clone-on-map and remove placement', () => {
     const props = setup();
     fireEvent.click(screen.getByRole('menuitem', { name: /clone on this map/i }));
     expect(props.onCloneHere).toHaveBeenCalledWith(7);
-    fireEvent.click(screen.getByRole('menuitem', { name: /delete/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /remove placement/i }));
     expect(props.onDelete).toHaveBeenCalledWith(7);
   });
 });

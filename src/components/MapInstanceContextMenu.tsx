@@ -147,7 +147,7 @@ export default function MapInstanceContextMenu({
         role="menuitem"
         onClick={() => run(() => onDelete(object.id))}
       >
-        <Trash2 className="w-3 h-3" /> Delete
+        <Trash2 className="w-3 h-3" /> Remove placement
       </Button>
     </div>,
     document.body,

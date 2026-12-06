@@ -5,6 +5,7 @@ import { toast } from '@/hooks/use-toast';
 import { deleteMapNpcInstanceAction, nearestFreeTile } from '@/editor/mapNpcActions';
 import { appendMapInstanceToText } from '@/editor/mapInstanceClone';
 import { importMapText } from '@/adapters/flare/flareAdapter.cjs';
+import { invalidateNpcInstances } from '@/hooks/useNpcInstances';
 
 type Options = {
   editor: TileMapEditor | null;
@@ -24,10 +25,13 @@ function nearbyTile(source: MapObject, mapWidth: number, mapHeight: number) {
   return { x: clamp(source.x - 1, mapWidth), y: source.y };
 }
 
-function occupiedTiles(objects: MapObject[], exceptId?: number): Set<string> {
+function occupiedTiles(objects: MapObject[], exceptId?: number, movingType?: string): Set<string> {
   const tiles = new Set<string>();
+  // Events are triggers: they may share a tile with an actor or another event.
+  if (movingType === 'event') return tiles;
   for (const object of objects) {
     if (object.id === exceptId || object.x < 0 || object.y < 0) continue;
+    if (object.type === 'event') continue;
     tiles.add(`${object.x},${object.y}`);
   }
   return tiles;
@@ -61,7 +65,7 @@ export function useMapInstanceActions({ editor, currentProjectPath, currentMapNa
     const source = objects.find((obj) => obj.id === objectId);
     if (!source || source.x < 0 || source.y < 0) return;
     const preferred = nearbyTile(source, editor.getMapWidth(), editor.getMapHeight());
-    const tile = nearestFreeTile(preferred.x, preferred.y, occupiedTiles(objects), editor.getMapWidth(), editor.getMapHeight());
+    const tile = nearestFreeTile(preferred.x, preferred.y, occupiedTiles(objects, undefined, source.type), editor.getMapWidth(), editor.getMapHeight());
     if (!tile) {
       toast({ title: 'No free tile', description: 'There is no room next to this instance.', variant: 'destructive' });
       return;
@@ -81,14 +85,20 @@ export function useMapInstanceActions({ editor, currentProjectPath, currentMapNa
     if (source.type === 'npc') {
       const action = deleteMapNpcInstanceAction(objects, objectId);
       if (action === 'remove') editor.removeMapObject(objectId);
-      else if (action === 'unplace') editor.updateMapObject(objectId, { x: -1, y: -1 });
+      else if (action === 'unplace') {
+        editor.updateMapObject(objectId, { x: -1, y: -1 });
+        toast({ title: 'Placement removed', description: 'The preset stays in the rail so you can place it again.' });
+      }
       return;
     }
     if (source.type === 'enemy') {
       const identity = enemyIdentity(source);
       const shared = objects.some((obj) => obj.id !== objectId && obj.type === 'enemy' && enemyIdentity(obj) === identity);
       if (shared) editor.removeMapObject(objectId);
-      else editor.updateMapObject(objectId, { x: -1, y: -1 });
+      else {
+        editor.updateMapObject(objectId, { x: -1, y: -1 });
+        toast({ title: 'Placement removed', description: 'The preset stays in the rail so you can place it again.' });
+      }
       return;
     }
     editor.removeMapObject(objectId);
@@ -121,12 +131,13 @@ export function useMapInstanceActions({ editor, currentProjectPath, currentMapNa
           ...(parsed.enemies || []).map((enemy, index) => ({ ...enemy, id: -(index + 1001), type: 'enemy' as const })),
           ...(parsed.events || []).map((event, index) => ({ ...event, id: -(index + 2001), type: 'event' as const })),
         ];
-        const free = nearestFreeTile(clamp(source.x, width), clamp(source.y, height), occupiedTiles(targetObjects), width, height);
+        const free = nearestFreeTile(clamp(source.x, width), clamp(source.y, height), occupiedTiles(targetObjects, undefined, source.type), width, height);
         if (!free) throw new Error('No free tile on the target map.');
         const { x, y } = free;
         const next = appendMapInstanceToText(text, source, x, y);
         const targetPath = `${currentProjectPath.replace(/\\/g, '/').replace(/\/$/, '')}/maps/${file}`;
         await window.electronAPI.writeFile(targetPath, next);
+        invalidateNpcInstances(currentProjectPath);
         toast({ title: 'Cloned to map', description: `${source.name || source.type} → ${label} (${x}, ${y}).` });
         return;
       }
@@ -136,7 +147,7 @@ export function useMapInstanceActions({ editor, currentProjectPath, currentMapNa
       const width = Number(mapData.width) || 1;
       const height = Number(mapData.height) || 1;
       const targetObjects = Array.isArray(mapData.objects) ? mapData.objects : [];
-      const free = nearestFreeTile(clamp(source.x, width), clamp(source.y, height), occupiedTiles(targetObjects), width, height);
+      const free = nearestFreeTile(clamp(source.x, width), clamp(source.y, height), occupiedTiles(targetObjects, undefined, source.type), width, height);
       if (!free) throw new Error('No free tile on the target map.');
       const { x, y } = free;
       const nextId = targetObjects.reduce((max: number, obj: MapObject) => Math.max(max, Number(obj.id) || 0), 0) + 1;
@@ -144,6 +155,7 @@ export function useMapInstanceActions({ editor, currentProjectPath, currentMapNa
       mapData.objects = [...targetObjects, cloned];
       const saved = await window.electronAPI.saveMapProject(currentProjectPath, mapData as unknown as Parameters<typeof window.electronAPI.saveMapProject>[1]);
       if (saved === false) throw new Error('Target map could not be saved.');
+      invalidateNpcInstances(currentProjectPath);
       toast({ title: 'Cloned to map', description: `${source.name || source.type} → ${label} (${x}, ${y}).` });
     } catch (error) {
       toast({

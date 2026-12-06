@@ -92,7 +92,7 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   **Clone on this map**, **Clone to ▸ <map>**, and **Delete**. Cloning places another instance of the same
   preset (no new preset file); Clone to writes the target map directly, without switching tabs, and reports the
   result in a toast. If the target map is open in another tab the clone is refused until that tab is closed, so
-  its in-memory copy cannot overwrite the new placement. Delete removes the placement; when another placement still uses the same NPC/enemy preset
+  its in-memory copy cannot overwrite the new placement. Remove placement removes the placement; when another placement still uses the same NPC/enemy preset
   the row stays, otherwise the last placement is unplaced to keep the preset in the rail. The menu is wired
   through `setObjectContextMenuCallback` (`src/editor/tileMap/pointerInput.ts`); right-click over an instance is inert.
   standing above its origin tile.

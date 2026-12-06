@@ -28,7 +28,7 @@ import { findSlotForCellKey, mergeLegacySlotData, clearSlotCells, type SlotLike 
 import { parseTilesetDefTiles, tileDrawTopLeft } from './tilesetDef';
 import { assignExportOffsets } from './tilesetIds';
 import { TileDetector } from './tileDetection';
-import { exportMapText, importMapText, isEditorOnlyLayerType, slugFileName, tilePixelOffset } from '../adapters/flare/flareAdapter.cjs';
+import { exportMapText, importMapText, isEditorOnlyLayerType, keysFor, slugFileName, tilePixelOffset } from '../adapters/flare/flareAdapter.cjs';
 import { clipboardFromTiles, pasteTileGrid, type TileClipboard } from './tileClipboard';
 import { stampFromSelection } from './stampTiles';
 import {
@@ -4076,7 +4076,7 @@ export class TileMapEditor {
       record.script = script;
       const keep: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(record)) {
-        if (EVENT_INSTANCE_KEY_SET.has(key) && value != null && value !== '') keep[key] = value;
+        if ((EVENT_INSTANCE_KEY_SET.has(key) || key === '__studioUnknownKeys') && value != null && value !== '') keep[key] = value;
       }
       return keep;
     }
@@ -4237,6 +4237,9 @@ export class TileMapEditor {
         height: location[3] || 1,
         properties,
       };
+      const knownKeys = new Set<string>((keysFor('maps', type) as string[] | null) || []);
+      const unknownKeys = Object.keys(fields).filter(key => !knownKeys.has(key));
+      if (unknownKeys.length > 0) properties.__studioUnknownKeys = unknownKeys.join(',');
       if (typeof fields.category === 'string') object.category = fields.category;
       if (typeof fields.activate === 'string') object.activate = fields.activate;
       if (typeof fields.hotspot === 'string') object.hotspot = fields.hotspot;

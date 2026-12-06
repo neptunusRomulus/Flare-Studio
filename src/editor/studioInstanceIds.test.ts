@@ -39,6 +39,7 @@ location=4,4,1,1
 type=npc
 filename=npcs/guard.txt
 location=5,5,1,1
+future_flag=abc
 [npc]
 type=npc
 filename=npcs/guard.txt
@@ -74,6 +75,7 @@ describe('studio instance ids', () => {
     expect(ids(reloaded)).toEqual(ids(editor));
     expect(importMapText(moved).npcs).toHaveLength(2);
     expect(moved).toContain('filename=npcs/guard.txt');
+    expect(moved).toContain('future_flag=abc');
   });
 
   it('ignores malformed metadata and keeps engine parsing intact', () => {

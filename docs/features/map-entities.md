@@ -108,7 +108,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   its placements. JSON maps keep these fields on the object. Flare text maps carry them in a leading
   `# studio-instances:` JSON comment, which Flare's `FileParser` skips; moving an instance keeps its id, and
   importing/exporting a text map no longer rewrites an NPC's original `filename` to `npcs/<object name>.txt`.
-  This uses `src/editor/studioInstanceIds.ts`; unknown future map keys are still not preserved.
+  This uses `src/editor/studioInstanceIds.ts`. Keys this Studio version does not recognise are remembered from the
+  imported text and written back verbatim; they are never invented for objects created in the editor.
 
 ## Events and scripts
 

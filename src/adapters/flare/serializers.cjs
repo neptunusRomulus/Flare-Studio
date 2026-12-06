@@ -162,11 +162,19 @@ function exportMapText(map) {
   return { text: `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n`, errors };
 }
 
+function preservedMapKeys(source) {
+  return String((source && source.__studioUnknownKeys) || "")
+    .split(",")
+    .map((key) => key.trim())
+    .filter(Boolean);
+}
+
 function exportEventLines(event) {
   const lines = ["[event]"];
   const source = event || {};
   const tooltip = source.tooltip;
   const skipTooltip = !tooltip || String(tooltip).trim().toLowerCase() === "event";
+  const preserve = new Set(preservedMapKeys(source));
   for (const key of EVENT_KEYS) {
     if (key === "tooltip" && skipTooltip) continue;
     if (key === "type") continue;
@@ -177,6 +185,9 @@ function exportEventLines(event) {
       if (!value) continue;
     }
     pushKey(lines, key, value);
+  }
+  for (const key of preserve) {
+    if (source[key] != null && source[key] !== "") pushKey(lines, key, source[key]);
   }
   return lines;
 }
@@ -189,8 +200,12 @@ function exportMapEnemyLines(enemy, knownCategories) {
     source.category = known[0];
   }
   if (source.category === "enemy" && known.length === 0) delete source.category;
+  const preserve = new Set(preservedMapKeys(source));
   for (const key of MAP_ENEMY_KEYS) {
     if (key === "type") continue;
+    if (source[key] != null && source[key] !== "") pushKey(lines, key, source[key]);
+  }
+  for (const key of preserve) {
     if (source[key] != null && source[key] !== "") pushKey(lines, key, source[key]);
   }
   return lines;
@@ -199,7 +214,11 @@ function exportMapEnemyLines(enemy, knownCategories) {
 function exportMapNpcLines(npc) {
   const lines = ["[npc]"];
   const source = npc || {};
+  const preserve = new Set(preservedMapKeys(source));
   for (const key of MAP_NPC_KEYS) {
+    if (source[key] != null && source[key] !== "") pushKey(lines, key, source[key]);
+  }
+  for (const key of preserve) {
     if (source[key] != null && source[key] !== "") pushKey(lines, key, source[key]);
   }
   return lines;

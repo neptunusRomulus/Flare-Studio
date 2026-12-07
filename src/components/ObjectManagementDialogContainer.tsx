@@ -27,7 +27,6 @@ type ObjMgmtCtx = {
   canUseTilesetDialog?: boolean;
   handleEditingTilesetBrowse?: () => Promise<void> | void;
   handleEditingPortraitBrowse?: () => Promise<void> | void;
-  handleAutoDetectAnim?: () => Promise<void> | void;
   handleOpenVendorStockDialog?: () => void;
   handleOpenVendorUnlockDialog?: () => void;
   handleOpenVendorRandomDialog?: () => void;
@@ -76,7 +75,6 @@ export default function ObjectManagementDialogContainer({ ctx }: { ctx: unknown 
       handleEditingTilesetBrowse={c.handleEditingTilesetBrowse ?? (() => {})}
       handleEditingPortraitBrowse={c.handleEditingPortraitBrowse ?? (() => {})}
       itemsList={c.itemsList ?? []}
-      handleAutoDetectAnim={c.handleAutoDetectAnim ?? (() => {})}
       handleOpenVendorStockDialog={c.handleOpenVendorStockDialog ?? (() => {})}
       handleOpenVendorUnlockDialog={c.handleOpenVendorUnlockDialog ?? (() => {})}
       handleOpenVendorRandomDialog={c.handleOpenVendorRandomDialog ?? (() => {})}

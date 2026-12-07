@@ -98,7 +98,13 @@ function listTemplateActors(flarePath, { probe, fsImpl = fs } = {}) {
     if (text == null) continue;
     check(rel, text);
     const image = firstValue(text, "image");
-    npcLooks.push({ key: name.replace(/\.txt$/i, ""), animation: rel, image, imagePath: image ? path.join(modDir, image) : null });
+    npcLooks.push({
+      key: name.replace(/\.txt$/i, ""),
+      animation: rel,
+      image,
+      imagePath: image ? path.join(modDir, image) : null,
+      frame: firstFrameRect(text),
+    });
   }
 
   const portraits = [];

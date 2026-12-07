@@ -43,7 +43,6 @@ function renderDialog(mode: 'instance' | 'preset') {
       canUseTilesetDialog={false}
       handleEditingTilesetBrowse={vi.fn()}
       handleEditingPortraitBrowse={vi.fn()}
-      handleAutoDetectAnim={vi.fn()}
       handleOpenVendorStockDialog={vi.fn()}
       itemsList={[]}
       handleOpenVendorUnlockDialog={vi.fn()}

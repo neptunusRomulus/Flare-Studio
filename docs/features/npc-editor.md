@@ -38,6 +38,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 - Name and appearance (fantasycore picker, default sprite) are on the first screen. Roles use on/off switches;
   a reserved gear opens the Role center (Dialogue / Shop / Quest).
+- Look thumbnails crop the animation's first `[stance]` frame (`frame=index,direction,x,y,w,h`), so the picker
+  shows one sprite instead of the packed sheet; portrait entries are single images. Importing a custom tileset
+  leaves the `anim_*` keys alone — there is no auto-detect for dimensions or frames.
 - Properties list shows only what is set; new keys go through the searchable Add property palette (synonym
   search). Project-backed values get a small search button beside the field and pick from the project's own
   statuses, items, classes, sounds, NPC files, stats and effects. Raw Flare keys belong in Tooltips only.
@@ -55,6 +58,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 ## Deleting a preset
 
-Deleting is separate from removing a placement. **Delete preset** is available in the preset editor; it is refused
-while another map still places the preset, and otherwise deletes the definition file and its last placement. Preset
-ids live in `.flare-studio/presets.json`, so a rename keeps the id.
+Deleting a preset from a sidebar row (right-click → **Delete**) removes it everywhere. It first shows an inline
+confirm with the number of instances and the maps that use it. Confirming deletes the definition file, its
+`.flare-studio/presets.json` entry, and every placement in open, remembered and on-disk maps. The preset editor's
+own **Delete preset** keeps its guarded behavior (refused while another placement or file reference exists);
+removing a single placement stays in the map pawn's instance menu.

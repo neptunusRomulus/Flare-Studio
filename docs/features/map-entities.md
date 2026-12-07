@@ -40,11 +40,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   pose rather than acting as the frame index. A placement's
   `direction` is the engine's map-facing key and is the single source for the pawn, the instance picker
   and the exported map. Older projects may still hold the same value in `map_direction` or
-  `spawn_direction`; those are legacy aliases, and an unset facing falls back to south (7). No look falls
+  `spawn_direction`; those are fallbacks only, and an unset facing falls back to south (7). No look falls
   back to the installed fantasycore defaults (`peasant_man1`, `goblin`).
-- On load, a legacy `map_direction`/`spawn_direction` is promoted to `direction` — preferring
-  `map_direction` when both exist, since it was Studio's dedicated map-facing key — and the alias is
-  dropped. A preset's stance `direction` is definition metadata, not placement
+- On load, a legacy `map_direction`/`spawn_direction` is promoted to `direction` only when `direction` is
+  absent, then the alias is dropped. A preset's stance `direction` is definition metadata, not placement
   facing: the preset editor no longer offers a "Facing on map" card, and saving a preset does not
   overwrite the placement's `direction`.
 - The hero is composed from the installed Flare's `engine/hero_options.txt` (option 0 gives base and head) and
@@ -126,10 +125,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   beside the registry before a clean one is written; registry mutations are serialized so two saves cannot silently
   overwrite each other. Cross-map text clones append a fresh `studioId` with the source `presetId` to the target
   map's metadata comment.
-- Deleting a preset is separate from removing a placement. The preset editor offers **Delete preset** only when no
-  other placement in the project uses it and no other data file references it; unsaved tab placements count too. The
-  action confirms, then removes the preset's last placement, deletes the `npcs/*.txt`/`enemies/*.txt`/`scripts/*.txt`
-  file, and drops its registry entry. Event action presets use the same rule and remove their last event instance.
+- Deleting a preset is separate from removing a placement. Right-clicking a preset row and choosing **Delete** asks
+  first with the instance count and map names, then deletes the `npcs/*.txt`/`enemies/*.txt`/`scripts/*.txt` file, its
+  registry entry, and every placement in open, remembered and on-disk maps. Event action presets use the same flow.
+  Removing one instance stays in the map pawn's instance menu; the preset editor's own delete keeps its guarded rule.
 
 ## Events and scripts
 

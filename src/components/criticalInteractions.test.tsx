@@ -216,7 +216,6 @@ describe('critical UI interactions', () => {
           canUseTilesetDialog={false}
           handleEditingTilesetBrowse={() => {}}
           handleEditingPortraitBrowse={() => {}}
-          handleAutoDetectAnim={() => {}}
           onOpenRoleCenter={() => {}}
           itemsList={[]}
         />

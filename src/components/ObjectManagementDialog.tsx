@@ -44,7 +44,6 @@ type ObjectManagementDialogProps = {
   canUseTilesetDialog: boolean;
   handleEditingTilesetBrowse: () => Promise<void> | void;
   handleEditingPortraitBrowse: () => Promise<void> | void;
-  handleAutoDetectAnim: () => Promise<void> | void;
   handleOpenVendorStockDialog: () => void;
   itemsList: ItemSummary[];
   handleOpenVendorUnlockDialog: () => void;
@@ -95,7 +94,6 @@ const ObjectManagementDialog = ({
   canUseTilesetDialog,
   handleEditingTilesetBrowse,
   handleEditingPortraitBrowse,
-  handleAutoDetectAnim,
   handleOpenVendorStockDialog,
   handleOpenVendorUnlockDialog,
   handleOpenVendorRandomDialog,
@@ -328,7 +326,6 @@ const ObjectManagementDialog = ({
             canUseTilesetDialog={canUseTilesetDialog}
             handleEditingTilesetBrowse={handleEditingTilesetBrowse}
             handleEditingPortraitBrowse={handleEditingPortraitBrowse}
-            handleAutoDetectAnim={handleAutoDetectAnim}
             onOpenRoleCenter={(tab) => setRoleCenterTab(tab)}
             itemsList={itemsList}
           />

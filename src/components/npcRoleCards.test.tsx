@@ -28,7 +28,6 @@ const editProps = {
   canUseTilesetDialog: false,
   handleEditingTilesetBrowse: () => {},
   handleEditingPortraitBrowse: () => {},
-  handleAutoDetectAnim: () => {},
   onOpenRoleCenter: () => {},
   itemsList: [],
 };

@@ -13,6 +13,8 @@ export type NpcLookOption = {
   animation: string;
   image: string | null;
   imagePath: string | null;
+  /** First stance frame inside the sprite sheet; null shows the whole image. */
+  frame: { x: number; y: number; w: number; h: number } | null;
   source: 'fantasycore' | 'project';
 };
 
@@ -39,6 +41,7 @@ export function looksFromTemplateListing(listing: Pick<TemplateActorListing, 'np
     animation: look.animation,
     image: look.image,
     imagePath: look.imagePath,
+    frame: look.frame ?? null,
     source: 'fantasycore' as const,
   }));
 }

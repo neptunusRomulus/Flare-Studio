@@ -26,7 +26,6 @@ export type NpcEditDialogProps = {
   canUseTilesetDialog: boolean;
   handleEditingTilesetBrowse: () => Promise<void> | void;
   handleEditingPortraitBrowse: () => Promise<void> | void;
-  handleAutoDetectAnim: () => Promise<void> | void;
   onOpenRoleCenter: (tab: 'dialogue' | 'vendor' | 'quest') => void;
   itemsList: ItemSummary[];
 };
@@ -41,7 +40,6 @@ const NpcEditDialog = ({
   canUseTilesetDialog,
   handleEditingTilesetBrowse,
   handleEditingPortraitBrowse,
-  handleAutoDetectAnim,
   onOpenRoleCenter,
 }: NpcEditDialogProps) => {
   const [previewSpritePath, setPreviewSpritePath] = useState<string | null>(null);
@@ -224,7 +222,6 @@ const NpcEditDialog = ({
         onSelectPortrait={applyPropertyBag}
         onStanceChange={(value) => updateEditingObjectProperty('direction', value)}
         onImportTileset={() => { void handleEditingTilesetBrowse(); }}
-        onAutoDetect={() => { void handleAutoDetectAnim(); }}
         onBrowsePortrait={() => { void handleEditingPortraitBrowse(); }}
       />
 

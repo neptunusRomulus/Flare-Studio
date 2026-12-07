@@ -79,7 +79,8 @@ Written before the split below, one line per provable outcome; each is true toda
   the advanced procgen editor. Enforced by `RandomDungeonDialog.test.tsx`.
 - [ ] `script=` suggestions come from one shared list (`EVENT_SCRIPT_LIST_ID`), so a script created for a book
   or NPC dialogue shows up in the event inspector — no second Events tab. Manual check.
-- [ ] Deleting a script file asks first and goes through the `delete-project-file` IPC, never a direct unlink
+- [ ] Deleting a script/preset asks first with its instance count, removes every event placement, and goes through
+  the `delete-project-file` IPC, never a direct unlink
   from the renderer. Manual check (Electron restart required after IPC additions).
 
 ## Where it lives

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import Tooltip from '@/components/ui/tooltip';
-import { Check, ChevronDown, ChevronUp, Image, Sparkles, User } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Image, User } from 'lucide-react';
 import { getStoredFlarePath } from '@/flare/flarePathStore';
 import {
   appearanceSelectionProps,
@@ -13,6 +13,8 @@ import {
   type NpcPortraitOption,
 } from '@/flare/npcAppearance';
 import NpcAssetThumb from '@/components/NpcAssetThumb';
+import SpriteFrameThumb from '@/components/SpriteFrameThumb';
+import { firstFrameRectFromText } from '@/flare/animationFrame';
 import DirectionField from '@/components/DirectionField';
 import { HintIcon } from '@/components/ui/field-hint';
 
@@ -27,7 +29,6 @@ type Props = {
   onSelectPortrait: (props: Record<string, string | null>) => void;
   onStanceChange: (value: string | null) => void;
   onImportTileset: () => void;
-  onAutoDetect: () => void;
   onBrowsePortrait: () => void;
 };
 
@@ -50,7 +51,6 @@ const NpcAppearanceSection = ({
   onSelectPortrait,
   onStanceChange,
   onImportTileset,
-  onAutoDetect,
   onBrowsePortrait,
 }: Props) => {
   const [looksExpanded, setLooksExpanded] = useState(true);
@@ -101,6 +101,7 @@ const NpcAppearanceSection = ({
               animation,
               image,
               imagePath,
+              frame: text ? firstFrameRectFromText(text) : null,
               source: 'project',
             });
           }
@@ -153,9 +154,10 @@ const NpcAppearanceSection = ({
             {looks.length > 0 ? (
               <div className="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto pr-1">
                 {looks.map((look) => (
-                  <NpcAssetThumb
+                  <SpriteFrameThumb
                     key={`${look.source}:${look.animation}`}
                     imagePath={look.imagePath}
+                    frame={look.frame}
                     alt={look.label}
                     title={look.label}
                     selected={selectedAnimation === look.animation}
@@ -189,18 +191,6 @@ const NpcAppearanceSection = ({
                   </span>
                 )}
               </div>
-              {hasTilesetPath && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 gap-1.5 text-orange-500 hover:text-orange-600 hover:bg-orange-500/10"
-                  onClick={onAutoDetect}
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span className="text-xs">Auto Detect</span>
-                </Button>
-              )}
             </div>
 
             <DirectionField

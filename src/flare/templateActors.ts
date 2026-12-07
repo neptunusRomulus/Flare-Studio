@@ -13,7 +13,13 @@ export type TemplateActorListing = {
   error?: string;
   mod?: string;
   modDir?: string;
-  npcLooks: Array<{ key: string; animation: string; image: string | null; imagePath: string | null }>;
+  npcLooks: Array<{
+    key: string;
+    animation: string;
+    image: string | null;
+    imagePath: string | null;
+    frame?: { x: number; y: number; w: number; h: number } | null;
+  }>;
   /** fantasycore images/portraits/*.png (mod-relative path + absolute imagePath for thumbnails). */
   portraits?: Array<{ key: string; path: string; imagePath: string | null }>;
   /** fantasycore animations/enemies/*.txt, with the first stance frame rect for thumbnails. */

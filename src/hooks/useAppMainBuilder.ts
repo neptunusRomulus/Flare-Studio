@@ -23,8 +23,10 @@ import useEventScripts from './useEventScripts';
 import { useSaveHealth } from '@/context/SaveHealthContext';
 import type { ScriptUsageLiveMap } from '@/editor/eventScripts';
 import { normalizeEventScriptPath } from '@/editor/eventScripts';
-import { findPresetPlacements, findPresetReferences } from '@/editor/presetUsage';
-import { removePresetId } from '@/editor/presetRegistry';
+import { presetPathForObject } from '@/editor/presetRegistry';
+import { usePresetDeletion } from './usePresetDeletion';
+import { npcFilePath } from '@/utils/npcFileHydrate';
+import { enemyFilePath } from '@/utils/enemyFileHydrate';
 import useObjectEditing from './useObjectEditing';
 import useAppMainObjectCommands from './useAppMainObjectCommands';
 import { useMapInstanceActions } from './useMapInstanceActions';
@@ -35,7 +37,6 @@ import { normalizeItemsForState } from '@/utils/items';
 import { buildConstantStockString } from '@/utils/parsers';
 // ItemRole type intentionally not imported — unused in this module
 import { toast } from '@/hooks/use-toast';
-import { askConfirm } from '@/components/ui/inline-confirm';
 import useActiveGidCallback from './useActiveGidCallback';
 import useHoverGidCallback from './useHoverGidCallback';
 import useDeleteActiveTab from './useDeleteActiveTab';
@@ -516,7 +517,7 @@ export default function useAppMainBuilder() {
 
   const { handleEventDragStart, handleEventDragEnd } = useEventDrag({ editor, setDraggingEventId: appState.setDraggingEventId });
 
-  const { mapDrafts } = useSaveHealth();
+  const { mapDrafts, setMapDraft } = useSaveHealth();
   const eventLiveMaps = useMemo<ScriptUsageLiveMap[]>(() => {
     const current = String(mapConfig.mapName || '').trim();
     const maps: ScriptUsageLiveMap[] = [
@@ -531,6 +532,14 @@ export default function useAppMainBuilder() {
     return maps;
   }, [mapConfig.mapName, appState.mapObjects, mapDrafts]);
   const eventScripts = useEventScripts(currentProjectPath, eventLiveMaps);
+  const deletePreset = usePresetDeletion({
+    editor: editor as { getMapObjects?: () => MapObject[]; removeMapObject?: (objectId: number) => void } | null,
+    projectPath: currentProjectPath,
+    currentMapName: String(mapConfig.mapName || '').trim(),
+    mapDrafts,
+    setMapDraft,
+    syncMapObjects: realSyncMapObjects,
+  });
 
 
   const handleEditEventScript = useCallback((scriptPath: string) => {
@@ -546,41 +555,15 @@ export default function useAppMainBuilder() {
     return Boolean(path);
   }, [eventScripts]);
 
-  const handleDeleteEventPreset = useCallback(async (scriptPath: string, eventId?: number | null) => {
+  const handleDeleteEventPreset = useCallback(async (scriptPath: string) => {
     if (!currentProjectPath) return;
     const rel = normalizeEventScriptPath(scriptPath);
     if (!rel) return;
-    const placements = await findPresetPlacements(currentProjectPath, 'event', rel, eventLiveMaps as unknown as import('@/editor/presetUsage').PresetLiveMap[]);
-    const references = await findPresetReferences(currentProjectPath, 'event', rel);
-    if (placements.length > 1 || references.length > 0) {
-      toast({
-        title: 'Action preset is still used',
-        description: references.length > 0
-          ? `Referenced by ${references.map((ref) => ref.file).slice(0, 3).join(', ')}.`
-          : `${placements.length} placements still use it.`,
-        variant: 'destructive',
-      });
-      return;
-    }
-    if (!(await askConfirm(`Delete action preset "${rel}"? This also removes its last placement.`))) return;
-    const recheck = await findPresetPlacements(currentProjectPath, 'event', rel, eventLiveMaps as unknown as import('@/editor/presetUsage').PresetLiveMap[]);
-    if (recheck.length > 1) return;
-    const deleteResult = await window.electronAPI.deleteProjectFile(`${currentProjectPath.replace(/\\/g, '/').replace(/\/$/, '')}/scripts/${rel}`);
-    const deleted = typeof deleteResult === 'boolean' ? deleteResult : Boolean((deleteResult as { success?: boolean } | null)?.success);
-    if (!deleted) {
-      toast({ title: 'Delete failed', description: 'The action preset file could not be removed.', variant: 'destructive' });
-      return;
-    }
-    await removePresetId(currentProjectPath, rel);
-    const target = eventId != null
-      ? appState.mapObjects.find((object) => object.id === eventId && object.type === 'event')
-      : appState.mapObjects.find((object) => object.type === 'event' && normalizeEventScriptPath(String(object.properties?.script ?? '')) === rel);
-    if (target) editor?.removeMapObject?.(target.id);
+    const deleted = await deletePreset({ kind: 'event', file: rel, name: rel });
+    if (!deleted) return;
     appState.setEventDialogOpen(false);
     appState.setEditingEventId(null);
-    realSyncMapObjects();
-    toast({ title: 'Action preset deleted', description: 'Its last placement was removed too.' });
-  }, [currentProjectPath, eventLiveMaps, appState, editor, realSyncMapObjects]);
+  }, [currentProjectPath, deletePreset, appState]);
 
   const handleEditEvent = useCallback((eventId: number) => {
     appState.setEditingEventId(eventId);
@@ -593,12 +576,6 @@ export default function useAppMainBuilder() {
     const path = await eventScripts.duplicate(scriptPath);
     if (path) toast({ title: 'Event duplicated', description: path });
     else toast({ title: 'Error', description: 'Failed to duplicate the event.', variant: 'destructive' });
-  }, [eventScripts]);
-
-  const handleDeleteEventScript = useCallback(async (scriptPath: string) => {
-    const ok = await eventScripts.remove(scriptPath);
-    if (ok) toast({ title: 'Event deleted' });
-    else toast({ title: 'Error', description: 'Failed to delete the event.', variant: 'destructive' });
   }, [eventScripts]);
 
   // Wire canvas double-click on events to open the edit dialog
@@ -801,7 +778,6 @@ export default function useAppMainBuilder() {
 
   const {
     handleDuplicateObject,
-    handleDeleteObject,
     handleReorderActors,
     handleReorderEvents,
     handleDuplicateItem,
@@ -815,6 +791,22 @@ export default function useAppMainBuilder() {
     itemsHook,
   });
 
+  const handleDeletePresetForObject = useCallback(async (objectId: number) => {
+    if (!currentProjectPath || !editor) return;
+    const object = editor.getMapObjects().find((item) => item.id === objectId);
+    if (!object || (object.type !== 'npc' && object.type !== 'enemy')) return;
+    const file = presetPathForObject(currentProjectPath, object);
+    const absolutePath = object.type === 'npc'
+      ? npcFilePath(currentProjectPath, object)
+      : enemyFilePath(currentProjectPath, object);
+    await deletePreset({
+      kind: object.type,
+      file,
+      name: object.name || file,
+      absolutePath,
+    });
+  }, [currentProjectPath, editor, deletePreset]);
+
   const sidebarDeps = useAppMainSidebarDeps({
     projectManagerRecord,
     appState,
@@ -822,14 +814,14 @@ export default function useAppMainBuilder() {
     showEnemyActorArea,
     objectEditing,
     handleDuplicateObject,
-    handleDeleteObject,
+    handleDeleteObject: handleDeletePresetForObject,
     handleReorderActors,
     handleNpcDragStart,
     handleNpcDragEnd,
     activeLayer,
     handleEditEvent: handleEditEventScript,
     handleDuplicateEvent: handleDuplicateEventScript,
-    handleDeleteEvent: handleDeleteEventScript,
+    handleDeleteEvent: handleDeleteEventPreset,
     handleReorderEvents,
     handleEventDragStart,
     handleEventDragEnd,

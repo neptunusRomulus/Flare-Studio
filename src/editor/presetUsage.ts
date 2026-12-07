@@ -1,11 +1,11 @@
 import { importMapText } from '@/adapters/flare/flareAdapter.cjs';
-import { normalizeEventScriptPath } from '@/editor/eventScripts';
 import { loadProjectTextMap } from '@/editor/projectFiles';
 import {
   npcInstancesFromMapProject,
   npcInstancesFromMapText,
   type NpcInstance,
 } from '@/editor/npcInstances';
+import { presetIdentityKey, presetMatchesMapRecord, presetMatchesObject } from '@/editor/presetDeletion';
 
 export type PresetKind = 'npc' | 'enemy' | 'event';
 
@@ -69,7 +69,8 @@ export async function findPresetPlacements(
     return [];
   }
 
-  const wanted = normalizePath(identity);
+  const wanted = presetIdentityKey(kind, identity);
+  if (!wanted) return [];
   const placements: PresetPlacement[] = [];
   const liveNames = new Set(liveMaps.map((map) => normalizePath(map.name.replace(/\.(json|txt)$/i, ''))));
 
@@ -87,7 +88,7 @@ export async function findPresetPlacements(
           ? npcInstancesFromMapProject(text, file)
           : npcInstancesFromMapText(text, file);
         for (const instance of instances) {
-          if (normalizePath(instance.file) !== wanted) continue;
+          if (presetIdentityKey('npc', instance.file) !== wanted) continue;
           placements.push({ mapFile: file, mapTitle: instance.mapTitle, x: instance.x, y: instance.y });
         }
         continue;
@@ -107,8 +108,7 @@ export async function findPresetPlacements(
           ? (jsonParsed.objects ?? []).filter((object) => object.type === 'enemy')
           : textParsed?.enemies ?? [];
         for (const record of records) {
-          const category = normalizePath((record.category as string | undefined) ?? (record.properties as Record<string, unknown> | undefined)?.category);
-          if (!category || category !== wanted) continue;
+          if (!presetMatchesMapRecord(kind, record, wanted)) continue;
           placements.push({ mapFile: file, mapTitle: title, ...placementXY(record) });
         }
         continue;
@@ -118,8 +118,7 @@ export async function findPresetPlacements(
         ? (jsonParsed.objects ?? []).filter((object) => object.type === 'event')
         : textParsed?.events ?? [];
       for (const record of records) {
-        const script = normalizeEventScriptPath(String(record.script ?? (record.properties as Record<string, unknown> | undefined)?.script ?? ''));
-        if (!script || normalizePath(script) !== wanted) continue;
+        if (!presetMatchesMapRecord(kind, record, wanted)) continue;
         placements.push({ mapFile: file, mapTitle: title, ...placementXY(record) });
       }
     } catch {
@@ -129,20 +128,7 @@ export async function findPresetPlacements(
 
   for (const map of liveMaps) {
     for (const record of map.objects) {
-      if (kind === 'npc') {
-        if (record.type !== 'npc') continue;
-        const props = (record.properties || {}) as Record<string, unknown>;
-        const file = props.npcFilename ?? props.filename;
-        if (normalizePath(file) !== wanted) continue;
-      } else if (kind === 'enemy') {
-        if (record.type !== 'enemy') continue;
-        const props = (record.properties || {}) as Record<string, unknown>;
-        if (normalizePath(props.category ?? record.category) !== wanted) continue;
-      } else {
-        if (record.type !== 'event') continue;
-        const props = (record.properties || {}) as Record<string, unknown>;
-        if (normalizePath(normalizeEventScriptPath(String(props.script ?? record.script ?? ''))) !== wanted) continue;
-      }
+      if (!presetMatchesObject(kind, record, wanted)) continue;
       placements.push({ mapFile: `live:${map.name}`, mapTitle: map.name, ...placementXY(record) });
     }
   }

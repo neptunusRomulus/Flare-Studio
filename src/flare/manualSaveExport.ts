@@ -13,6 +13,8 @@ import { npcFileUpdate, npcFileContent, npcFileBase, isStudioNpcAnimation } from
 import { propertyRecord, propertyText } from '@/editor/propertyText';
 import { writeEnemyDefinition } from '@/utils/enemyFileWrite';
 import { projectRoot, writeProjectFiles } from '@/editor/projectFiles';
+import { buildSpriteSheetAnimationText, parseSpriteSheetSpec } from '@/editor/spriteSheet';
+import { uniqueImageName } from '@/flare/spriteSheetSave';
 import { debugLog } from '@/lib/debugLog';
 import { hasMapGrid } from '@/editor/saveHealth';
 
@@ -266,7 +268,6 @@ export async function collectNpcExportFilesFromObjects(
         // Extract just the filename from the absolute path
         const portraitFilename = portraitSource.replace(/\\/g, '/').split('/').pop() || '';
         if (portraitFilename) {
-          portraitRelative = `images/portraits/${portraitFilename}`;
           // Check if the original source still exists; if not, fall back to the
           // already-exported copy inside the project folder.
           let resolvedPortraitSource = portraitSource;
@@ -285,7 +286,11 @@ export async function collectNpcExportFilesFromObjects(
               }
             }
           } catch { /* ignore */ }
-          portraitFiles.push({ sourcePath: resolvedPortraitSource, destFilename: portraitFilename });
+          const destPortraitFilename = currentProjectPath
+            ? await uniqueImageName(currentProjectPath, 'images/portraits', portraitFilename, resolvedPortraitSource)
+            : portraitFilename;
+          portraitRelative = `images/portraits/${destPortraitFilename}`;
+          portraitFiles.push({ sourcePath: resolvedPortraitSource, destFilename: destPortraitFilename });
         }
       }
       // Fallback: if portrait was already a relative path (not a data URL), keep it
@@ -334,8 +339,13 @@ export async function collectNpcExportFilesFromObjects(
             }
           } catch { /* ignore */ }
 
-          // Queue the image to be copied into images/npcs/
-          npcTilesetImages.push({ sourcePath: resolvedTilesetSource, destFilename: tilesetFilename });
+          // Queue the image to be copied into images/npcs/. Never replace a
+          // hand-made image: a different file with the same name gets a suffix.
+          const sheet = parseSpriteSheetSpec(npc.properties?.spriteSheet);
+          const destTilesetFilename = sheet && currentProjectPath
+            ? await uniqueImageName(currentProjectPath, 'images/npcs', tilesetFilename, resolvedTilesetSource)
+            : tilesetFilename;
+          npcTilesetImages.push({ sourcePath: resolvedTilesetSource, destFilename: destTilesetFilename });
           // Get image dimensions to build a proper [stance] animation file
           let dims: { width: number; height: number } | null = null;
           try {
@@ -348,7 +358,9 @@ export async function collectNpcExportFilesFromObjects(
           const animProps = propertyRecord(npc.properties);
           npcAnimationFiles.push({
             filename: `${animBase}.txt`,
-            content: buildAnimationFileContent(`images/npcs/${tilesetFilename}`, dims, animProps)
+            content: sheet
+              ? buildSpriteSheetAnimationText({ ...sheet, image: `images/npcs/${destTilesetFilename}` })
+              : buildAnimationFileContent(`images/npcs/${destTilesetFilename}`, dims, animProps)
           });
         }
       }

@@ -93,6 +93,11 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   lists and arms click-to-place; the event grip is a second drag-to-place handle. Shared card:
   `src/components/SidebarDraftCard.tsx`; sidebars: `src/components/SidebarActorEntries.tsx`,
   `src/components/SidebarEventEntries.tsx`.
+- The enemy preset editor's **Import sprite sheet** uses the same grid step as the NPC editor: the confirmed
+  grid is stored on the enemy as `spriteSheet`, and saving copies the PNG to `images/enemies/` and writes
+  `animations/enemies/<name>.txt` (a hand-made file keeps its name and Studio writes `<name>_studio.txt`).
+  **Import portrait** is a Studio-only preview because Flare enemy definitions have no portrait key; the UI
+  labels it so. `spriteSheet`, `tilesetSourcePath` and `portraitSourcePath` never reach the enemy file.
 - The rail is the preset library; the map is where instances live. Clicking an NPC/enemy row opens its preset
   editor, while clicking a placed pawn opens the instance inspector (`ObjectManagementDialog` in instance mode).
   The inspector keeps the preset name as a read-only reference with **Edit preset** and **Make unique**

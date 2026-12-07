@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildSpriteSheetAnimationText,
+  frameRectAt,
+  normalizeSection,
+  parsePortraitRect,
+  parseSpriteSheetSpec,
+  portraitRectWarning,
+  spriteSheetSpecJson,
+  validateSpriteSheet,
+  type SpriteSheetSpec,
+} from './spriteSheet';
+
+const spec: SpriteSheetSpec = {
+  image: 'images/enemies/goblin.png',
+  frameWidth: 32,
+  frameHeight: 32,
+  columns: 4,
+  rows: 8,
+  offsetX: 16,
+  offsetY: 30,
+  sections: [{ name: 'stance', frames: 4, duration: '800ms', type: 'looped' }],
+};
+
+describe('spriteSheet', () => {
+  it('parses and clamps a stored spec', () => {
+    const parsed = parseSpriteSheetSpec(JSON.stringify({ ...spec, columns: 999, rows: 99 }));
+    expect(parsed?.columns).toBe(64);
+    expect(parsed?.rows).toBe(8);
+    expect(parsed?.sections[0].name).toBe('stance');
+  });
+
+  it('rejects a spec without an image or frame size', () => {
+    expect(parseSpriteSheetSpec('{}')).toBeNull();
+    expect(parseSpriteSheetSpec({ ...spec, frameWidth: 0 })).toBeNull();
+  });
+
+  it('serializes a stable JSON property', () => {
+    expect(JSON.parse(spriteSheetSpecJson(spec))).toMatchObject({ frameWidth: 32, columns: 4 });
+  });
+
+  it('builds packed frame lines for every column and row', () => {
+    const text = buildSpriteSheetAnimationText(spec);
+    expect(text).toContain('image=images/enemies/goblin.png');
+    expect(text).toContain('[stance]');
+    expect(text).toContain('frames=4');
+    expect(text).toContain('frame=0,0,0,0,32,32,16,30');
+    expect(text).toContain('frame=3,7,96,224,32,32,16,30');
+    expect(text.split('\n').filter((line) => line.startsWith('frame='))).toHaveLength(32);
+  });
+
+  it('writes one section per selected animation', () => {
+    const text = buildSpriteSheetAnimationText({
+      ...spec,
+      sections: [
+        { name: 'stance', frames: 4, duration: '800ms', type: 'looped' },
+        { name: 'walk', frames: 4, duration: '600ms', type: 'looped' },
+      ],
+    });
+    expect(text).toContain('[stance]');
+    expect(text).toContain('[walk]');
+  });
+
+  it('flags a grid that does not fit the image', () => {
+    const result = validateSpriteSheet(spec, { width: 64, height: 256 });
+    expect(result.errors.join(' ')).toContain('wide');
+    expect(validateSpriteSheet(spec, { width: 128, height: 256 }).errors).toHaveLength(0);
+  });
+
+  it('warns when part of the sheet is unused', () => {
+    const result = validateSpriteSheet(spec, { width: 256, height: 256 });
+    expect(result.warnings.join(' ')).toContain('unused');
+  });
+
+  it('computes frame rectangles', () => {
+    expect(frameRectAt(spec, 2, 3)).toEqual({ x: 64, y: 96, w: 32, h: 32 });
+  });
+
+  it('reads the first talker portrait rectangle', () => {
+    const text = 'some=value\nportrait_he=13,51,320,320\nportrait_you=0,0,160,160\n';
+    expect(parsePortraitRect(text)).toEqual({ width: 320, height: 320 });
+    expect(parsePortraitRect('nothing')).toBeNull();
+  });
+
+  it('warns about a portrait that does not match the mod', () => {
+    expect(portraitRectWarning({ width: 320, height: 320 }, { width: 320, height: 320 })).toBeNull();
+    expect(portraitRectWarning({ width: 160, height: 160 }, { width: 320, height: 320 })).toContain('320×320');
+  });
+
+  it('keeps unknown section names but rejects nameless ones', () => {
+    expect(normalizeSection({ name: 'cast_alt', frames: 2 })).toMatchObject({ name: 'cast_alt' });
+    expect(normalizeSection({ frames: 2 })).toBeNull();
+  });
+});
+
+describe('spriteSheet hardening', () => {
+  it('drops newline/equals injection from duration and type', () => {
+    const spec = parseSpriteSheetSpec({
+      image: 'images/enemies/x.png', frameWidth: 32, frameHeight: 32, columns: 1, rows: 1,
+      sections: [{ name: 'stance', frames: 1, duration: '800ms\nimage=evil.png', type: 'looped\nframe=9' }],
+    });
+    expect(spec?.sections[0].duration).toBe('800ms');
+    expect(spec?.sections[0].type).toBe('looped');
+    const text = buildSpriteSheetAnimationText(spec!);
+    expect(text).not.toContain('evil.png');
+    expect(text).not.toContain('frame=9');
+  });
+
+  it('caps stored sections so a project file cannot blow up a save', () => {
+    const sections = Array.from({ length: 40 }, (_, i) => ({ name: 'stance', frames: 1, duration: '100ms', type: 'looped', i }));
+    const spec = parseSpriteSheetSpec({ image: 'images/npcs/x.png', frameWidth: 8, frameHeight: 8, columns: 1, rows: 1, sections });
+    expect(spec?.sections).toHaveLength(12);
+  });
+});

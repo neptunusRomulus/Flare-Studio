@@ -16,6 +16,8 @@ import { uniquePresetName, renameDefinitionName } from '@/utils/actorUnique';
 import { newStudioInstanceId } from '@/editor/studioInstanceIds';
 import { ensurePresetId, presetPathForObject, removePresetId } from '@/editor/presetRegistry';
 import { toast } from '@/hooks/use-toast';
+import { getStoredFlarePath } from '@/flare/flarePathStore';
+import { parsePortraitRect, pngColorType, portraitRectWarning, readImageDimensions } from '@/editor/spriteSheet';
 
 type UseObjectEditingOptions = {
   // Optional editor instance to perform editor-backed operations when available
@@ -718,6 +720,19 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
         try {
           const dataUrl = await window.electronAPI.readFileAsDataURL(selected);
           updateEditingObjectProperty('portraitPath', dataUrl || selected);
+          if (dataUrl) {
+            const type = pngColorType(dataUrl);
+            if (type === 0 || type === 2) {
+              toast({ title: 'No transparency', description: 'This PNG has no alpha channel; the portrait may show a background.', variant: 'destructive' });
+            }
+            const size = await readImageDimensions(dataUrl);
+            const flarePath = getStoredFlarePath();
+            const talker = size && flarePath && window.electronAPI.readFile
+              ? await window.electronAPI.readFile(`${flarePath.replace(/\\/g, '/')}/mods/fantasycore/menus/talker.txt`)
+              : '';
+            const warning = size ? portraitRectWarning(size, talker ? parsePortraitRect(talker) : null) : null;
+            if (warning) toast({ title: 'Portrait size differs from this mod', description: warning });
+          }
         } catch {
           updateEditingObjectProperty('portraitPath', selected);
         }

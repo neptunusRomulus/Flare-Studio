@@ -12,7 +12,7 @@ import { enemyFilePath } from '@/utils/enemyFileHydrate';
 
 const STUDIO_ONLY_KEYS = new Set([
   'enemyFilename', 'sourcePath', 'tilesetPath', 'portraitPath',
-  'tilesetSourcePath', 'portraitSourcePath', 'templateImage',
+  'tilesetSourcePath', 'portraitSourcePath', 'templateImage', 'spriteSheet',
   'include', 'abilities', 'renderLayers', 'animationSlots',
   'melee', 'ranged', 'caster', 'summoner', 'boss', 'passive', 'stationary',
 ]);

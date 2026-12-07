@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import Tooltip from '@/components/ui/tooltip';
-import { Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Image, User } from 'lucide-react';
 import NpcAssetThumb from '@/components/NpcAssetThumb';
 import SpriteFrameThumb from '@/components/SpriteFrameThumb';
 import {
@@ -13,6 +13,7 @@ import {
   type EnemyLookOption,
 } from '@/flare/enemyAppearance';
 import { portraitSelectionProps, type NpcPortraitOption } from '@/flare/npcAppearance';
+import { frameRectAt, parseSpriteSheetSpec } from '@/editor/spriteSheet';
 import { HintIcon } from '@/components/ui/field-hint';
 
 type Props = {
@@ -20,8 +21,11 @@ type Props = {
   animations: string;
   tilesetPath: string;
   portraitPath: string;
+  spriteSheet?: string;
   onSelectLook: (props: Record<string, string | null>) => void;
   onSelectPortrait: (props: Record<string, string | null>) => void;
+  onImportSpriteSheet: () => void;
+  onImportPortrait: () => void;
 };
 
 /** Enemy sprite + portrait picker: fantasycore first, then the project's own files. */
@@ -30,8 +34,11 @@ const EnemyAppearancePicker = ({
   animations,
   tilesetPath,
   portraitPath,
+  spriteSheet,
   onSelectLook,
   onSelectPortrait,
+  onImportSpriteSheet,
+  onImportPortrait,
 }: Props) => {
   const [looksExpanded, setLooksExpanded] = useState(true);
   const [portraitsExpanded, setPortraitsExpanded] = useState(false);
@@ -53,6 +60,10 @@ const EnemyAppearancePicker = ({
   }, [projectPath]);
 
   const selectedLook = findEnemyLook(looks, animations, tilesetPath);
+  const sheetSpec = parseSpriteSheetSpec(spriteSheet);
+  const importedLook = sheetSpec && tilesetPath && (tilesetPath.startsWith('data:') || /\.png$/i.test(tilesetPath))
+    ? { imagePath: tilesetPath, frame: frameRectAt(sheetSpec, 0, 0) }
+    : null;
 
   return (
     <div className="border border-border rounded-md bg-muted/20">
@@ -70,6 +81,18 @@ const EnemyAppearancePicker = ({
         </CollapsibleTrigger>
         <CollapsibleContent>
           <div className="px-3 pb-3">
+            {importedLook ? (
+              <div className="mb-2">
+                <SpriteFrameThumb
+                  imagePath={importedLook.imagePath.startsWith('data:') || importedLook.imagePath.startsWith('/') || importedLook.imagePath.includes(':') ? importedLook.imagePath : `${projectPath}/${importedLook.imagePath}`}
+                  frame={importedLook.frame}
+                  alt="Imported sprite sheet"
+                  title="Imported sprite sheet"
+                  selected
+                  className="h-16 w-24"
+                />
+              </div>
+            ) : null}
             {looks.length > 0 ? (
               <div className="grid grid-cols-5 gap-2 max-h-48 overflow-y-auto pr-1">
                 {looks.map((look) => (
@@ -86,10 +109,16 @@ const EnemyAppearancePicker = ({
                 ))}
               </div>
             ) : (
-              <Tooltip content="Install Flare with fantasycore to see enemy sprites here.">
+              <Tooltip content="Import a sprite sheet, or install Flare with fantasycore, to see enemy sprites here.">
                 <p className="text-xs text-muted-foreground">No sprites yet</p>
               </Tooltip>
             )}
+            <div className="mt-2">
+              <Button type="button" variant="outline" size="sm" className="h-7 px-2 gap-1.5" onClick={onImportSpriteSheet}>
+                <Image className="w-3.5 h-3.5" />
+                <span className="text-xs">Import sprite sheet</span>
+              </Button>
+            </div>
           </div>
         </CollapsibleContent>
       </Collapsible>
@@ -127,6 +156,13 @@ const EnemyAppearancePicker = ({
                 <p className="text-xs text-muted-foreground">No portraits yet</p>
               </Tooltip>
             )}
+            <div className="mt-2 flex items-center gap-2">
+              <Button type="button" variant="outline" size="sm" className="h-7 px-2 gap-1.5" onClick={onImportPortrait}>
+                <User className="w-3.5 h-3.5" />
+                <span className="text-xs">Import portrait</span>
+              </Button>
+              <span className="text-[10px] text-muted-foreground">Studio preview only</span>
+            </div>
             {portraitPath ? (
               <span className="mt-1 inline-flex items-center gap-1 text-[10px] text-muted-foreground">
                 <Check className="w-3 h-3 text-green-500" /> {portraitPath}

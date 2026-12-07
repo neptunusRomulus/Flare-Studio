@@ -30,6 +30,8 @@ type Props = {
   onStanceChange: (value: string | null) => void;
   onImportTileset: () => void;
   onBrowsePortrait: () => void;
+  /** First frame of the sheet the user just imported (data URL + grid rect). */
+  importedLook?: { imagePath: string; frame: { x: number; y: number; w: number; h: number } } | null;
 };
 
 const firstValue = (text: string, key: string): string | null => {
@@ -52,6 +54,7 @@ const NpcAppearanceSection = ({
   onStanceChange,
   onImportTileset,
   onBrowsePortrait,
+  importedLook,
 }: Props) => {
   const [looksExpanded, setLooksExpanded] = useState(true);
   const [portraitsExpanded, setPortraitsExpanded] = useState(false);
@@ -151,6 +154,18 @@ const NpcAppearanceSection = ({
         </CollapsibleTrigger>
         <CollapsibleContent>
           <div className="space-y-3 px-3 pb-3">
+            {importedLook ? (
+              <div className="mb-2">
+                <SpriteFrameThumb
+                  imagePath={importedLook.imagePath}
+                  frame={importedLook.frame}
+                  alt="Imported sprite sheet"
+                  title="Imported sprite sheet"
+                  selected
+                  className="h-16 w-24"
+                />
+              </div>
+            ) : null}
             {looks.length > 0 ? (
               <div className="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto pr-1">
                 {looks.map((look) => (
@@ -167,7 +182,7 @@ const NpcAppearanceSection = ({
                 ))}
               </div>
             ) : (
-              <Tooltip content="Import a tileset, or install Flare with fantasycore, to see looks here.">
+              <Tooltip content="Import a sprite sheet (or install Flare with fantasycore) to see looks here.">
                 <p className="text-xs text-muted-foreground">No looks yet</p>
               </Tooltip>
             )}
@@ -183,7 +198,7 @@ const NpcAppearanceSection = ({
                   disabled={!canUseTilesetDialog}
                 >
                   <Image className="w-3.5 h-3.5" />
-                  <span className="text-xs">Import Tileset</span>
+                  <span className="text-xs">Import sprite sheet</span>
                 </Button>
                 {hasTilesetPath && (
                   <span className="absolute -top-1 -right-1 flex items-center justify-center w-3.5 h-3.5 rounded-full bg-green-500">

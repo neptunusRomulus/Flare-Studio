@@ -43,6 +43,10 @@ import { EditorSection, Flag, LabelWithTooltip, MoreToggle, enemyInputCls } from
 import { HintIcon } from '@/components/ui/field-hint';
 import ChoicePopover from '@/components/ui/choice-popover';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
+import SpriteSheetImportDialog, { type SpriteSheetDraft } from '@/components/SpriteSheetImportDialog';
+import { isPngDataUrl, parsePortraitRect, parseSpriteSheetSpec, pngColorType, portraitRectWarning, readImageDimensions, spriteSheetSpecJson } from '@/editor/spriteSheet';
+import { savePortraitAsset, saveSpriteSheetAssets } from '@/flare/spriteSheetSave';
+import { getStoredFlarePath } from '@/flare/flarePathStore';
 import { useRegisterDirty } from '@/context/SaveHealthContext';
 import {
   formatLootProperty,
@@ -169,6 +173,10 @@ const [name, setName] = useState(() => enemy?.name || '');
   // Visual
   const [tilesetPath, setTilesetPath] = useState<string>(() => (enemy?.properties?.tilesetPath as string) || '');
   const [portraitPath, setPortraitPath] = useState<string>(() => (enemy?.properties?.portraitPath as string) || '');
+  const [tilesetSourcePath, setTilesetSourcePath] = useState<string>(() => propertyText(enemy?.properties?.tilesetSourcePath));
+  const [portraitSourcePath, setPortraitSourcePath] = useState<string>(() => propertyText(enemy?.properties?.portraitSourcePath));
+  const [spriteSheet, setSpriteSheet] = useState<string>(() => propertyText(enemy?.properties?.spriteSheet));
+  const [sheetDraft, setSheetDraft] = useState<SpriteSheetDraft | null>(null);
   const [gfx, setGfx] = useState<string>(() => (enemy?.properties?.gfx as string) || '');
   const [renderLayers, setRenderLayers] = useState<string>(() => propertyText(enemy?.properties?.render_layers));
   const [animationSlots, setAnimationSlots] = useState<string>(() => propertyText(enemy?.properties?.animation_slots));
@@ -381,6 +389,9 @@ const [name, setName] = useState(() => enemy?.name || '');
 
       setTilesetPath((enemy?.properties?.tilesetPath as string) || '');
       setPortraitPath((enemy?.properties?.portraitPath as string) || '');
+      setTilesetSourcePath(propertyText(enemy?.properties?.tilesetSourcePath));
+      setPortraitSourcePath(propertyText(enemy?.properties?.portraitSourcePath));
+      setSpriteSheet(propertyText(enemy?.properties?.spriteSheet));
       setGfx((enemy?.properties?.gfx as string) || '');
       setRenderLayers(propertyText(enemy?.properties?.render_layers));
       setAnimationSlots(propertyText(enemy?.properties?.animation_slots));
@@ -538,6 +549,9 @@ const [name, setName] = useState(() => enemy?.name || '');
 
     if (tilesetPath) newProps.tilesetPath = tilesetPath; else delete newProps.tilesetPath;
     if (portraitPath) newProps.portraitPath = portraitPath; else delete newProps.portraitPath;
+    if (tilesetSourcePath) newProps.tilesetSourcePath = tilesetSourcePath; else delete newProps.tilesetSourcePath;
+    if (portraitSourcePath) newProps.portraitSourcePath = portraitSourcePath; else delete newProps.portraitSourcePath;
+    if (spriteSheet) newProps.spriteSheet = spriteSheet; else delete newProps.spriteSheet;
     if (gfx) newProps.gfx = gfx; else delete newProps.gfx;
     if (renderLayers) newProps.render_layers = renderLayers; else delete newProps.render_layers;
     if (animationSlots) newProps.animation_slots = animationSlots; else delete newProps.animation_slots;
@@ -667,6 +681,82 @@ const [name, setName] = useState(() => enemy?.name || '');
     };
   };
 
+  const openSpriteSheetImport = async () => {
+    const api = window.electronAPI;
+    if (!api?.selectTilesetFile) return;
+    try {
+      const selected = await api.selectTilesetFile();
+      if (!selected) return;
+      if (!/\.png$/i.test(selected)) {
+        toast({ title: 'Pick a PNG', description: 'Flare sprite sheets are PNG files with transparency.', variant: 'destructive' });
+        return;
+      }
+      const dataUrl = await api.readFileAsDataURL?.(selected);
+      if (!dataUrl || !isPngDataUrl(dataUrl)) {
+        toast({ title: 'Pick a real PNG', description: 'The selected file is not a PNG image.', variant: 'destructive' });
+        return;
+      }
+      if (dataUrl.length > 16_000_000) {
+        toast({ title: 'Image too large', description: 'Use a sprite sheet under about 12 MB.', variant: 'destructive' });
+        return;
+      }
+      const size = await readImageDimensions(dataUrl);
+      if (!size) {
+        toast({ title: 'Could not read the image', variant: 'destructive' });
+        return;
+      }
+      setSheetDraft({
+        kind: 'enemy', sourcePath: selected, dataUrl,
+        width: size.width, height: size.height,
+        fileName: selected.replace(/\\/g, '/').split('/').pop() || 'sprite.png',
+        projectPath: projectPath || null,
+      });
+    } catch (err) {
+      console.error('Failed to open sprite sheet import', err);
+      toast({ title: 'Import failed', variant: 'destructive' });
+    }
+  };
+
+  const openPortraitImport = async () => {
+    const api = window.electronAPI;
+    if (!api?.selectTilesetFile) return;
+    try {
+      const selected = await api.selectTilesetFile();
+      if (!selected) return;
+      if (!/\.png$/i.test(selected)) {
+        toast({ title: 'Pick a PNG', description: 'Flare portraits are PNG files.', variant: 'destructive' });
+        return;
+      }
+      const dataUrl = await api.readFileAsDataURL?.(selected);
+      if (!dataUrl || !isPngDataUrl(dataUrl)) {
+        toast({ title: 'Pick a real PNG', description: 'The selected file is not a PNG image.', variant: 'destructive' });
+        return;
+      }
+      if (dataUrl.length > 16_000_000) {
+        toast({ title: 'Image too large', description: 'Use a sprite sheet under about 12 MB.', variant: 'destructive' });
+        return;
+      }
+      const size = await readImageDimensions(dataUrl);
+      if (!size) {
+        toast({ title: 'Could not read the image', variant: 'destructive' });
+        return;
+      }
+      const type = pngColorType(dataUrl);
+      if (type === 0 || type === 2) {
+        toast({ title: 'No transparency', description: 'This PNG has no alpha channel.', variant: 'destructive' });
+      }
+      const flarePath = getStoredFlarePath();
+      const talker = flarePath ? await api.readFile?.(`${flarePath.replace(/\\/g, '/')}/mods/fantasycore/menus/talker.txt`) : '';
+      const warning = portraitRectWarning(size, talker ? parsePortraitRect(talker) : null);
+      if (warning) toast({ title: 'Portrait size differs from this mod', description: warning });
+      setPortraitPath(dataUrl);
+      setPortraitSourcePath(selected);
+    } catch (err) {
+      console.error('Failed to import enemy portrait', err);
+      toast({ title: 'Import failed', variant: 'destructive' });
+    }
+  };
+
   const handleSave = async () => {
     if (!enemy) {
       handleClose();
@@ -707,6 +797,30 @@ const [name, setName] = useState(() => enemy?.name || '');
     };
 
     if (projectPath) {
+      if (portraitSourcePath) {
+        const portraitRel = await savePortraitAsset(projectPath, portraitSourcePath);
+        if (portraitRel) newProps.portraitPath = portraitRel;
+      }
+      if (spriteSheet && tilesetSourcePath) {
+        const spec = parseSpriteSheetSpec(spriteSheet);
+        if (spec) {
+          const saved = await saveSpriteSheetAssets({
+            projectPath,
+            kind: 'enemy',
+            sourcePath: tilesetSourcePath,
+            spec,
+            baseName: name || enemy.name || 'enemy',
+          });
+          if (saved) {
+            newProps.animations = saved.animationRel;
+            newProps.spriteSheet = spriteSheetSpecJson(saved.spec);
+            newProps.tilesetPath = saved.imageRel;
+          } else {
+            toast({ title: 'Sprite sheet could not be saved', variant: 'destructive' });
+          }
+        }
+      }
+      updated.properties = { ...newProps };
       const presetIdentity = String(enemy.category || enemy.name || '').trim();
       const placements = presetIdentity
         ? await findPresetPlacements(projectPath, 'enemy', presetIdentity)
@@ -1006,6 +1120,7 @@ const [name, setName] = useState(() => enemy?.name || '');
     projectPath={projectPath}
     animations={animations}
     setAnimations={setAnimations}
+    spriteSheet={spriteSheet}
     sfxAttack={sfxAttack}
     setSfxAttack={setSfxAttack}
     sfxHit={sfxHit}
@@ -1040,6 +1155,21 @@ const [name, setName] = useState(() => enemy?.name || '');
     setCorpseRenderBelow={setCorpseRenderBelow}
     lookMore={lookMore}
     setLookMore={setLookMore}
+    onImportSpriteSheet={() => { void openSpriteSheetImport(); }}
+    onImportPortrait={() => { void openPortraitImport(); }}
+    onClearSpriteSheet={() => { setSpriteSheet(''); setTilesetSourcePath(''); }}
+        />
+
+        <SpriteSheetImportDialog
+          draft={sheetDraft}
+          onCancel={() => setSheetDraft(null)}
+          onConfirm={(spec) => {
+            if (!sheetDraft) return;
+            setSpriteSheet(spriteSheetSpecJson(spec));
+            setTilesetSourcePath(sheetDraft.sourcePath);
+            setTilesetPath(sheetDraft.dataUrl);
+            setSheetDraft(null);
+          }}
         />
 
         <EditorSection title="Combat">

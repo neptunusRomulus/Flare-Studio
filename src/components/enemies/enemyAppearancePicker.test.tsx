@@ -54,6 +54,8 @@ describe('EnemyAppearancePicker', () => {
         portraitPath=""
         onSelectLook={onSelectLook}
         onSelectPortrait={vi.fn()}
+        onImportSpriteSheet={vi.fn()}
+        onImportPortrait={vi.fn()}
       />,
     );
     const goblin = await screen.findByTitle('Goblin');
@@ -75,6 +77,8 @@ describe('EnemyAppearancePicker', () => {
         portraitPath=""
         onSelectLook={vi.fn()}
         onSelectPortrait={onSelectPortrait}
+        onImportSpriteSheet={vi.fn()}
+        onImportPortrait={vi.fn()}
       />,
     );
     const portraitTrigger = await screen.findByRole('button', { name: /Portrait/i });
@@ -96,6 +100,8 @@ describe('EnemyAppearancePicker', () => {
         portraitPath=""
         onSelectLook={vi.fn()}
         onSelectPortrait={vi.fn()}
+        onImportSpriteSheet={vi.fn()}
+        onImportPortrait={vi.fn()}
       />,
     );
     const goblin = await screen.findByTitle('Goblin');

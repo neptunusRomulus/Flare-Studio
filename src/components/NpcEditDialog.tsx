@@ -15,6 +15,9 @@ import { resolveNpcPreviewPaths } from '@/flare/npcPreviewPaths';
 import { isCustomTilesetAppearance } from '@/editor/npcPropertyCards';
 import { NPC_ROLE_META_LOOKUP, NPC_STATIC_BADGE_CLASS } from '@/editor/actorRoles';
 import { FieldHint } from '@/components/ui/field-hint';
+import SpriteSheetImportDialog, { type SpriteSheetDraft } from '@/components/SpriteSheetImportDialog';
+import { frameRectAt, isPngDataUrl, parseSpriteSheetSpec, readImageDimensions, spriteSheetSpecJson } from '@/editor/spriteSheet';
+import { toast } from '@/hooks/use-toast';
 
 export type NpcEditDialogProps = {
   editingObject: MapObject;
@@ -44,6 +47,7 @@ const NpcEditDialog = ({
 }: NpcEditDialogProps) => {
   const [previewSpritePath, setPreviewSpritePath] = useState<string | null>(null);
   const [previewPortraitPath, setPreviewPortraitPath] = useState<string | null>(null);
+  const [sheetDraft, setSheetDraft] = useState<SpriteSheetDraft | null>(null);
 
   const isTalker = editingObject?.properties?.talker === 'true';
   const isVendor = editingObject?.properties?.vendor === 'true';
@@ -54,6 +58,10 @@ const NpcEditDialog = ({
   const portraitPath = getEditingObjectProperty('portraitPath', '');
   const projectPath = editor?.getCurrentProjectPath() ?? null;
   const customTileset = isCustomTilesetAppearance(tilesetPath, tilesetSourcePath);
+  const sheetSpec = parseSpriteSheetSpec(getEditingObjectProperty('spriteSheet', ''));
+  const importedLook = sheetSpec && tilesetPath && !tilesetPath.startsWith('animations/')
+    ? { imagePath: tilesetPath, frame: frameRectAt(sheetSpec, 0, 0) }
+    : null;
   const showAnimPreview = Boolean(customTileset && getEditingObjectProperty('anim_render_width', ''));
 
   useEffect(() => {
@@ -70,6 +78,45 @@ const NpcEditDialog = ({
     void resolve();
     return () => { cancelled = true; };
   }, [tilesetPath, templateImage, tilesetSourcePath, portraitPath, projectPath]);
+
+  const openSpriteSheetImport = async () => {
+    const api = window.electronAPI;
+    if (!api?.selectTilesetFile) return;
+    try {
+      const selected = await api.selectTilesetFile();
+      if (!selected) return;
+      if (!/\.png$/i.test(selected)) {
+        toast({ title: 'Pick a PNG', description: 'Flare sprite sheets are PNG files with transparency.', variant: 'destructive' });
+        return;
+      }
+      const dataUrl = await api.readFileAsDataURL?.(selected);
+      if (!dataUrl || !isPngDataUrl(dataUrl)) {
+        toast({ title: 'Pick a real PNG', description: 'The selected file is not a PNG image.', variant: 'destructive' });
+        return;
+      }
+      if (dataUrl.length > 16_000_000) {
+        toast({ title: 'Image too large', description: 'Use a sprite sheet under about 12 MB.', variant: 'destructive' });
+        return;
+      }
+      const size = await readImageDimensions(dataUrl);
+      if (!size) {
+        toast({ title: 'Could not read the image size', variant: 'destructive' });
+        return;
+      }
+      setSheetDraft({
+        kind: 'npc',
+        sourcePath: selected,
+        dataUrl,
+        width: size.width,
+        height: size.height,
+        fileName: selected.replace(/\\/g, '/').split('/').pop() || 'sprite.png',
+        projectPath,
+      });
+    } catch (err) {
+      console.error('Failed to open sprite sheet import', err);
+      toast({ title: 'Import failed', variant: 'destructive' });
+    }
+  };
 
   const applyPropertyBag = (props: Record<string, string | null>) => {
     setEditingObject({
@@ -218,11 +265,12 @@ const NpcEditDialog = ({
         stanceDirection={getEditingObjectProperty('direction', '')}
         canUseTilesetDialog={canUseTilesetDialog}
         hasTilesetPath={Boolean(tilesetPath)}
-        onSelectLook={applyPropertyBag}
+        onSelectLook={(props) => applyPropertyBag({ ...props, spriteSheet: null, tilesetSourcePath: null })}
         onSelectPortrait={applyPropertyBag}
         onStanceChange={(value) => updateEditingObjectProperty('direction', value)}
-        onImportTileset={() => { void handleEditingTilesetBrowse(); }}
+        onImportTileset={() => { void openSpriteSheetImport(); }}
         onBrowsePortrait={() => { void handleEditingPortraitBrowse(); }}
+        importedLook={importedLook}
       />
 
       <NpcPropertyList
@@ -231,6 +279,17 @@ const NpcEditDialog = ({
         setProp={updateEditingObjectProperty}
         applyPatch={applyPropertyBag}
         projectPath={projectPath}
+      />
+      <SpriteSheetImportDialog
+        draft={sheetDraft}
+        onCancel={() => setSheetDraft(null)}
+        onConfirm={(spec) => {
+          if (!sheetDraft) return;
+          updateEditingObjectProperty('spriteSheet', spriteSheetSpecJson(spec));
+          updateEditingObjectProperty('tilesetSourcePath', sheetDraft.sourcePath);
+          updateEditingObjectProperty('tilesetPath', sheetDraft.dataUrl);
+          setSheetDraft(null);
+        }}
       />
     </>
   );

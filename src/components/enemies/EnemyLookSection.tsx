@@ -7,6 +7,7 @@ export type EnemyLookSectionProps = {
   /** Project root, for the project's own animations/enemies and images/portraits. */
   projectPath: string;
   animations: string; setAnimations: (v: string) => void;
+  spriteSheet?: string;
   sfxAttack: string; setSfxAttack: (v: string) => void;
   sfxHit: string; setSfxHit: (v: string) => void;
   sfxDie: string; setSfxDie: (v: string) => void;
@@ -24,11 +25,15 @@ export type EnemyLookSectionProps = {
   corpseHasTimeout: boolean; setCorpseHasTimeout: (v: boolean) => void;
   corpseRenderBelow: boolean; setCorpseRenderBelow: (v: boolean) => void;
   lookMore: boolean; setLookMore: React.Dispatch<React.SetStateAction<boolean>>;
+  onImportSpriteSheet: () => void;
+  onImportPortrait: () => void;
+  onClearSpriteSheet: () => void;
 };
 
 const EnemyLookSection = ({
   projectPath,
   animations, setAnimations,
+  spriteSheet,
   sfxAttack, setSfxAttack,
   sfxHit, setSfxHit,
   sfxDie, setSfxDie,
@@ -46,8 +51,10 @@ const EnemyLookSection = ({
   corpseHasTimeout, setCorpseHasTimeout,
   corpseRenderBelow, setCorpseRenderBelow,
   lookMore, setLookMore,
+  onImportSpriteSheet, onImportPortrait, onClearSpriteSheet,
 }: EnemyLookSectionProps) => {
   const applyLook = (props: Record<string, string | null>) => {
+    onClearSpriteSheet();
     if ('animations' in props) setAnimations(props.animations || '');
     if ('tilesetPath' in props) setTilesetPath(props.tilesetPath || '');
     if ('gfx' in props) setGfx(props.gfx || '');
@@ -62,9 +69,12 @@ const EnemyLookSection = ({
         projectPath={projectPath}
         animations={animations}
         tilesetPath={tilesetPath}
+        spriteSheet={spriteSheet}
         portraitPath={portraitPath}
         onSelectLook={applyLook}
         onSelectPortrait={applyPortrait}
+        onImportSpriteSheet={onImportSpriteSheet}
+        onImportPortrait={onImportPortrait}
       />
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">

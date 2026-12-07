@@ -103,7 +103,7 @@ export async function resolveNpcPreviewPaths(
   return { sprite, portrait };
 }
 
-/** Portrait if we have one, otherwise the look sprite — same thumbnail sources as Edit NPC. */
+/** Rail rows show the portrait only; the look sprite stays in the editor/picker. */
 export function npcListThumbPath(preview: NpcPreviewPaths): string | null {
-  return preview.portrait || preview.sprite;
+  return preview.portrait;
 }

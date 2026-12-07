@@ -19,7 +19,7 @@ describe('resolveNpcPreviewPaths', () => {
     expect(out.portrait).toBe('/proj/images/portraits/kayl.png');
   });
 
-  it('falls back to a fantasycore look image when there is no portrait', async () => {
+  it('resolves the look sprite while the rail row stays on the portrait rule', async () => {
     const api = {
       listTemplateActors: async () => ({
         npcLooks: [{ animation: 'animations/npcs/peasant_man1.txt', image: 'images/npcs/peasant_man1.png', imagePath: '/flare/mods/fantasycore/images/npcs/peasant_man1.png' }],
@@ -34,11 +34,11 @@ describe('resolveNpcPreviewPaths', () => {
     );
     expect(out.portrait).toBeNull();
     expect(out.sprite).toBe('/flare/mods/fantasycore/images/npcs/peasant_man1.png');
-    expect(npcListThumbPath(out)).toBe('/flare/mods/fantasycore/images/npcs/peasant_man1.png');
+    expect(npcListThumbPath(out)).toBeNull();
   });
 
-  it('prefers the portrait over the look sprite for the list thumb', () => {
+  it('shows only the portrait in the list thumb', () => {
     expect(npcListThumbPath({ portrait: '/p.png', sprite: '/s.png' })).toBe('/p.png');
-    expect(npcListThumbPath({ portrait: null, sprite: '/s.png' })).toBe('/s.png');
+    expect(npcListThumbPath({ portrait: null, sprite: '/s.png' })).toBeNull();
   });
 });

@@ -18,6 +18,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 ## Preset and instance
 
+- The sidebar row shows the NPC's portrait; without one it shows a generic NPC icon (a skull for enemies).
+  The look sprite never replaces the portrait there — it stays in the appearance picker and the instance preview.
 - The sidebar NPC row and **Edit NPC** open the preset editor: name, appearance and roles are shared by every
   placement of that `npcs/*.txt` file. The map pawn opens the instance inspector instead, which edits only the
   placement (direction, wander radius, waypoints, spawn conditions) and never writes the preset file.

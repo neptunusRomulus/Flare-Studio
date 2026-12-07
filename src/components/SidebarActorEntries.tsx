@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import Tooltip from '@/components/ui/tooltip';
 import { entityPlacement } from '@/components/entityPlacement';
-import { GripVertical, HelpCircle, Skull, User } from 'lucide-react';
+import { GripVertical, Skull, User } from 'lucide-react';
 import ListAddButton from '@/components/ListAddButton';
 import type { MapObject } from '@/types';
 import { propertyRecord, propertyText } from '@/editor/propertyText';
@@ -45,27 +45,23 @@ type ActorEntriesPanelProps = {
   mapName?: string;
 };
 
-function NpcListThumb({ actor, projectPath }: { actor: MapObject; projectPath?: string | null }) {
+export function NpcListThumb({ actor, projectPath }: { actor: MapObject; projectPath?: string | null }) {
   const [imagePath, setImagePath] = useState<string | null>(null);
   const props = propertyRecord(actor.properties);
   const portraitPath = propertyText(props.portraitPath);
-  const tilesetPath = propertyText(props.tilesetPath);
-  const animations = propertyText(props.animations);
-  const templateImage = propertyText(props.templateImage);
-  const tilesetSourcePath = propertyText(props.tilesetSourcePath);
 
   useEffect(() => {
     let cancelled = false;
-    void resolveNpcPreviewPaths({
-      tilesetPath, templateImage, tilesetSourcePath, portraitPath, animations, projectPath,
-    }).then((preview) => {
+    void resolveNpcPreviewPaths({ portraitPath, projectPath }).then((preview) => {
       if (!cancelled) setImagePath(npcListThumbPath(preview));
     });
     return () => { cancelled = true; };
-  }, [tilesetPath, templateImage, tilesetSourcePath, portraitPath, animations, projectPath]);
+  }, [portraitPath, projectPath]);
 
   if (!imagePath) {
-    return <HelpCircle className="w-5 h-5 text-muted-foreground" />;
+    return actor.type === 'enemy'
+      ? <Skull className="w-5 h-5 text-muted-foreground" aria-hidden="true" />
+      : <User className="w-5 h-5 text-muted-foreground" aria-hidden="true" />;
   }
   return <NpcAssetThumb imagePath={imagePath} alt={displayActorName(actor)} className="h-full w-full" />;
 }

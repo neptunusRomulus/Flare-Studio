@@ -11,6 +11,7 @@
 } from '../types';
 import { EVENT_INSTANCE_KEY_SET, normalizeEventScriptPath } from '@/editor/eventScripts';
 import { npcFileForActor } from './npcInstances';
+import { defaultActorName } from './actorNaming';
 import { syncPresetIds } from './presetRegistry';
 import {
   assignStudioInstanceIds,
@@ -6077,7 +6078,7 @@ export class TileMapEditor {
       id: this.nextObjectId++,
       studioId: newStudioInstanceId(),
       presetId: newStudioInstanceId(),
-      name: `${type}_${this.nextObjectId - 1}`,
+      name: defaultActorName(type, this.objects),
       type: type,
       x: x,
       y: y,
@@ -6407,9 +6408,8 @@ export class TileMapEditor {
     const existingObject = this.objects.find(obj => obj.x === x && obj.y === y);
     if (existingObject) {
       debugLog(`Found existing object at (${x}, ${y}), updating instead of creating new one`);
-      // Update existing object instead of creating a new one
+      // Update the existing object without renaming a preset the user already named.
       const updates: Partial<MapObject> = {
-        name: `${layerType}_${x}_${y}`,
         type: layerType === 'npc' ? 'npc' : layerType,
       };
       this.updateMapObject(existingObject.id, updates);
@@ -6436,9 +6436,9 @@ export class TileMapEditor {
     
     debugLog(`Created object with ID: ${newObject.id}`);
     
-    // Set appropriate defaults based on type
+    // Set appropriate defaults based on type. The name comes from addMapObject
+    // ("New NPC", "New NPC 2") so the preset rail never shows raw tile tokens.
     const updates: Partial<MapObject> = {
-      name: `${layerType}_${x}_${y}`,
       category: objectType === 'event' ? 'block' : (layerType === 'npc' ? 'npc' : (layerType === 'object' ? 'object' : 'creature')),
     };
     

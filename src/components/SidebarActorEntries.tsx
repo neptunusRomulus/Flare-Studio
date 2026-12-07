@@ -13,6 +13,7 @@ import { propertyRecord, propertyText } from '@/editor/propertyText';
 import { ENEMY_ROLE_META_LOOKUP, NPC_ROLE_META_LOOKUP, NPC_STATIC_BADGE_CLASS } from '@/editor/actorRoles';
 import { checkActorDraftName } from '@/editor/npcDraft';
 import { npcFileForActor, npcInstanceCounts, npcInstancesForFile } from '@/editor/npcInstances';
+import { displayActorName } from '@/editor/actorNaming';
 import ElementContextMenu from '@/components/ElementContextMenu';
 import ListItemTooltip from '@/components/ListItemTooltip';
 import NpcInstancesDialog from '@/components/NpcInstancesDialog';
@@ -66,7 +67,7 @@ function NpcListThumb({ actor, projectPath }: { actor: MapObject; projectPath?: 
   if (!imagePath) {
     return <HelpCircle className="w-5 h-5 text-muted-foreground" />;
   }
-  return <NpcAssetThumb imagePath={imagePath} alt={actor.name || 'NPC'} className="h-full w-full" />;
+  return <NpcAssetThumb imagePath={imagePath} alt={displayActorName(actor)} className="h-full w-full" />;
 }
 
 const SidebarActorEntries = ({
@@ -217,9 +218,10 @@ const SidebarActorEntries = ({
               const hasEnemyRole = Object.values(enemyRoles).some(Boolean);
               const isPlacedOnMap = actor.x >= 0 && actor.y >= 0;
               const instanceCount = instanceCounts.get(npcFileForActor(actor)) ?? 0;
+              const label = displayActorName(actor);
 
               return (
-                <ListItemTooltip key={actor.id} item={{ id: actor.id, name: actor.name || `${actor.type === 'npc' ? 'NPC' : 'Enemy'} #${actor.id}` }}>
+                <ListItemTooltip key={actor.id} item={{ id: actor.id, name: label }}>
                 <ElementContextMenu
                   elementType={isNpcLayer ? 'npc' : 'enemy'}
                   onEdit={() => isEnemyLayer ? onEditEnemyTemplate(actor.id) : onEditObjectPreset(actor.id)}
@@ -250,7 +252,7 @@ const SidebarActorEntries = ({
                     </div>
                     <div className="space-y-1 text-sm flex-1 min-w-0">
                       <div className="font-medium text-foreground truncate">
-                        <span>{actor.name || `${actor.type === 'npc' ? 'NPC' : 'Enemy'} #${actor.id}`}</span>
+                        <span>{label}</span>
                       </div>
                       {isNpcLayer && (
                         <div className="flex flex-wrap gap-1 mt-1">

@@ -10,6 +10,7 @@ import {
   validateSpriteSheet,
   type SpriteSheetSpec,
 } from './spriteSheet';
+import { parseAnimationFile } from './animationFile';
 
 const spec: SpriteSheetSpec = {
   image: 'images/enemies/goblin.png',
@@ -110,5 +111,34 @@ describe('spriteSheet hardening', () => {
     const sections = Array.from({ length: 40 }, (_, i) => ({ name: 'stance', frames: 1, duration: '100ms', type: 'looped', i }));
     const spec = parseSpriteSheetSpec({ image: 'images/npcs/x.png', frameWidth: 8, frameHeight: 8, columns: 1, rows: 1, sections });
     expect(spec?.sections).toHaveLength(12);
+  });
+});
+
+
+describe('generated animation vs the Studio animation parser', () => {
+  it('round-trips the sheet grid through parseAnimationFile', () => {
+    const text = buildSpriteSheetAnimationText({
+      image: 'images/enemies/goblin.png',
+      frameWidth: 32,
+      frameHeight: 48,
+      columns: 4,
+      rows: 8,
+      offsetX: 16,
+      offsetY: 44,
+      sections: [
+        { name: 'stance', frames: 4, duration: '800ms', type: 'looped' },
+        { name: 'walk', frames: 3, duration: '600ms', type: 'looped' },
+      ],
+    });
+    const parsed = parseAnimationFile(text);
+    expect(parsed.headerKeys.images[0]?.file).toBe('images/enemies/goblin.png');
+    expect(parsed.sections.map((s) => s.name)).toEqual(['stance', 'walk']);
+    expect(parsed.sections[0].frames).toBe('4');
+    expect(parsed.sections[0].duration).toBe('800ms');
+    expect(parsed.sections[0].type).toBe('looped');
+    expect(parsed.sections[0].packed).toHaveLength(32);
+    expect(parsed.sections[0].packed[0]).toMatchObject({ index: '0', direction: '0', x: '0', y: '0', w: '32', h: '48' });
+    expect(parsed.sections[0].packed[9]).toMatchObject({ index: '1', direction: '1', x: '32', y: '48' });
+    expect(parsed.sections[1].packed).toHaveLength(24);
   });
 });

@@ -43,7 +43,7 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - Look thumbnails crop the animation's first `[stance]` frame (`frame=index,direction,x,y,w,h`), so the picker
   shows one sprite instead of the packed sheet; portrait entries are single images. **Import sprite sheet**
   opens a grid step (frame width/height, frames, 8-direction rows, anchor, and the `[stance]`/`[walk]`/`[attack]`
-  sections it fills) with a live grid preview. The confirmed grid is stored as `spriteSheet` and, on save,
+  sections it fills) with a live grid preview; **Play** cycles the selected row at the animation's duration, and a Row field previews each direction before saving. The confirmed grid is stored as `spriteSheet` and, on save,
   writes packed `frame=` lines for every frame and direction. The dialog warns about non-PNG files, missing
   alpha, a grid that overflows the image, and unused image space; importing a portrait warns when its size
   differs from the installed mod's talker rectangle. There is no auto-detect for dimensions or frames.

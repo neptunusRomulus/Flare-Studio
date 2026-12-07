@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { AlertTriangle, Check } from 'lucide-react';
+import { AlertTriangle, Check, Pause, Play } from 'lucide-react';
 import {
   ANIMATION_SECTION_NAMES,
   DEFAULT_SECTION,
@@ -14,6 +14,7 @@ import {
   type SpriteSheetSectionSpec,
   type SpriteSheetSpec,
 } from '@/editor/spriteSheet';
+import { parseDurationMs } from '@/editor/animationFile';
 
 export type SpriteSheetDraft = {
   kind: 'npc' | 'enemy';
@@ -63,6 +64,9 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
   const [spec, setSpec] = useState<SpriteSheetSpec | null>(null);
   const [sectionNames, setSectionNames] = useState<string[]>([DEFAULT_SECTION.name]);
   const [selectedSection, setSelectedSection] = useState(DEFAULT_SECTION.name);
+  const [playing, setPlaying] = useState(false);
+  const [frameIndex, setFrameIndex] = useState(0);
+  const [previewRow, setPreviewRow] = useState(0);
   const previewRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -71,6 +75,9 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
     setSpec(next);
     setSectionNames([DEFAULT_SECTION.name]);
     setSelectedSection(DEFAULT_SECTION.name);
+    setPlaying(false);
+    setFrameIndex(0);
+    setPreviewRow(0);
   }, [draft]);
 
   const alphaWarning = useMemo(() => {
@@ -110,6 +117,20 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
     return next;
   }, [draft, spec, alphaWarning, portraitWarning]);
 
+  const previewSection = spec?.sections.find((s) => s.name === selectedSection) ?? spec?.sections[0];
+
+  // Cycle the highlighted cell at the animation's real duration so the user
+  // can see the motion and the row spacing before saving.
+  useEffect(() => {
+    if (!playing || !previewSection) { setFrameIndex(0); return; }
+    const total = parseDurationMs(previewSection.duration) || 800;
+    const perFrame = Math.max(40, Math.floor(total / Math.max(1, previewSection.frames)));
+    const id = window.setInterval(() => {
+      setFrameIndex((current) => (current + 1) % Math.max(1, previewSection.frames));
+    }, perFrame);
+    return () => window.clearInterval(id);
+  }, [playing, previewSection?.duration, previewSection?.frames, selectedSection]);
+
   // Draw the sheet with the grid overlay so the user sees the frame boundaries.
   useEffect(() => {
     if (!draft || !spec || !previewRef.current) return;
@@ -135,11 +156,26 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
         const y = Math.round(row * spec.frameHeight * scale) + 0.5;
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.95)';
-      ctx.fillRect(0, 0, Math.max(2, spec.frameWidth * scale), Math.max(2, spec.frameHeight * scale));
+      const row = Math.min(Math.max(0, previewRow), Math.max(0, spec.rows - 1));
+      const column = Math.min(Math.max(0, frameIndex), Math.max(0, spec.columns - 1));
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.fillRect(
+        column * spec.frameWidth * scale,
+        row * spec.frameHeight * scale,
+        Math.max(2, spec.frameWidth * scale),
+        Math.max(2, spec.frameHeight * scale),
+      );
+      ctx.strokeStyle = 'rgba(56, 189, 248, 1)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(
+        column * spec.frameWidth * scale + 1,
+        row * spec.frameHeight * scale + 1,
+        Math.max(1, spec.frameWidth * scale - 2),
+        Math.max(1, spec.frameHeight * scale - 2),
+      );
     };
     img.src = draft.dataUrl;
-  }, [draft, spec]);
+  }, [draft, spec, frameIndex, previewRow]);
 
   if (!draft || !spec) return null;
 
@@ -192,6 +228,20 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
           <div className="space-y-2">
             <div className="rounded-md border border-border bg-muted/30 p-2 flex items-center justify-center min-h-[180px]">
               <canvas ref={previewRef} className="max-w-full" style={{ imageRendering: 'pixelated' }} />
+            </div>
+            <div className="flex items-center gap-2">
+              <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => setPlaying((p) => !p)}>
+                {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                {playing ? 'Pause' : 'Play'}
+              </Button>
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                Row
+                <Input
+                  type="number" min={1} max={spec.rows} value={previewRow + 1}
+                  className="w-14 h-7"
+                  onChange={(e) => { setPreviewRow(Math.min(spec.rows, Math.max(1, Number(e.target.value) || 1)) - 1); setFrameIndex(0); }}
+                />
+              </label>
             </div>
             <p className="text-[11px] text-muted-foreground break-all">{draft.fileName}</p>
             <p className="text-[11px] text-muted-foreground">{draft.width} × {draft.height}px</p>

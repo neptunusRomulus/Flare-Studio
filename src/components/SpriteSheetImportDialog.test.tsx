@@ -51,3 +51,14 @@ describe('SpriteSheetImportDialog', () => {
     expect(spec.sections.map((s: { name: string }) => s.name)).toEqual(['stance', 'walk']);
   });
 });
+
+describe('SpriteSheetImportDialog playback', () => {
+  it('toggles Play and previews the chosen direction row', () => {
+    render(<SpriteSheetImportDialog draft={draft} onCancel={vi.fn()} onConfirm={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Play/ }));
+    expect(screen.getByRole('button', { name: /Pause/ })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Row'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pause/ }));
+    expect(screen.getByRole('button', { name: /Play/ })).toBeInTheDocument();
+  });
+});

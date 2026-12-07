@@ -18,12 +18,18 @@ const STANCE_TEXT = [
   '[stance]',
   'frames=4',
   'duration=800ms',
-  'frame=7,0,10,20,30,40,15,38',
-  'frame=7,1,50,60,31,41',
-  'frame=3,0,70,80,32,42,16,39',
+  'frame=0,7,10,20,30,40,15,38',
+  'frame=1,7,50,60,31,41',
+  'frame=0,3,70,80,32,42,16,39',
   'frame=0,0,1,2,3,4',
   '[run]',
-  'frame=7,0,99,99,9,9,9,9',
+  'frame=0,7,99,99,9,9,9,9',
+].join('\n');
+
+const EIGHT_WAY_STANCE = [
+  'image=images/npcs/peasant_woman1.png',
+  '[stance]',
+  ...Array.from({ length: 8 }, (_, direction) => `frame=0,${direction},${direction * 10},0,10,10`),
 ].join('\n');
 
 const HERO_OPTIONS = [
@@ -111,6 +117,12 @@ describe('parseAnimationFrames', () => {
   it('defaults the floor point to bottom-center for frames without offsets', () => {
     const frames = parseAnimationFrames(STANCE_TEXT);
     expect(frames.get(0)?.[0]).toEqual({ x: 1, y: 2, w: 3, h: 4, ox: 1, oy: 4 });
+  });
+
+  it('keys packed stance frames by their direction field, not their frame index', () => {
+    const frames = parseAnimationFrames(EIGHT_WAY_STANCE);
+    expect([...frames.keys()].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(firstStanceFrame(frames, 5)?.x).toBe(50);
   });
 
   it('returns an empty map for text without frames', () => {

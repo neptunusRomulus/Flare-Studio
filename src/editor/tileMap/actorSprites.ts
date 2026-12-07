@@ -48,15 +48,17 @@ const HERO_LAYER_FALLBACK = ['feet', 'legs', 'hands', 'chest', 'head'];
 
 function frameFromParts(parts: number[]): SpriteFrame | null {
   if (parts.length < 6) return null;
-  const [dir, index, x, y, w, h] = parts;
-  if (![dir, index, x, y, w, h].every(Number.isFinite)) return null;
+  const [index, direction, x, y, w, h] = parts;
+  if (![index, direction, x, y, w, h].every(Number.isFinite)) return null;
+  if (!Number.isInteger(index) || index < 0) return null;
+  if (!Number.isInteger(direction) || direction < 0 || direction > 7) return null;
   if (w <= 0 || h <= 0) return null;
   const ox = parts.length >= 8 && Number.isFinite(parts[6]) ? parts[6] : Math.floor(w / 2);
   const oy = parts.length >= 8 && Number.isFinite(parts[7]) ? parts[7] : h;
   return { x, y, w, h, ox, oy };
 }
 
-/** `frame=dir,index,x,y,w,h,offsetX,offsetY` lines, keyed by direction. */
+/** `frame=index,direction,x,y,w,h,offsetX,offsetY` lines, keyed by direction. */
 export function parseAnimationFrames(text: string): Map<number, SpriteFrame[]> {
   const byDirection = new Map<number, SpriteFrame[]>();
   let section = '';
@@ -76,7 +78,7 @@ export function parseAnimationFrames(text: string): Map<number, SpriteFrame[]> {
     const parts = line.slice(6).split(',').map((p) => Number(p.trim()));
     const frame = frameFromParts(parts);
     if (!frame) continue;
-    const direction = parts[0];
+    const direction = parts[1];
     const list = byDirection.get(direction) ?? [];
     list.push(frame);
     byDirection.set(direction, list);

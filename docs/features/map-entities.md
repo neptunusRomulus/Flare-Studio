@@ -35,7 +35,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 - `src/editor/tileMap/actorSprites.ts` resolves the art: an NPC/enemy look is `properties.animations` →
   `properties.tilesetPath` → `properties.gfx`, its mod-root-relative `image=` PNG is cropped by the
-  `[stance]` frame for the placement's facing and drawn with that frame's offsets. A placement's
+  `[stance]` frame for the placement's facing and drawn with that frame's offsets. Packed frames are read
+  in engine order (`frame=index,direction,x,y,w,h,offsetX,offsetY`), so the direction field selects the
+  pose rather than acting as the frame index. A placement's
   `direction` is the engine's map-facing key and is the single source for the pawn, the instance picker
   and the exported map. Older projects may still hold the same value in `map_direction` or
   `spawn_direction`; those are legacy aliases, and an unset facing falls back to south (7). No look falls

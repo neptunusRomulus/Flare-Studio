@@ -436,11 +436,20 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     if (!obj) return;
 
     if (obj.type === 'npc' && currentProjectPath) {
+      const placementFacing =
+        propertyText(obj.properties?.direction)
+        || propertyText(obj.properties?.map_direction)
+        || propertyText(obj.properties?.spawn_direction);
       try {
         const api = window.electronAPI;
         const filePath = npcFilePath(currentProjectPath, obj);
         const text = api?.readFile ? await api.readFile(filePath) : '';
         if (text) obj = hydrateNpcObject(obj, text);
+        // Hydration replaces direction with the definition's stance direction.
+        // Stash the placement's map facing so preset save can restore it.
+        if (placementFacing) {
+          obj = { ...obj, properties: { ...(obj.properties || {}), map_direction: placementFacing } };
+        }
       } catch (err) {
         console.warn('Could not load NPC file into the editor', err);
       }
@@ -713,7 +722,20 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
         if (!ok) return;
       }
     }
-    handleUpdateObject(updated, opts);
+    if (objectDialogMode === 'preset' && updated.type === 'npc' && currentProjectPath) {
+      // A preset's direction is its stance animation; keep the placement's map
+      // facing in `direction`. The definition still receives the edited value below.
+      const placementFacing = propertyText(editingObject.properties?.map_direction);
+      const placementProperties = { ...sanitized };
+      delete placementProperties.direction;
+      delete placementProperties.map_direction;
+      delete placementProperties.spawn_direction;
+      if (placementFacing) placementProperties.direction = placementFacing;
+      handleUpdateObject({ ...updated, properties: placementProperties }, opts);
+      if (opts?.keepOpen) setEditingObject(updated);
+    } else {
+      handleUpdateObject(updated, opts);
+    }
     if (objectDialogMode === 'preset' && updated.type === 'npc' && currentProjectPath) {
       try {
         await writeNpcDefinitionsForObjects([updated], currentProjectPath);
@@ -721,7 +743,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
         console.warn('Failed to write NPC file on preset save', err);
       }
     }
-  }, [editingObject, objectDialogMode, handleUpdateObject, currentProjectPath, liveMaps]);
+  }, [editingObject, objectDialogMode, handleUpdateObject, currentProjectPath, liveMaps, setEditingObject]);
 
   const updateEditingObjectProperty = useCallback((key: string, value: string | null) => {
     setEditingObject((prev) => {

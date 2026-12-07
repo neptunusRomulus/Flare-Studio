@@ -4107,14 +4107,16 @@ export class TileMapEditor {
 
   private npcRecord(npc: MapObject): Record<string, unknown> {
     const record: Record<string, unknown> = { ...(npc.properties || {}) };
-    // map_direction is Studio's separate "facing on map"; Flare's map key is direction.
-    const mapDirection = record.map_direction;
+    // On a map placement, direction is the engine's facing key. Older Studio
+    // projects stored the same value in map_direction/spawn_direction.
+    const mapDirection =
+      record.direction != null && record.direction !== '' ? record.direction :
+      record.map_direction != null && record.map_direction !== '' ? record.map_direction :
+      record.spawn_direction != null && record.spawn_direction !== '' ? record.spawn_direction : null;
     delete record.map_direction;
     delete record.spawn_direction;
-    // A preset's direction is its stance facing, not the placement's facing; only
-    // map_direction may become the map's direction key.
-    delete record.direction;
-    if (mapDirection != null && mapDirection !== '') record.direction = mapDirection;
+    if (mapDirection != null) record.direction = mapDirection;
+    else delete record.direction;
     // Studio keeps one waypoint per line; Flare reads "x1,y1,x2,y2" from a single line.
     if (typeof record.waypoints === 'string' && record.waypoints) {
       record.waypoints = record.waypoints
@@ -4217,11 +4219,11 @@ export class TileMapEditor {
       const properties: Record<string, string | string[]> = {};
       for (const [key, value] of Object.entries(fields)) {
         if (value == null || value === '') continue;
-        // A map NPC's direction is its initial facing; keep it apart from the NPC file's stance direction.
-        if (type === 'npc' && key === 'direction') { properties.map_direction = value; continue; }
+        // On a map NPC, direction is the engine's initial facing.
+        if (type === 'npc' && key === 'direction') { properties.direction = value; continue; }
         // Old Studio map exports used spawn_direction for the same facing.
         if (type === 'npc' && key === 'spawn_direction') {
-          if (properties.map_direction == null || properties.map_direction === '') properties.map_direction = value;
+          if (properties.direction == null || properties.direction === '') properties.direction = value;
           continue;
         }
         // Enemy level is a per-placement value; the preset's base level lives in enemies/*.txt.
@@ -6047,19 +6049,18 @@ export class TileMapEditor {
         normalized.category = 'npc';
         normalized.type = 'npc';
         normalized.wander_radius = 0;
-        // JSON projects saved before 2c8655c kept an NPC placement's facing in
-        // `direction` (older Studio builds used `spawn_direction`). Move either to
-        // map_direction once; a preset's stance direction (added later by hydration)
-        // must never become the map's placement facing.
+        // On a placement, `direction` is the engine's map-facing key. Older
+        // Studio projects also kept it in map_direction or spawn_direction; promote
+        // one of those only when direction is absent, then drop the alias.
         const properties = { ...normalized.properties };
-        const hasMapDirection = properties.map_direction != null && properties.map_direction !== '';
-        const legacyDirection =
-          properties.direction != null && properties.direction !== '' ? properties.direction :
-          properties.spawn_direction != null && properties.spawn_direction !== '' ? properties.spawn_direction : null;
-        if (!hasMapDirection && legacyDirection != null) {
-          properties.map_direction = legacyDirection;
+        const preferredDirection =
+          properties.map_direction != null && properties.map_direction !== '' ? properties.map_direction :
+          properties.spawn_direction != null && properties.spawn_direction !== '' ? properties.spawn_direction :
+          properties.direction != null && properties.direction !== '' ? properties.direction : null;
+        if (preferredDirection != null) {
+          properties.direction = preferredDirection;
         }
-        delete properties.direction;
+        delete properties.map_direction;
         delete properties.spawn_direction;
         normalized.properties = properties;
       } else if (normalized.category === 'creature' || normalized.type === 'enemy') {

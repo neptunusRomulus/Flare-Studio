@@ -45,12 +45,11 @@ export function mapInstanceRecord(
 
   if (object.type === 'npc') {
     record.filename = npcFileForActor(object);
-    const mapDirection = text(props.map_direction);
+    const mapDirection = text(props.direction) || text(props.map_direction) || text(props.spawn_direction);
     delete props.map_direction;
     delete props.spawn_direction;
-    // Do not clone a preset's stance direction as the placement's map facing.
-    delete props.direction;
     if (mapDirection) props.direction = mapDirection;
+    else delete props.direction;
     const waypoints = text(props.waypoints);
     if (waypoints) props.waypoints = waypoints.split(/\r?\n/).map((p) => p.trim()).filter(Boolean).join(',');
     for (const key of keysFor('maps', 'npc') || []) {

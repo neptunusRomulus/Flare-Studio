@@ -92,6 +92,22 @@ describe('object dialog save', () => {
     expect(writeNpcDefinitionsForObjects).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the placement map facing when the preset editor saves', async () => {
+    const { result, updateMapObject } = setup();
+    window.electronAPI!.readFile = vi.fn(async () => 'name=Guard\ndirection=5\n');
+    await act(async () => { await result.current.handleEditObjectPreset(7); });
+    act(() => { result.current.updateEditingObjectProperty('direction', '2'); });
+    await act(async () => { await result.current.handleObjectDialogSave(); });
+
+    const saved = updateMapObject.mock.calls[0][1] as MapObject;
+    expect(saved.properties?.direction).toBe('0');
+    expect(saved.properties?.map_direction).toBeUndefined();
+    expect(writeNpcDefinitionsForObjects).toHaveBeenCalledWith(
+      [expect.objectContaining({ properties: expect.objectContaining({ direction: '2' }) })],
+      '/proj',
+    );
+  });
+
   it('refuses to delete a preset that still has another placement', async () => {
     const { result } = setup();
     vi.mocked(findPresetPlacements).mockResolvedValue([

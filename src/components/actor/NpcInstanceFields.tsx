@@ -65,7 +65,21 @@ export default function NpcInstanceFields({
           placeholder="e.g. 5,5;10,5;10,10" />
       </div>
 
-      <DirectionPicker value={getEditingObjectProperty('map_direction', '') || getEditingObjectProperty('spawn_direction', '')} onChange={(value) => updateEditingObjectProperty('map_direction', value)} />
+      <DirectionPicker
+        value={
+          getEditingObjectProperty('direction', '')
+          || getEditingObjectProperty('map_direction', '')
+          || getEditingObjectProperty('spawn_direction', '')
+        }
+        onChange={(value) => {
+          const properties = { ...(editingObject.properties || {}) };
+          if (value === null) delete properties.direction;
+          else properties.direction = value;
+          delete properties.map_direction;
+          delete properties.spawn_direction;
+          setEditingObject({ ...editingObject, properties });
+        }}
+      />
 
       <EnemySpawnConditionsSection
         values={values}

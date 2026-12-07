@@ -64,7 +64,6 @@ describe('npcPropertyCards from flare-game fixtures', () => {
       'status',
       'status',
       'item',
-      'facing',
       'minimap',
       'intro_voice',
       'stat',
@@ -127,15 +126,9 @@ describe('npcPropertyCards add/remove and catalog search', () => {
     expect(filterPropertyCatalog('', present).some((e) => e.kind === 'status')).toBe(true);
   });
 
-  it('facing uses the map direction key and migrates the legacy key', () => {
-    expect(patchAddProperty('facing', {})).toEqual({ map_direction: '0' });
+  it('does not offer map facing in the preset property list', () => {
     const cards = listNpcPropertyCards({ properties: { map_direction: '2', spawn_direction: '5' } });
-    const facing = cards.find((c) => c.kind === 'facing');
-    expect(facing?.values.direction).toBe('2');
-    expect(patchRemoveCard(facing!, { map_direction: '2' })).toEqual({ map_direction: null, spawn_direction: null });
-    // legacy projects still show their facing value
-    const legacy = listNpcPropertyCards({ properties: { spawn_direction: '3' } });
-    expect(legacy.find((c) => c.kind === 'facing')?.values.direction).toBe('3');
+    expect(cards.some((c) => (c.kind as string) === 'facing')).toBe(false);
   });
 
   it('waypoints card per route point and a wander radius card', () => {

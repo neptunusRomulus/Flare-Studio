@@ -15,7 +15,6 @@ export type NpcPropertyKind =
   | 'status'
   | 'item'
   | 'class'
-  | 'facing'
   | 'waypoints'
   | 'wander_radius'
   | 'minimap'
@@ -97,15 +96,6 @@ export const PROPERTY_CATALOG: PropertyCatalogEntry[] = [
     description: 'Only load this NPC for a player base class.',
     synonyms: ['class', 'sınıf', 'warrior', 'requires_class'],
     multi: true,
-  },
-  {
-    kind: 'facing',
-    category: 'map',
-    label: 'Facing on map',
-    flareKey: 'direction (map [npc] block)',
-    description: 'Which way the NPC faces when it appears on the map. Independent of the stance animation.',
-    synonyms: ['facing', 'direction', 'spawn', 'yüz', 'spawn_direction'],
-    singleton: true,
   },
   {
     kind: 'waypoints',
@@ -303,18 +293,6 @@ export function listNpcPropertyCards(input: {
     });
   });
 
-  const facing =
-    (hasProp(p, 'map_direction') && propText(p, 'map_direction')) ||
-    (hasProp(p, 'spawn_direction') ? propText(p, 'spawn_direction') : '');
-  if (facing !== '') {
-    push({
-      kind: 'facing',
-      category: 'map',
-      index: 0,
-      values: { direction: facing },
-    });
-  }
-
   const route = hasProp(p, 'waypoints') ? splitLines(propText(p, 'waypoints')) : [];
   if (hasProp(p, 'waypoints') && route.length === 0) route.push('');
   route.forEach((value, index) => {
@@ -464,8 +442,6 @@ export function patchAddProperty(
       const cur = splitMulti(propText(p, 'requires_class'));
       return { requires_class: [...cur, ''].join('\n') };
     }
-    case 'facing':
-      return { map_direction: '0' };
     case 'waypoints': {
       const cur = splitLines(propText(p, 'waypoints'));
       // Flare: a walking route replaces random wandering, so the radius is dropped.
@@ -537,8 +513,6 @@ export function patchRemoveCard(
       const next = list.filter((_, j) => j !== card.index);
       return { [key]: next.length ? next.join('\n') : null };
     }
-    case 'facing':
-      return { map_direction: null, spawn_direction: null };
     case 'waypoints': {
       const list = splitLines(propText(p, 'waypoints'));
       const next = list.filter((_, j) => j !== card.index);

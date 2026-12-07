@@ -111,7 +111,9 @@ export function hydrateNpcObject(object: MapObject, fileText: string): MapObject
   const current = { ...(object.properties || {}) } as Record<string, unknown>;
   for (const [key, value] of Object.entries(fromFile)) {
     if (key === 'name') continue;
-    if (!isPresent(current[key])) current[key] = value;
+    // The editor's stance field must show the definition's direction, not a
+    // placement's map facing; preset save keeps them separate.
+    if (key === 'direction' || !isPresent(current[key])) current[key] = value;
   }
   const name = object.name && object.name.trim() && !/^npc_/i.test(object.name) ? object.name : (fromFile.name || object.name);
   return { ...object, name, properties: current as MapObject['properties'] };

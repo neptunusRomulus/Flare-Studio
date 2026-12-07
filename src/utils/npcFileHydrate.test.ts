@@ -61,6 +61,7 @@ describe('hydrateNpcObject', () => {
     expect(out.name).toBe('Loren, Undead Trader');
     expect(out.x).toBe(3);
     expect(out.properties?.map_direction).toBe('2');
+    expect(out.properties?.direction).toBe('5');
     expect(out.properties?.vendor_ratio_buy).toBe('1.5');
     expect(out.properties?.vox_intro).toContain('zombie_phys.ogg');
   });
@@ -75,6 +76,7 @@ describe('hydrateNpcObject', () => {
     expect(out.properties?.vendor_ratio_buy).toBe('3');
     expect(out.properties?.talker).toBe('true');
     expect(out.properties?.constant_stock).toContain('2:20');
+    expect(out.properties?.direction).toBe('5');
   });
 });
 

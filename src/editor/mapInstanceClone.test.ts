@@ -33,18 +33,23 @@ const obj = (over: Partial<MapObject>): MapObject => ({
 
 describe('map instance cloning', () => {
   it('writes only map keys for an NPC instance', () => {
-    const record = mapInstanceRecord(obj({ properties: { npcFilename: 'npcs/guard.txt', map_direction: '2', waypoints: '1,1\n2,2', portrait: 'x.png' } }), 2, 3);
+    const record = mapInstanceRecord(obj({ properties: { npcFilename: 'npcs/guard.txt', direction: '2', waypoints: '1,1\n2,2', portrait: 'x.png' } }), 2, 3);
     expect(record).toMatchObject({ location: '2,3,1,1', filename: 'npcs/guard.txt', direction: '2', waypoints: '1,1,2,2' });
     expect(record.portrait).toBeUndefined();
   });
 
-  it('does not clone a preset stance direction as the map facing', () => {
+  it('keeps the placement direction as the map facing', () => {
     const record = mapInstanceRecord(obj({ properties: { npcFilename: 'npcs/guard.txt', direction: '5' } }), 2, 3);
-    expect(record.direction).toBeUndefined();
+    expect(record.direction).toBe('5');
   });
 
-  it('prefers map_direction over a hydrated preset stance direction', () => {
+  it('prefers direction over legacy map_direction', () => {
     const record = mapInstanceRecord(obj({ properties: { npcFilename: 'npcs/guard.txt', map_direction: '3', direction: '5' } }), 2, 3);
+    expect(record.direction).toBe('5');
+  });
+
+  it('promotes a legacy map_direction when direction is absent', () => {
+    const record = mapInstanceRecord(obj({ properties: { npcFilename: 'npcs/guard.txt', map_direction: '3' } }), 2, 3);
     expect(record.direction).toBe('3');
   });
 

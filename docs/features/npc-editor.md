@@ -22,9 +22,11 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   placement of that `npcs/*.txt` file. The map pawn opens the instance inspector instead, which edits only the
   placement (direction, wander radius, waypoints, spawn conditions) and never writes the preset file.
 - The instance Direction picker writes Flare's direction ids (`SW=0, W=1, NW=2, N=3, NE=4, E=5, SE=6,
-  S=7`; `src/editor/directions.ts`). A placement's facing lives in `map_direction` and is exported as the
-  map's `direction`; older `spawn_direction` values are read and migrated on load. The preset file's own
-  `direction` is its stance facing and never becomes a placement facing.
+  S=7`; `src/editor/directions.ts`) to the placement's `direction` — the engine's map-facing key. Exported
+  map blocks use that same value; legacy `map_direction`/`spawn_direction` values are read as fallbacks and
+  promoted on load. The preset file's own `direction` is its stance animation and never becomes a placement
+  facing; the preset editor labels it "Stance direction" and saving a preset leaves the placement's facing
+  untouched.
 - A placement stores `filename=npcs/<name>.txt`; its map keys are the ones Flare accepts on an NPC instance
   (`location`, `direction`, `waypoints`, `wander_radius`, `requires_*`). **Make unique** copies the preset and
   repoints just this placement. The pawn’s instance menu offers **Clone on this map** / **Clone to ▸ <map>**,

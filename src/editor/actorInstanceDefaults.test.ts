@@ -21,7 +21,7 @@ describe('presetDefaultsForNewInstance', () => {
     const source = actor({
       properties: {
         npcFilename: 'npcs/guard.txt',
-        map_direction: '4',
+        direction: '4',
         waypoints: '1,1\n2,2',
         wander_radius: '2',
         requires_item: 'key',
@@ -30,6 +30,7 @@ describe('presetDefaultsForNewInstance', () => {
     });
     const result = presetDefaultsForNewInstance(source);
     expect(result.properties).toMatchObject({ npcFilename: 'npcs/guard.txt', talker: 'true' });
+    expect(result.properties).not.toHaveProperty('direction');
     expect(result.properties).not.toHaveProperty('map_direction');
     expect(result.properties).not.toHaveProperty('waypoints');
     expect(result.properties).not.toHaveProperty('wander_radius');

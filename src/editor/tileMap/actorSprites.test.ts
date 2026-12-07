@@ -128,12 +128,13 @@ describe('firstStanceFrame', () => {
 });
 
 describe('actorDirection', () => {
-  it('uses the NPC map facing and ignores the definition stance direction', () => {
+  it('uses the placement direction, then legacy map keys', () => {
+    expect(actorDirection('npc', actor({ direction: '3' }))).toBe(3);
+    expect(actorDirection('npc', actor({ direction: 'N' }))).toBe(3);
+    expect(actorDirection('npc', actor({ direction: 'n' }))).toBe(3);
+    expect(actorDirection('npc', actor({ direction: '5', map_direction: '3' }))).toBe(5);
+    expect(actorDirection('npc', actor({ direction: 'invalid', map_direction: '6' }))).toBe(6);
     expect(actorDirection('npc', actor({ map_direction: '3' }))).toBe(3);
-    expect(actorDirection('npc', actor({ map_direction: 'N' }))).toBe(3);
-    expect(actorDirection('npc', actor({ map_direction: 'n' }))).toBe(3);
-    expect(actorDirection('npc', actor({ direction: '5' }))).toBe(7);
-    expect(actorDirection('npc', actor({ direction: '5', map_direction: 'invalid' }))).toBe(7);
     expect(actorDirection('npc', actor({ spawn_direction: '0' }))).toBe(0);
     expect(actorDirection('npc', actor({ map_direction: '3', spawn_direction: '0' }))).toBe(3);
     expect(actorDirection('npc', actor())).toBe(7);
@@ -211,7 +212,7 @@ describe('ActorSpriteLoader', () => {
       'proj/images/npcs/knight.png': 'png',
     });
     const loader = new ActorSpriteLoader(api);
-    const north = actor({ animations: 'animations/npcs/knight.txt', map_direction: '3' });
+    const north = actor({ animations: 'animations/npcs/knight.txt', direction: '3' });
     const south = actor({ animations: 'animations/npcs/knight.txt' });
 
     expect(loader.getActor('npc', north, 'proj', () => undefined)).toBeNull();

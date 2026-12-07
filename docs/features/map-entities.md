@@ -35,13 +35,15 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 - `src/editor/tileMap/actorSprites.ts` resolves the art: an NPC/enemy look is `properties.animations` →
   `properties.tilesetPath` → `properties.gfx`, its mod-root-relative `image=` PNG is cropped by the
-  `[stance]` frame for the placement's facing and drawn with that frame's offsets. An NPC faces its
-  `map_direction`, an enemy its `direction`, and an unset facing falls back to south (7). No look falls
+  `[stance]` frame for the placement's facing and drawn with that frame's offsets. A placement's
+  `direction` is the engine's map-facing key and is the single source for the pawn, the instance picker
+  and the exported map. Older projects may still hold the same value in `map_direction` or
+  `spawn_direction`; those are fallbacks only, and an unset facing falls back to south (7). No look falls
   back to the installed fantasycore defaults (`peasant_man1`, `goblin`).
-- JSON map projects saved before the `map_direction` split migrate a placement's `direction` (or older
-  Studio `spawn_direction`) to `map_direction` once on load; when both exist `map_direction` wins and the
-  leaked preset stance `direction` is dropped. This keeps a legacy placement's facing while never
-  exporting a preset stance.
+- On load, a legacy `map_direction`/`spawn_direction` is promoted to `direction` only when `direction` is
+  absent, then the alias is dropped. A preset's stance `direction` is definition metadata, not placement
+  facing: the preset editor no longer offers a "Facing on map" card, and saving a preset does not
+  overwrite the placement's `direction`.
 - The hero is composed from the installed Flare's `engine/hero_options.txt` (option 0 gives base and head) and
   `engine/hero_layers.txt` (draw order for `S`), reading `animations/avatar/<base>/<part>.txt`; parts draw in
   layer order at their own frame offsets.

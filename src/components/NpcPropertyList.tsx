@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import DirectionField from '@/components/DirectionField';
 import { FolderOpen, Search, X } from 'lucide-react';
 import SearchablePalette from '@/components/ui/searchable-palette';
 import ChoicePopover, { type ChoiceOption } from '@/components/ui/choice-popover';
@@ -459,17 +458,6 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
               const key = card.polarity === 'have_not' ? 'requires_not_class' : 'requires_class';
               applyPatch(patchListValue(key, card.index, value, editingObject.properties));
             })}
-          </CardShell>
-        );
-      case 'facing':
-        return (
-          <CardShell key={card.id} tip={tipText} onRemove={() => remove(card)}>
-            <span className="w-full">Facing on map</span>
-            <DirectionField
-              value={card.values.direction}
-              onChange={(value) => setProp('map_direction', value)}
-              label=""
-            />
           </CardShell>
         );
       case 'waypoints':

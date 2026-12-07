@@ -62,39 +62,40 @@ describe('NPC map direction export', () => {
     const editor = new TileMapEditor(canvasWithFakeContext());
     editor.loadFlareMapTxt(MAP_WITH_DIRECTION);
     const npc = editor.getMapObjects().find((object) => object.type === 'npc')!;
-    expect(npc.properties.map_direction).toBe('3');
+    expect(npc.properties.direction).toBe('3');
+    expect(npc.properties.map_direction).toBeUndefined();
 
     expect(npcBlock(editor.generateFlareMapTxt({ mapName: 'Direction test' }))).toContain('direction=3');
   });
 
-  it('does not export a preset stance direction as the map facing', () => {
+  it('exports the placement direction instead of dropping it', () => {
     const editor = new TileMapEditor(canvasWithFakeContext());
     editor.loadFlareMapTxt(MAP_WITHOUT_DIRECTION);
     const npc = editor.getMapObjects().find((object) => object.type === 'npc')!;
 
-    // Hydrating a preset copies its stance direction onto the placement object.
     editor.updateMapObject(npc.id, { properties: { ...npc.properties, direction: '5' } });
 
-    expect(npcBlock(editor.generateFlareMapTxt({ mapName: 'Direction test' }))).not.toContain('direction=');
+    expect(npcBlock(editor.generateFlareMapTxt({ mapName: 'Direction test' }))).toContain('direction=5');
   });
 
   it('imports an old Studio spawn_direction as the placement facing', () => {
     const editor = new TileMapEditor(canvasWithFakeContext());
     editor.loadFlareMapTxt(MAP_WITH_SPAWN_DIRECTION);
     const npc = editor.getMapObjects().find((object) => object.type === 'npc')!;
-    expect(npc.properties.map_direction).toBe('0');
+    expect(npc.properties.direction).toBe('0');
+    expect(npc.properties.spawn_direction).toBeUndefined();
 
     const block = npcBlock(editor.generateFlareMapTxt({ mapName: 'Direction test' }));
     expect(block).toContain('direction=0');
     expect(block).not.toContain('spawn_direction');
   });
 
-  it('prefers map_direction over a hydrated preset stance direction', () => {
+  it('prefers placement direction over legacy map_direction', () => {
     const editor = new TileMapEditor(canvasWithFakeContext());
     editor.loadFlareMapTxt(MAP_WITH_DIRECTION);
     const npc = editor.getMapObjects().find((object) => object.type === 'npc')!;
 
-    editor.updateMapObject(npc.id, { properties: { ...npc.properties, direction: '5' } });
+    editor.updateMapObject(npc.id, { properties: { ...npc.properties, map_direction: '5' } });
 
     const block = npcBlock(editor.generateFlareMapTxt({ mapName: 'Direction test' }));
     expect(block).toContain('direction=3');
@@ -122,33 +123,42 @@ describe('legacy JSON NPC facing', () => {
     };
   }
 
-  it('migrates a pre-split placement direction to map_direction', () => {
+  it('keeps a pre-split placement direction as the map facing', () => {
     const editor = new TileMapEditor(canvasWithFakeContext());
     editor.loadProjectData(legacyProject({ direction: '3' }));
 
     const npc = editor.getMapObjects().find((object) => object.type === 'npc')!;
-    expect(npc.properties.map_direction).toBe('3');
-    expect(npc.properties.direction).toBeUndefined();
+    expect(npc.properties.direction).toBe('3');
+    expect(npc.properties.map_direction).toBeUndefined();
     expect(npcBlock(editor.generateFlareMapTxt({ mapName: 'Legacy direction' }))).toContain('direction=3');
   });
 
-  it('migrates an old Studio spawn_direction to map_direction', () => {
+  it('promotes an old Studio spawn_direction to direction', () => {
     const editor = new TileMapEditor(canvasWithFakeContext());
     editor.loadProjectData(legacyProject({ spawn_direction: '0' }));
 
     const npc = editor.getMapObjects().find((object) => object.type === 'npc')!;
-    expect(npc.properties.map_direction).toBe('0');
+    expect(npc.properties.direction).toBe('0');
     expect(npc.properties.spawn_direction).toBeUndefined();
     expect(npcBlock(editor.generateFlareMapTxt({ mapName: 'Legacy direction' }))).toContain('direction=0');
   });
 
-  it('drops a leaked preset stance when map_direction already exists', () => {
+  it('promotes map_direction only when direction is absent', () => {
+    const editor = new TileMapEditor(canvasWithFakeContext());
+    editor.loadProjectData(legacyProject({ map_direction: '3' }));
+
+    const npc = editor.getMapObjects().find((object) => object.type === 'npc')!;
+    expect(npc.properties.direction).toBe('3');
+    expect(npc.properties.map_direction).toBeUndefined();
+  });
+
+  it('prefers a legacy map_direction over a leaked stance direction', () => {
     const editor = new TileMapEditor(canvasWithFakeContext());
     editor.loadProjectData(legacyProject({ map_direction: '3', direction: '5' }));
 
     const npc = editor.getMapObjects().find((object) => object.type === 'npc')!;
-    expect(npc.properties.map_direction).toBe('3');
-    expect(npc.properties.direction).toBeUndefined();
+    expect(npc.properties.direction).toBe('3');
+    expect(npc.properties.map_direction).toBeUndefined();
     const block = npcBlock(editor.generateFlareMapTxt({ mapName: 'Legacy direction' }));
     expect(block).toContain('direction=3');
     expect(block).not.toContain('direction=5');

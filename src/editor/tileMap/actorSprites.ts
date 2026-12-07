@@ -168,17 +168,20 @@ export function actorLookPath(object: MapObject): string | null {
 }
 
 /**
- * The direction a map pawn faces. NPC placements keep their facing in
- * map_direction (a map file's direction key is imported there); an NPC's
- * direction property is the preset's stance direction and must not leak into
- * the map. Enemies keep their placement facing in direction.
+ * The direction a map pawn faces. On a placement, `direction` is the engine's
+ * map-facing key (Flare's [npc]/[enemy] direction). Older Studio projects kept
+ * the same value in map_direction or spawn_direction, so those remain fallbacks.
  */
 export function actorDirection(kind: 'npc' | 'enemy', object: MapObject): number {
   const properties = (object.properties || {}) as Record<string, unknown>;
-  const raw = kind === 'npc'
-    ? (properties.map_direction != null && properties.map_direction !== '' ? properties.map_direction : properties.spawn_direction)
-    : properties.direction;
-  return directionNumber(raw) ?? SOUTH_DIRECTION;
+  const candidates = kind === 'npc'
+    ? [properties.direction, properties.map_direction, properties.spawn_direction]
+    : [properties.direction];
+  for (const candidate of candidates) {
+    const direction = directionNumber(candidate);
+    if (direction != null) return direction;
+  }
+  return SOUTH_DIRECTION;
 }
 
 export interface ActorSpriteApi<TImage> {

@@ -2,6 +2,7 @@ import type { MapObject } from '@/types';
 
 /** Map-level keys that make one placement different from another. */
 const NPC_INSTANCE_PROPERTY_KEYS = [
+  'direction',
   'map_direction',
   'spawn_direction',
   'waypoints',

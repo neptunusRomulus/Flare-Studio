@@ -4,6 +4,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import SpriteSheetImportDialog, { type SpriteSheetDraft } from './SpriteSheetImportDialog';
 
+const pngHeader = (colorType: number) => {
+  const bytes = [137, 80, 78, 71, 13, 10, 26, 10, ...Array(17).fill(0), colorType];
+  return `data:image/png;base64,${btoa(String.fromCharCode(...bytes))}`;
+};
+
+const templateDraft: SpriteSheetDraft = {
+  kind: 'npc',
+  sourcePath: '/tmp/flare-actor-standard.png',
+  dataUrl: pngHeader(6),
+  width: 768,
+  height: 512,
+  fileName: 'flare-actor-standard.png',
+  projectPath: '/proj',
+};
+
 const draft: SpriteSheetDraft = {
   kind: 'enemy',
   sourcePath: '/tmp/goblin.png',
@@ -40,6 +55,25 @@ describe('SpriteSheetImportDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Import$/i }));
     expect(onConfirm).not.toHaveBeenCalled();
     expect(screen.getByText(/Grid is 256px wide/)).toBeInTheDocument();
+  });
+
+  it('detects the Standard template and imports its fixed layout', () => {
+    const onConfirm = vi.fn();
+    render(<SpriteSheetImportDialog draft={templateDraft} onCancel={vi.fn()} onConfirm={onConfirm} />);
+    expect(screen.getByText(/Matches the Standard/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Frame W')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Import$/i }));
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({
+      frameWidth: 64,
+      frameHeight: 64,
+      columns: 12,
+      rows: 8,
+      offsetX: 32,
+      offsetY: 58,
+    }));
+    const sections = onConfirm.mock.calls[0][0].sections;
+    expect(sections.map((section: { name: string; startColumn: number; frames: number }) => [section.name, section.startColumn, section.frames]))
+      .toEqual([['stance', 0, 4], ['walk', 4, 8]]);
   });
 
   it('adds the walk section when the user checks it', () => {

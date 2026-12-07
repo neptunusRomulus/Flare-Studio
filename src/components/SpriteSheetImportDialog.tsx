@@ -2,15 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { AlertTriangle, Check, Pause, Play } from 'lucide-react';
+import { AlertTriangle, Check, Download, Pause, Play } from 'lucide-react';
 import {
+  ACTOR_TEMPLATE_CELL,
   ANIMATION_SECTION_NAMES,
   DEFAULT_SECTION,
+  checkActorTemplate,
   imageFormatError,
   parseSpriteSheetSpec,
   pngColorType,
   portraitRectWarning,
   validateSpriteSheet,
+  type ActorTemplate,
   type SpriteSheetSectionSpec,
   type SpriteSheetSpec,
 } from '@/editor/spriteSheet';
@@ -59,7 +62,19 @@ const initialSpec = (draft: SpriteSheetDraft): SpriteSheetSpec => {
   };
 };
 
-/** Import dialog for a packed sprite sheet: explicit grid, preview, validation. */
+/** The published template layout, anchored on the feet dot drawn at cell bottom − 6 px. */
+const templateSpec = (draft: SpriteSheetDraft, template: ActorTemplate): SpriteSheetSpec => ({
+  image: `${draft.kind === 'npc' ? 'images/npcs' : 'images/enemies'}/${draft.fileName}`,
+  frameWidth: ACTOR_TEMPLATE_CELL,
+  frameHeight: ACTOR_TEMPLATE_CELL,
+  columns: template.width / ACTOR_TEMPLATE_CELL,
+  rows: 8,
+  offsetX: ACTOR_TEMPLATE_CELL / 2,
+  offsetY: ACTOR_TEMPLATE_CELL - 6,
+  sections: template.sections.map((section) => ({ ...section })),
+});
+
+/** Import dialog for a packed sprite sheet: template check, explicit grid, preview, validation. */
 const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
   const [spec, setSpec] = useState<SpriteSheetSpec | null>(null);
   const [sectionNames, setSectionNames] = useState<string[]>([DEFAULT_SECTION.name]);
@@ -67,18 +82,22 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
   const [playing, setPlaying] = useState(false);
   const [frameIndex, setFrameIndex] = useState(0);
   const [previewRow, setPreviewRow] = useState(0);
+  const [advanced, setAdvanced] = useState(false);
   const previewRef = useRef<HTMLCanvasElement | null>(null);
+  const templateCheck = useMemo(() => (draft ? checkActorTemplate(draft) : null), [draft]);
+  const template = templateCheck?.template ?? null;
 
   useEffect(() => {
     if (!draft) { setSpec(null); return; }
-    const next = initialSpec(draft);
+    const next = template ? templateSpec(draft, template) : initialSpec(draft);
     setSpec(next);
-    setSectionNames([DEFAULT_SECTION.name]);
-    setSelectedSection(DEFAULT_SECTION.name);
+    setSectionNames(next.sections.map((section) => section.name));
+    setSelectedSection(next.sections[0]?.name ?? DEFAULT_SECTION.name);
+    setAdvanced(false);
     setPlaying(false);
     setFrameIndex(0);
     setPreviewRow(0);
-  }, [draft]);
+  }, [draft, template]);
 
   const alphaWarning = useMemo(() => {
     if (!draft) return null;
@@ -104,18 +123,20 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
 
   const errors = useMemo(() => {
     if (!draft || !spec) return [];
+    if (template && !advanced) return templateCheck?.errors ?? [];
     const next = [...validateSpriteSheet(spec, draft).errors];
     if (imageFormatError(draft.fileName)) next.push('Pick a PNG file with transparency.');
     return next;
-  }, [draft, spec]);
+  }, [draft, spec, template, advanced, templateCheck]);
 
   const warnings = useMemo(() => {
     if (!draft || !spec) return [];
+    if (template && !advanced) return templateCheck?.warnings ?? [];
     const next = [...validateSpriteSheet(spec, draft).warnings];
     if (alphaWarning) next.push(alphaWarning);
     if (portraitWarning) next.push(portraitWarning);
     return next;
-  }, [draft, spec, alphaWarning, portraitWarning]);
+  }, [draft, spec, template, advanced, templateCheck, alphaWarning, portraitWarning]);
 
   const previewSection = spec?.sections.find((s) => s.name === selectedSection) ?? spec?.sections[0];
 
@@ -187,14 +208,20 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
     setSectionNames(ordered);
     setSpec((current) => {
       if (!current) return current;
-      const sections: SpriteSheetSectionSpec[] = ordered.map((sectionName) => (
-        current.sections.find((s) => s.name === sectionName) ?? {
+      const sections: SpriteSheetSectionSpec[] = ordered.map((sectionName, index) => {
+        const existing = current.sections.find((s) => s.name === sectionName);
+        if (existing) return existing;
+        const startColumn = ordered.slice(0, index).reduce((sum, name) => (
+          sum + (current.sections.find((s) => s.name === name)?.frames ?? 0)
+        ), 0);
+        return {
           name: sectionName,
+          startColumn,
           frames: current.columns,
           duration: DEFAULT_SECTION.duration,
           type: sectionName === 'walk' ? 'looped' : DEFAULT_SECTION.type,
-        }
-      ));
+        };
+      });
       return { ...current, sections };
     });
     if (!ordered.includes(selectedSection)) setSelectedSection(ordered[0] || DEFAULT_SECTION.name);
@@ -248,7 +275,30 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
             {duplicateWarning ? <p className="text-[11px] text-muted-foreground">{duplicateWarning}</p> : null}
           </div>
 
+          {template && !advanced ? (
+            <div className="space-y-3">
+              <div className="rounded-md border border-emerald-500/40 bg-emerald-500/5 p-3 space-y-1.5 text-xs">
+                <p className="flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
+                  <Check className="w-3.5 h-3.5" /> Matches the {template.label} template
+                </p>
+                <p className="text-muted-foreground">
+                  {spec.columns} columns × 8 rows, {ACTOR_TEMPLATE_CELL}×{ACTOR_TEMPLATE_CELL} px.
+                  {' '}
+                  {template.sections.map((section) => `${section.name} ${section.startColumn! + 1}–${section.startColumn! + section.frames}`).join(', ')}.
+                </p>
+                <p className="text-muted-foreground">Nothing to fill in — the grid and the animations are already correct.</p>
+              </div>
+              <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setAdvanced(true)}>
+                Advanced grid
+              </Button>
+            </div>
+          ) : (
           <div className="space-y-3">
+            {template ? (
+              <button type="button" className="text-xs text-primary underline underline-offset-2" onClick={() => setAdvanced(false)}>
+                Back to the {template.label} layout
+              </button>
+            ) : null}
             <div className="grid grid-cols-4 gap-2">
               <label className="space-y-1 text-xs">Frame W
                 <Input type="number" min={1} value={spec.frameWidth} onChange={(e) => update({ frameWidth: Math.max(1, Number(e.target.value) || 1) })} />
@@ -306,6 +356,7 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
               </div>
             ) : null}
           </div>
+          )}
         </div>
 
         {errors.length > 0 || warnings.length > 0 ? (
@@ -323,7 +374,14 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
           </div>
         ) : null}
 
-        <DialogFooter>
+        <DialogFooter className="sm:justify-between">
+          <div className="mr-auto flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+            <Download className="w-3 h-3" />
+            <span>Template:</span>
+            <a className="underline underline-offset-2 hover:text-foreground" href="/templates/flare-actor-starter.png" download>Starter</a>
+            <a className="underline underline-offset-2 hover:text-foreground" href="/templates/flare-actor-standard.png" download>Standard</a>
+            <a className="underline underline-offset-2 hover:text-foreground" href="/templates/flare-actor-standard-guide.png" target="_blank" rel="noreferrer">Guide</a>
+          </div>
           <Button variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
           <Button
             size="sm"

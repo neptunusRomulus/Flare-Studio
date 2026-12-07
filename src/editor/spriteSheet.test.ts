@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkActorTemplate,
   buildSpriteSheetAnimationText,
   frameRectAt,
   normalizeSection,
@@ -11,6 +12,11 @@ import {
   type SpriteSheetSpec,
 } from './spriteSheet';
 import { parseAnimationFile } from './animationFile';
+
+const pngHeader = (colorType: number) => {
+  const bytes = [137, 80, 78, 71, 13, 10, 26, 10, ...Array(17).fill(0), colorType];
+  return `data:image/png;base64,${btoa(String.fromCharCode(...bytes))}`;
+};
 
 const spec: SpriteSheetSpec = {
   image: 'images/enemies/goblin.png',
@@ -140,5 +146,38 @@ describe('generated animation vs the Studio animation parser', () => {
     expect(parsed.sections[0].packed[0]).toMatchObject({ index: '0', direction: '0', x: '0', y: '0', w: '32', h: '48' });
     expect(parsed.sections[0].packed[9]).toMatchObject({ index: '1', direction: '1', x: '32', y: '48' });
     expect(parsed.sections[1].packed).toHaveLength(24);
+  });
+
+  it('uses the section start column when writing packed frames', () => {
+    const text = buildSpriteSheetAnimationText({
+      ...spec,
+      columns: 12,
+      sections: [
+        { name: 'stance', startColumn: 0, frames: 4, duration: '800ms', type: 'looped' },
+        { name: 'walk', startColumn: 4, frames: 8, duration: '800ms', type: 'looped' },
+      ],
+    });
+    expect(text).toContain('[walk]');
+    expect(text).toContain('frame=0,0,128,0,32,32,16,30');
+    expect(text).toContain('frame=7,7,352,224,32,32,16,30');
+  });
+
+  it('recognises the published templates and their starting columns', () => {
+    const standard = checkActorTemplate({ width: 768, height: 512, dataUrl: pngHeader(6), fileName: 'flare-actor-standard.png' });
+    expect(standard.ok).toBe(true);
+    expect(standard.template?.id).toBe('standard');
+    expect(standard.template?.sections.map((section) => section.startColumn)).toEqual([0, 4]);
+
+    const starter = checkActorTemplate({ width: 256, height: 512, dataUrl: pngHeader(6), fileName: 'flare-actor-starter.png' });
+    expect(starter.ok).toBe(true);
+    expect(starter.template?.id).toBe('starter');
+    expect(starter.warnings.join(' ')).toContain('only standing is used');
+  });
+
+  it('blocks a template check on wrong height, no alpha and non-PNG files', () => {
+    expect(checkActorTemplate({ width: 768, height: 384, dataUrl: pngHeader(6) }).errors.join(' ')).toContain('512px tall');
+    expect(checkActorTemplate({ width: 768, height: 512, dataUrl: pngHeader(2) }).errors.join(' ')).toContain('no transparency');
+    expect(checkActorTemplate({ width: 768, height: 512, dataUrl: 'data:image/jpeg;base64,AAAA' }).errors.join(' ')).toContain('not a PNG');
+    expect(checkActorTemplate({ width: 800, height: 512, dataUrl: pngHeader(6) }).errors.join(' ')).toContain('multiple of 64px');
   });
 });

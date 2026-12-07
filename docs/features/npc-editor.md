@@ -42,11 +42,17 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   a reserved gear opens the Role center (Dialogue / Shop / Quest).
 - Look thumbnails crop the animation's first `[stance]` frame (`frame=index,direction,x,y,w,h`), so the picker
   shows one sprite instead of the packed sheet; portrait entries are single images. **Import sprite sheet**
-  opens a grid step (frame width/height, frames, 8-direction rows, anchor, and the `[stance]`/`[walk]`/`[attack]`
-  sections it fills) with a live grid preview; **Play** cycles the selected row at the animation's duration, and a Row field previews each direction before saving. The confirmed grid is stored as `spriteSheet` and, on save,
-  writes packed `frame=` lines for every frame and direction. The dialog warns about non-PNG files, missing
-  alpha, a grid that overflows the image, and unused image space; importing a portrait warns when its size
-  differs from the installed mod's talker rectangle. There is no auto-detect for dimensions or frames.
+  checks the PNG against the published templates first (`public/templates/TEMPLATE.md`): **Starter** is 8 rows
+  × 4 columns of 64×64 cells (`stance` columns 1–4) and **Standard** is 8 × 12 (`stance` 1–4, `walk` 5–12).
+  A matching sheet needs no grid input — the dialog shows the matched layout, its download links, and imports
+  it with the correct per-section `startColumn`. Any other size opens the Advanced grid (frame width/height,
+  frames, rows, anchor, and the `[stance]`/`[walk]`/`[attack]` sections), with a live preview; **Play** cycles
+  the selected row at the animation's duration, and a Row field previews each direction before saving. The
+  confirmed grid is stored as `spriteSheet` and, on save, writes packed `frame=` lines for every frame and
+  direction. The dialog warns about non-PNG files, missing alpha, a sheet that is not 512 px tall or not a
+  multiple of 64 px wide, a grid that overflows the image, and unused image space; importing a portrait warns
+  when its size differs from the installed mod's talker rectangle. There is no dimension auto-detect: the
+  template check is exact, everything else is typed.
 - Properties list shows only what is set; new keys go through the searchable Add property palette (synonym
   search). Project-backed values get a small search button beside the field and pick from the project's own
   statuses, items, classes, sounds, NPC files, stats and effects. Raw Flare keys belong in Tooltips only.

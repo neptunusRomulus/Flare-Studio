@@ -12,6 +12,8 @@ export type SpriteSheetSectionSpec = {
   name: string;
   /** Frames per direction (columns actually used). */
   frames: number;
+  /** First sheet column this section uses (template layout: stance 0, walk 4). */
+  startColumn?: number;
   /** Engine duration string, e.g. `800ms` or `1s`. */
   duration: string;
   /** Engine animation type, e.g. `looped`, `back_forth`, `on_once`. */
@@ -76,6 +78,7 @@ export function normalizeSection(value: unknown): SpriteSheetSectionSpec | null 
   const type = /^[a-z][a-z_]*$/.test(rawType) ? rawType : DEFAULT_SECTION.type;
   return {
     name,
+    startColumn: clampInt(raw.startColumn, 0, 63, 0),
     frames: clampInt(raw.frames, 1, 64, DEFAULT_SECTION.frames),
     duration,
     type,
@@ -140,10 +143,11 @@ export function buildSpriteSheetAnimationText(spec: SpriteSheetSpec): string {
     lines.push(`frames=${section.frames}`);
     lines.push(`duration=${section.duration}`);
     lines.push(`type=${section.type}`);
+    const start = section.startColumn ?? 0;
     for (let frame = 0; frame < section.frames; frame += 1) {
       for (let row = 0; row < s.rows; row += 1) {
         lines.push(
-          `frame=${frame},${row},${frame * s.frameWidth},${row * s.frameHeight},` +
+          `frame=${frame},${row},${(start + frame) * s.frameWidth},${row * s.frameHeight},` +
           `${s.frameWidth},${s.frameHeight},${s.offsetX},${s.offsetY}`
         );
       }
@@ -241,4 +245,86 @@ export async function readImageDimensions(dataUrl: string): Promise<{ width: num
     image.onerror = () => resolve(null);
     image.src = dataUrl;
   });
+}
+
+/** Fixed actor-sheet layout published as the beginner template. */
+export const ACTOR_TEMPLATE_CELL = 64;
+export const ACTOR_TEMPLATE_ROWS = 8;
+export const ACTOR_TEMPLATE_HEIGHT = ACTOR_TEMPLATE_CELL * ACTOR_TEMPLATE_ROWS; // 512
+
+export type ActorTemplateId = 'starter' | 'standard';
+
+export type ActorTemplate = {
+  id: ActorTemplateId;
+  label: string;
+  width: number;
+  height: number;
+  sections: SpriteSheetSectionSpec[];
+};
+
+const templateSections = (withWalk: boolean): SpriteSheetSectionSpec[] => [
+  { name: 'stance', startColumn: 0, frames: 4, duration: '800ms', type: 'looped' },
+  ...(withWalk ? [{ name: 'walk', startColumn: 4, frames: 8, duration: '800ms', type: 'looped' } as SpriteSheetSectionSpec] : []),
+];
+
+export const ACTOR_TEMPLATES: ActorTemplate[] = [
+  { id: 'starter', label: 'Starter — standing only', width: 256, height: 512, sections: templateSections(false) },
+  { id: 'standard', label: 'Standard — standing + walking', width: 768, height: 512, sections: templateSections(true) },
+];
+
+/** The template whose exact dimensions match, or null for a custom sheet. */
+export function actorTemplateForSize(width: number, height: number): ActorTemplate | null {
+  return ACTOR_TEMPLATES.find((t) => t.width === width && t.height === height) ?? null;
+}
+
+export type ActorTemplateCheck = {
+  template: ActorTemplate | null;
+  errors: string[];
+  warnings: string[];
+  ok: boolean;
+};
+
+/**
+ * Verify a PNG against the published template. Plain-language messages only:
+ * this is the first screen a beginner sees.
+ */
+export function checkActorTemplate(input: {
+  width: number;
+  height: number;
+  fileName?: string;
+  dataUrl: string;
+}): ActorTemplateCheck {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  if (!isPngDataUrl(input.dataUrl)) {
+    errors.push('This file is not a PNG. Export the sheet as a PNG with a transparent background.');
+  } else {
+    const type = pngColorType(input.dataUrl);
+    if (type === 0 || type === 2) {
+      errors.push('This PNG has no transparency. The empty space around the character would show as a black box in game.');
+    }
+  }
+  if (input.height !== ACTOR_TEMPLATE_HEIGHT) {
+    errors.push(
+      `Template sheets are ${ACTOR_TEMPLATE_HEIGHT}px tall — 8 rows of ${ACTOR_TEMPLATE_CELL}px. ` +
+      `This one is ${input.height}px tall.`
+    );
+  }
+  if (input.width % ACTOR_TEMPLATE_CELL !== 0) {
+    errors.push(
+      `Each frame must be ${ACTOR_TEMPLATE_CELL}px wide, so the sheet width must be a multiple of ` +
+      `${ACTOR_TEMPLATE_CELL}px. This one is ${input.width}px wide.`
+    );
+  }
+  const template = actorTemplateForSize(input.width, input.height);
+  if (!template && input.height === ACTOR_TEMPLATE_HEIGHT && input.width % ACTOR_TEMPLATE_CELL === 0) {
+    warnings.push(
+      `This is a ${input.width / ACTOR_TEMPLATE_CELL}-frame-wide custom sheet. ` +
+      'Use the Advanced grid to say which columns are which animation.'
+    );
+  }
+  if (template?.id === 'starter') {
+    warnings.push('Starter sheet: only standing is used. Add walking later with the Standard template.');
+  }
+  return { template, errors, warnings, ok: errors.length === 0 };
 }

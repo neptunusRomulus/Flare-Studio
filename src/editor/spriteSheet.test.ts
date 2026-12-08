@@ -167,6 +167,7 @@ describe('generated animation vs the Studio animation parser', () => {
     expect(standard.ok).toBe(true);
     expect(standard.template?.id).toBe('standard');
     expect(standard.template?.sections.map((section) => section.startColumn)).toEqual([0, 4]);
+    expect(standard.template?.sections.map((section) => section.name)).toEqual(['stance', 'run']);
 
     const starter = checkActorTemplate({ width: 256, height: 512, dataUrl: pngHeader(6), fileName: 'flare-actor-starter.png' });
     expect(starter.ok).toBe(true);

@@ -8,11 +8,11 @@
  */
 
 export type SpriteSheetSectionSpec = {
-  /** Engine animation section, e.g. `stance`, `walk`, `attack`. */
+  /** Engine animation section, e.g. `stance`, `run`, `swing`. */
   name: string;
   /** Frames per direction (columns actually used). */
   frames: number;
-  /** First sheet column this section uses (template layout: stance 0, walk 4). */
+  /** First sheet column this section uses (template layout: stance 0, run 4). */
   startColumn?: number;
   /** Engine duration string, e.g. `800ms` or `1s`. */
   duration: string;
@@ -264,7 +264,7 @@ export type ActorTemplate = {
 
 const templateSections = (withWalk: boolean): SpriteSheetSectionSpec[] => [
   { name: 'stance', startColumn: 0, frames: 4, duration: '800ms', type: 'looped' },
-  ...(withWalk ? [{ name: 'walk', startColumn: 4, frames: 8, duration: '800ms', type: 'looped' } as SpriteSheetSectionSpec] : []),
+  ...(withWalk ? [{ name: 'run', startColumn: 4, frames: 8, duration: '800ms', type: 'looped' } as SpriteSheetSectionSpec] : []),
 ];
 
 export const ACTOR_TEMPLATES: ActorTemplate[] = [

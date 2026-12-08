@@ -73,7 +73,7 @@ describe('SpriteSheetImportDialog', () => {
     }));
     const sections = onConfirm.mock.calls[0][0].sections;
     expect(sections.map((section: { name: string; startColumn: number; frames: number }) => [section.name, section.startColumn, section.frames]))
-      .toEqual([['stance', 0, 4], ['walk', 4, 8]]);
+      .toEqual([['stance', 0, 4], ['run', 4, 8]]);
   });
 
   it('adds the walk section when the user checks it', () => {

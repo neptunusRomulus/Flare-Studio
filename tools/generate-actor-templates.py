@@ -126,7 +126,7 @@ def guide(columns: int, sections: list[tuple[str, int, int, tuple[int, int, int,
 
     legend = [
         ("Row = which way the character faces (1 left → 5 right; 3 up/away, 7 down/toward you)", ACCENT),
-        ("Column = animation step. Stance columns 1–4; walk columns 5–12 on the Standard sheet.", ACCENT),
+        ("Column = animation step. Stance columns 1–4; run (walking) columns 5–12 on the Standard sheet.", ACCENT),
         ("Red dot = feet anchor: keep the feet on it in every frame, never auto-crop frames.", RED),
         ("Export a PNG with transparency; one cell = 64 × 64 px; sheet = 64 × columns wide.", MUTED),
     ]
@@ -142,7 +142,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     layouts = [
         ("starter", 4, [("stance", 0, 4, ACCENT)]),
-        ("standard", 12, [("stance", 0, 4, ACCENT), ("walk", 4, 8, WALK)]),
+        ("standard", 12, [("stance", 0, 4, ACCENT), ("run", 4, 8, WALK)]),
     ]
     for name, columns, sections in layouts:
         clean_sheet(columns).save(OUT / f"flare-actor-{name}.png")

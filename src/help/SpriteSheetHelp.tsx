@@ -28,7 +28,7 @@ const SpriteSheetHelp = () => (
   <div className="space-y-4 text-sm leading-relaxed">
     <p className="text-muted-foreground">
       You only need one PNG per actor. Rows are directions, columns are animation frames, and each cell is
-      64 × 64 px. Start from a template, draw over it, and keep the feet on the red dot. Studio writes the
+      64 × 64 px. Draw to this layout and keep the feet on the red dot. Studio writes the
       animation file for you on import — you never edit it by hand.
     </p>
 
@@ -117,7 +117,7 @@ const SpriteSheetHelp = () => (
     <section className="space-y-2">
       <h4 className="font-semibold">Steps</h4>
       <ol className="list-decimal space-y-1 pl-5 text-xs">
-        <li>Start from the Starter (standing) or Standard (standing + running) template shown above.</li>
+        <li>Draw the sheet to the layout above: 8 rows, 64 × 64 px cells, 4 stance columns.</li>
         <li>Draw one direction per row, one frame per column; keep the feet on the red dot.</li>
         <li>Export a transparent PNG at exactly 256×512 or 768×512.</li>
         <li>Appearance → Import sprite sheet → pick the PNG → check the preview → Save.</li>

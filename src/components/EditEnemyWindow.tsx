@@ -27,6 +27,8 @@ import { askConfirm } from '@/components/ui/inline-confirm';
 import { renameIfNameChanged, uniqueSlugFromName } from '@/editor/identityFromName';
 import { loadProjectTextMap } from '@/editor/projectFiles';
 import { useToast } from '@/hooks/use-toast';
+import { ToastAction } from '@/components/ui/toast';
+import { requestHelpTopic } from '@/help/helpRequest';
 import useItems from '@/hooks/useItems';
 import { normalizeItemsForState } from '@/utils/items';
 import { useDraggableResizable } from '@/hooks/useDraggableResizable';
@@ -55,6 +57,12 @@ import {
   parseLootTableText,
   type LootRow,
 } from '@/editor/lootChance';
+
+const sheetGuideAction = (
+  <ToastAction altText="Open the sprite sheet guide" onClick={() => requestHelpTopic('spritesheets')}>
+    Open guide
+  </ToastAction>
+);
 
 interface EditEnemyWindowProps {
   open: boolean;
@@ -687,18 +695,18 @@ const [name, setName] = useState(() => enemy?.name || '');
       if (!selected) return;
       const dataUrl = await api.readFileAsDataURL?.(selected);
       if (!dataUrl) {
-        toast({ title: 'Could not read the image', variant: 'destructive' });
+        toast({ title: 'Could not read the image', description: 'Use a PNG drawn to the layout in the guide.', variant: 'destructive', action: sheetGuideAction });
         return;
       }
       const size = await readImageDimensions(dataUrl);
       if (!size) {
-        toast({ title: 'Could not read the image size', variant: 'destructive' });
+        toast({ title: 'Could not read the image size', description: 'Use a PNG drawn to the layout in the guide.', variant: 'destructive', action: sheetGuideAction });
         return;
       }
       const fileName = selected.replace(/\\/g, '/').split('/').pop() || 'sprite.png';
       const layout = spriteSheetSpecFromImage({ kind: 'enemy', fileName, ...size });
       if ('error' in layout) {
-        toast({ title: 'Sheet layout', description: layout.error, variant: 'destructive' });
+        toast({ title: 'Sheet layout', description: layout.error, variant: 'destructive', action: sheetGuideAction });
         return;
       }
       setSpriteSheet(spriteSheetSpecJson(layout.spec));
@@ -732,7 +740,7 @@ const [name, setName] = useState(() => enemy?.name || '');
       }
       const size = await readImageDimensions(dataUrl);
       if (!size) {
-        toast({ title: 'Could not read the image', variant: 'destructive' });
+        toast({ title: 'Could not read the image', description: 'Use a PNG drawn to the layout in the guide.', variant: 'destructive', action: sheetGuideAction });
         return;
       }
       const type = pngColorType(dataUrl);

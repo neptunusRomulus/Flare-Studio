@@ -17,6 +17,14 @@ import { NPC_ROLE_META_LOOKUP, NPC_STATIC_BADGE_CLASS } from '@/editor/actorRole
 import { FieldHint } from '@/components/ui/field-hint';
 import { frameRectAt, parseSpriteSheetSpec, readImageDimensions, spriteSheetSpecFromImage, spriteSheetSpecJson } from '@/editor/spriteSheet';
 import { toast } from '@/hooks/use-toast';
+import { ToastAction } from '@/components/ui/toast';
+import { requestHelpTopic } from '@/help/helpRequest';
+
+const sheetGuideAction = (
+  <ToastAction altText="Open the sprite sheet guide" onClick={() => requestHelpTopic('spritesheets')}>
+    Open guide
+  </ToastAction>
+);
 
 export type NpcEditDialogProps = {
   editingObject: MapObject;
@@ -85,18 +93,18 @@ const NpcEditDialog = ({
       if (!selected) return;
       const dataUrl = await api.readFileAsDataURL?.(selected);
       if (!dataUrl) {
-        toast({ title: 'Could not read the image', variant: 'destructive' });
+        toast({ title: 'Could not read the image', description: 'Use a PNG drawn to the layout in the guide.', variant: 'destructive', action: sheetGuideAction });
         return;
       }
       const size = await readImageDimensions(dataUrl);
       if (!size) {
-        toast({ title: 'Could not read the image size', variant: 'destructive' });
+        toast({ title: 'Could not read the image size', description: 'Use a PNG drawn to the layout in the guide.', variant: 'destructive', action: sheetGuideAction });
         return;
       }
       const fileName = selected.replace(/\\/g, '/').split('/').pop() || 'sprite.png';
       const layout = spriteSheetSpecFromImage({ kind: 'npc', fileName, ...size });
       if ('error' in layout) {
-        toast({ title: 'Sheet layout', description: layout.error, variant: 'destructive' });
+        toast({ title: 'Sheet layout', description: layout.error, variant: 'destructive', action: sheetGuideAction });
         return;
       }
       updateEditingObjectProperty('spriteSheet', spriteSheetSpecJson(layout.spec));

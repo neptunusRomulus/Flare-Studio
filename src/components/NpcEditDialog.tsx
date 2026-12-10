@@ -15,8 +15,7 @@ import { resolveNpcPreviewPaths } from '@/flare/npcPreviewPaths';
 import { isCustomTilesetAppearance } from '@/editor/npcPropertyCards';
 import { NPC_ROLE_META_LOOKUP, NPC_STATIC_BADGE_CLASS } from '@/editor/actorRoles';
 import { FieldHint } from '@/components/ui/field-hint';
-import SpriteSheetImportDialog, { type SpriteSheetDraft } from '@/components/SpriteSheetImportDialog';
-import { frameRectAt, isPngDataUrl, parseSpriteSheetSpec, readImageDimensions, spriteSheetSpecJson } from '@/editor/spriteSheet';
+import { frameRectAt, parseSpriteSheetSpec, readImageDimensions, spriteSheetSpecFromImage, spriteSheetSpecJson } from '@/editor/spriteSheet';
 import { toast } from '@/hooks/use-toast';
 
 export type NpcEditDialogProps = {
@@ -47,7 +46,6 @@ const NpcEditDialog = ({
 }: NpcEditDialogProps) => {
   const [previewSpritePath, setPreviewSpritePath] = useState<string | null>(null);
   const [previewPortraitPath, setPreviewPortraitPath] = useState<string | null>(null);
-  const [sheetDraft, setSheetDraft] = useState<SpriteSheetDraft | null>(null);
 
   const isTalker = editingObject?.properties?.talker === 'true';
   const isVendor = editingObject?.properties?.vendor === 'true';
@@ -85,17 +83,9 @@ const NpcEditDialog = ({
     try {
       const selected = await api.selectTilesetFile();
       if (!selected) return;
-      if (!/\.png$/i.test(selected)) {
-        toast({ title: 'Pick a PNG', description: 'Flare sprite sheets are PNG files with transparency.', variant: 'destructive' });
-        return;
-      }
       const dataUrl = await api.readFileAsDataURL?.(selected);
-      if (!dataUrl || !isPngDataUrl(dataUrl)) {
-        toast({ title: 'Pick a real PNG', description: 'The selected file is not a PNG image.', variant: 'destructive' });
-        return;
-      }
-      if (dataUrl.length > 16_000_000) {
-        toast({ title: 'Image too large', description: 'Use a sprite sheet under about 12 MB.', variant: 'destructive' });
+      if (!dataUrl) {
+        toast({ title: 'Could not read the image', variant: 'destructive' });
         return;
       }
       const size = await readImageDimensions(dataUrl);
@@ -103,17 +93,18 @@ const NpcEditDialog = ({
         toast({ title: 'Could not read the image size', variant: 'destructive' });
         return;
       }
-      setSheetDraft({
-        kind: 'npc',
-        sourcePath: selected,
-        dataUrl,
-        width: size.width,
-        height: size.height,
-        fileName: selected.replace(/\\/g, '/').split('/').pop() || 'sprite.png',
-        projectPath,
-      });
+      const fileName = selected.replace(/\\/g, '/').split('/').pop() || 'sprite.png';
+      const layout = spriteSheetSpecFromImage({ kind: 'npc', fileName, ...size });
+      if ('error' in layout) {
+        toast({ title: 'Sheet layout', description: layout.error, variant: 'destructive' });
+        return;
+      }
+      updateEditingObjectProperty('spriteSheet', spriteSheetSpecJson(layout.spec));
+      updateEditingObjectProperty('tilesetSourcePath', selected);
+      updateEditingObjectProperty('tilesetPath', dataUrl);
+      toast({ title: 'Sprite sheet imported', description: 'Check the preview, then save.' });
     } catch (err) {
-      console.error('Failed to open sprite sheet import', err);
+      console.error('Failed to import sprite sheet', err);
       toast({ title: 'Import failed', variant: 'destructive' });
     }
   };
@@ -279,17 +270,6 @@ const NpcEditDialog = ({
         setProp={updateEditingObjectProperty}
         applyPatch={applyPropertyBag}
         projectPath={projectPath}
-      />
-      <SpriteSheetImportDialog
-        draft={sheetDraft}
-        onCancel={() => setSheetDraft(null)}
-        onConfirm={(spec) => {
-          if (!sheetDraft) return;
-          updateEditingObjectProperty('spriteSheet', spriteSheetSpecJson(spec));
-          updateEditingObjectProperty('tilesetSourcePath', sheetDraft.sourcePath);
-          updateEditingObjectProperty('tilesetPath', sheetDraft.dataUrl);
-          setSheetDraft(null);
-        }}
       />
     </>
   );

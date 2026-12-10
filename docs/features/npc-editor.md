@@ -42,18 +42,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   a reserved gear opens the Role center (Dialogue / Shop / Quest).
 - Look thumbnails crop the animation's first `[stance]` frame (`frame=index,direction,x,y,w,h`), so the picker
   shows one sprite instead of the packed sheet; portrait entries are single images. **Import sprite sheet**
-  checks the PNG against the published templates first (`public/templates/TEMPLATE.md`): **Starter** is 8 rows
-  × 4 columns of 64×64 cells (`stance` columns 1–4) and **Standard** is 8 × 12 (`stance` 1–4, `run` 5–12).
-  A matching sheet needs no grid input — the dialog shows the matched layout, its download links, and imports
-  it with the correct per-section `startColumn`. Any other size opens the Advanced grid (frame width/height,
-  frames, rows, anchor, and the `[stance]`/`[run]`/`[swing]` sections), with a live preview; **Play** cycles
-  the selected row at the animation's duration, and a Row field previews each direction before saving. The
-  confirmed grid is stored as `spriteSheet` and, on save, writes packed `frame=` lines for every frame and
-  direction. The dialog warns about non-PNG files, missing alpha, a sheet that is not 512 px tall or not a
-  multiple of 64 px wide, a grid that overflows the image, and unused image space; importing a portrait warns
-  when its size differs from the installed mod's talker rectangle. There is no dimension auto-detect: the
-  template check is exact, everything else is typed. Studio words are not engine keys: movement is `run` and
-  melee is `swing`; saved `walk`/`attack` section names are migrated on read and never written back.
+  reads the PNG and derives the grid itself: 8 direction rows, square cells, columns = width ÷ cell height,
+  the first 4 columns as `stance` and any further columns as `run` (up to 8). The result is stored as
+  `spriteSheet` and, on save, writes packed `frame=` lines for every frame and direction. Nothing is asked or
+  checked — a sheet drawn to the published template imports as-is.
   The `?` beside **Import sprite sheet** opens Help › NPC & enemy sprite sheets, including the Flare
   sample animations folder and the template guide.
 - Properties list shows only what is set; new keys go through the searchable Add property palette (synonym

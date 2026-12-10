@@ -170,39 +170,6 @@ export function buildSpriteSheetAnimationText(spec: SpriteSheetSpec): string {
   return lines.join('\n');
 }
 
-/**
- * Human-readable warnings for the import dialog. Errors are returned too; the
- * dialog blocks the confirm while any `error` exists.
- */
-export function validateSpriteSheet(
-  spec: SpriteSheetSpec,
-  image?: { width: number; height: number } | null
-): { errors: string[]; warnings: string[] } {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-  if (!spec.sections.length) errors.push('Pick at least one animation section.');
-  if (spec.columns < 1) errors.push('Frames must be at least 1.');
-  if (spec.rows < 1) errors.push('Rows must be at least 1.');
-  for (const section of spec.sections) {
-    if (section.frames < 1) errors.push(`[${section.name}] needs at least one frame.`);
-    if (section.frames > spec.columns) {
-      warnings.push(`[${section.name}] uses ${section.frames} of ${spec.columns} columns.`);
-    }
-  }
-  if (image && image.width > 0 && image.height > 0) {
-    const needW = spec.frameWidth * spec.columns;
-    const needH = spec.frameHeight * spec.rows;
-    if (needW > image.width) errors.push(`Grid is ${needW}px wide but the image is ${image.width}px.`);
-    if (needH > image.height) errors.push(`Grid is ${needH}px tall but the image is ${image.height}px.`);
-    if (needW < image.width) warnings.push(`${image.width - needW}px of the sheet width is unused.`);
-    if (needH < image.height) warnings.push(`${image.height - needH}px of the sheet height is unused.`);
-    if (spec.rows === 1) warnings.push('One row means one facing; Flare expects 8 rows for full directions.');
-  } else {
-    warnings.push('Could not read the image dimensions.');
-  }
-  return { errors, warnings };
-}
-
 /** True when the data URL is really a PNG (not just labelled as one). */
 export function isPngDataUrl(dataUrl: string): boolean {
   return pngColorType(dataUrl) !== null;
@@ -223,12 +190,6 @@ export function pngColorType(dataUrl: string): number | null {
   } catch {
     return null;
   }
-}
-
-/** Warning for a selected file that is not a PNG (the dialog only lists PNG, this is a guard). */
-export function imageFormatError(pathOrName: string): string | null {
-  const name = pathOrName.split(/[\\/]/).pop() || pathOrName;
-  return /\.png$/i.test(name) ? null : 'Pick a PNG file with transparency.';
 }
 
 /** First `portrait_he`/`portrait_you` rectangle in a talker definition. */
@@ -260,84 +221,47 @@ export async function readImageDimensions(dataUrl: string): Promise<{ width: num
   });
 }
 
-/** Fixed actor-sheet layout published as the beginner template. */
-export const ACTOR_TEMPLATE_CELL = 64;
-export const ACTOR_TEMPLATE_ROWS = 8;
-export const ACTOR_TEMPLATE_HEIGHT = ACTOR_TEMPLATE_CELL * ACTOR_TEMPLATE_ROWS; // 512
-
-export type ActorTemplateId = 'starter' | 'standard';
-
-export type ActorTemplate = {
-  id: ActorTemplateId;
-  label: string;
+/** Layout assumed for an imported 8-row sheet: square cells, 4 stance + rest run. */
+export function spriteSheetSpecFromImage(input: {
+  kind: 'npc' | 'enemy';
+  fileName: string;
   width: number;
   height: number;
-  sections: SpriteSheetSectionSpec[];
-};
-
-const templateSections = (withWalk: boolean): SpriteSheetSectionSpec[] => [
-  { name: 'stance', startColumn: 0, frames: 4, duration: '800ms', type: 'looped' },
-  ...(withWalk ? [{ name: 'run', startColumn: 4, frames: 8, duration: '800ms', type: 'looped' } as SpriteSheetSectionSpec] : []),
-];
-
-export const ACTOR_TEMPLATES: ActorTemplate[] = [
-  { id: 'starter', label: 'Starter — standing only', width: 256, height: 512, sections: templateSections(false) },
-  { id: 'standard', label: 'Standard — standing + walking', width: 768, height: 512, sections: templateSections(true) },
-];
-
-/** The template whose exact dimensions match, or null for a custom sheet. */
-export function actorTemplateForSize(width: number, height: number): ActorTemplate | null {
-  return ACTOR_TEMPLATES.find((t) => t.width === width && t.height === height) ?? null;
-}
-
-export type ActorTemplateCheck = {
-  template: ActorTemplate | null;
-  errors: string[];
-  warnings: string[];
-  ok: boolean;
-};
-
-/**
- * Verify a PNG against the published template. Plain-language messages only:
- * this is the first screen a beginner sees.
- */
-export function checkActorTemplate(input: {
-  width: number;
-  height: number;
-  fileName?: string;
-  dataUrl: string;
-}): ActorTemplateCheck {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-  if (!isPngDataUrl(input.dataUrl)) {
-    errors.push('This file is not a PNG. Export the sheet as a PNG with a transparent background.');
-  } else {
-    const type = pngColorType(input.dataUrl);
-    if (type === 0 || type === 2) {
-      errors.push('This PNG has no transparency. The empty space around the character would show as a black box in game.');
-    }
+}): { spec: SpriteSheetSpec } | { error: string } {
+  const { width, height } = input;
+  if (width <= 0 || height <= 0) return { error: 'Could not read the image size.' };
+  if (height % 8 !== 0) {
+    return { error: `A sheet needs 8 equal direction rows; ${height}px cannot be split into 8.` };
   }
-  if (input.height !== ACTOR_TEMPLATE_HEIGHT) {
-    errors.push(
-      `Template sheets are ${ACTOR_TEMPLATE_HEIGHT}px tall — 8 rows of ${ACTOR_TEMPLATE_CELL}px. ` +
-      `This one is ${input.height}px tall.`
-    );
+  const cell = height / 8;
+  if (width % cell !== 0) {
+    return { error: `Frames must be square; ${width}px does not fit ${cell}px cells.` };
   }
-  if (input.width % ACTOR_TEMPLATE_CELL !== 0) {
-    errors.push(
-      `Each frame must be ${ACTOR_TEMPLATE_CELL}px wide, so the sheet width must be a multiple of ` +
-      `${ACTOR_TEMPLATE_CELL}px. This one is ${input.width}px wide.`
-    );
+  const columns = width / cell;
+  const stanceFrames = Math.min(4, columns);
+  const sections: SpriteSheetSectionSpec[] = [
+    { name: 'stance', startColumn: 0, frames: stanceFrames, duration: '800ms', type: 'looped' },
+  ];
+  const runFrames = Math.min(8, columns - stanceFrames);
+  if (runFrames > 0) {
+    sections.push({
+      name: 'run',
+      startColumn: stanceFrames,
+      frames: runFrames,
+      duration: '533ms',
+      type: 'looped',
+    });
   }
-  const template = actorTemplateForSize(input.width, input.height);
-  if (!template && input.height === ACTOR_TEMPLATE_HEIGHT && input.width % ACTOR_TEMPLATE_CELL === 0) {
-    warnings.push(
-      `This is a ${input.width / ACTOR_TEMPLATE_CELL}-frame-wide custom sheet. ` +
-      'Use the Advanced grid to say which columns are which animation.'
-    );
-  }
-  if (template?.id === 'starter') {
-    warnings.push('Starter sheet: only standing is used. Add walking later with the Standard template.');
-  }
-  return { template, errors, warnings, ok: errors.length === 0 };
+  return {
+    spec: {
+      image: `images/${input.kind === 'npc' ? 'npcs' : 'enemies'}/${input.fileName}`,
+      frameWidth: cell,
+      frameHeight: cell,
+      columns,
+      rows: 8,
+      offsetX: Math.floor(cell / 2),
+      offsetY: Math.max(0, cell - 6),
+      sections,
+    },
+  };
 }

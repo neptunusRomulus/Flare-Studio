@@ -1,22 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
-  checkActorTemplate,
   buildSpriteSheetAnimationText,
   frameRectAt,
   normalizeSection,
   parsePortraitRect,
   parseSpriteSheetSpec,
   portraitRectWarning,
+  spriteSheetSpecFromImage,
   spriteSheetSpecJson,
-  validateSpriteSheet,
   type SpriteSheetSpec,
 } from './spriteSheet';
 import { parseAnimationFile } from './animationFile';
-
-const pngHeader = (colorType: number) => {
-  const bytes = [137, 80, 78, 71, 13, 10, 26, 10, ...Array(17).fill(0), colorType];
-  return `data:image/png;base64,${btoa(String.fromCharCode(...bytes))}`;
-};
 
 const spec: SpriteSheetSpec = {
   image: 'images/enemies/goblin.png',
@@ -66,17 +60,6 @@ describe('spriteSheet', () => {
     });
     expect(text).toContain('[stance]');
     expect(text).toContain('[run]');
-  });
-
-  it('flags a grid that does not fit the image', () => {
-    const result = validateSpriteSheet(spec, { width: 64, height: 256 });
-    expect(result.errors.join(' ')).toContain('wide');
-    expect(validateSpriteSheet(spec, { width: 128, height: 256 }).errors).toHaveLength(0);
-  });
-
-  it('warns when part of the sheet is unused', () => {
-    const result = validateSpriteSheet(spec, { width: 256, height: 256 });
-    expect(result.warnings.join(' ')).toContain('unused');
   });
 
   it('computes frame rectangles', () => {
@@ -179,23 +162,47 @@ describe('generated animation vs the Studio animation parser', () => {
     expect(text).not.toContain('[walk]');
   });
 
-  it('recognises the published templates and their starting columns', () => {
-    const standard = checkActorTemplate({ width: 768, height: 512, dataUrl: pngHeader(6), fileName: 'flare-actor-standard.png' });
-    expect(standard.ok).toBe(true);
-    expect(standard.template?.id).toBe('standard');
-    expect(standard.template?.sections.map((section) => section.startColumn)).toEqual([0, 4]);
-    expect(standard.template?.sections.map((section) => section.name)).toEqual(['stance', 'run']);
-
-    const starter = checkActorTemplate({ width: 256, height: 512, dataUrl: pngHeader(6), fileName: 'flare-actor-starter.png' });
-    expect(starter.ok).toBe(true);
-    expect(starter.template?.id).toBe('starter');
-    expect(starter.warnings.join(' ')).toContain('only standing is used');
+  it('lays out a 12-column template as stance + run', () => {
+    const result = spriteSheetSpecFromImage({ kind: 'npc', fileName: 'hero.png', width: 768, height: 512 });
+    if ('error' in result) throw new Error(result.error);
+    expect(result.spec.frameWidth).toBe(64);
+    expect(result.spec.columns).toBe(12);
+    expect(result.spec.sections.map((section) => [section.name, section.startColumn, section.frames])).toEqual([
+      ['stance', 0, 4],
+      ['run', 4, 8],
+    ]);
+    expect(result.spec.offsetX).toBe(32);
+    expect(result.spec.offsetY).toBe(58);
   });
 
-  it('blocks a template check on wrong height, no alpha and non-PNG files', () => {
-    expect(checkActorTemplate({ width: 768, height: 384, dataUrl: pngHeader(6) }).errors.join(' ')).toContain('512px tall');
-    expect(checkActorTemplate({ width: 768, height: 512, dataUrl: pngHeader(2) }).errors.join(' ')).toContain('no transparency');
-    expect(checkActorTemplate({ width: 768, height: 512, dataUrl: 'data:image/jpeg;base64,AAAA' }).errors.join(' ')).toContain('not a PNG');
-    expect(checkActorTemplate({ width: 800, height: 512, dataUrl: pngHeader(6) }).errors.join(' ')).toContain('multiple of 64px');
+  it('keeps a 4-column starter as stance only', () => {
+    const result = spriteSheetSpecFromImage({ kind: 'npc', fileName: 'hero.png', width: 256, height: 512 });
+    if ('error' in result) throw new Error(result.error);
+    expect(result.spec.columns).toBe(4);
+    expect(result.spec.sections.map((section) => section.name)).toEqual(['stance']);
+  });
+
+  it('splits an 8-column pack into 4 stance + 4 run frames', () => {
+    const result = spriteSheetSpecFromImage({ kind: 'enemy', fileName: 'goblin.png', width: 512, height: 512 });
+    if ('error' in result) throw new Error(result.error);
+    const run = result.spec.sections.find((section) => section.name === 'run');
+    expect(run).toMatchObject({ startColumn: 4, frames: 4 });
+    expect(result.spec.image).toBe('images/enemies/goblin.png');
+  });
+
+  it('accepts other square cell sizes as long as the sheet has 8 rows', () => {
+    const result = spriteSheetSpecFromImage({ kind: 'npc', fileName: 'hero.png', width: 768, height: 384 });
+    if ('error' in result) throw new Error(result.error);
+    expect(result.spec.frameWidth).toBe(48);
+    expect(result.spec.columns).toBe(16);
+  });
+
+  it('reports a sheet that cannot be split into 8 rows or square cells', () => {
+    expect(spriteSheetSpecFromImage({ kind: 'npc', fileName: 'x.png', width: 768, height: 500 })).toMatchObject({
+      error: expect.stringContaining('8 equal direction rows'),
+    });
+    expect(spriteSheetSpecFromImage({ kind: 'npc', fileName: 'x.png', width: 770, height: 512 })).toMatchObject({
+      error: expect.stringContaining('square'),
+    });
   });
 });

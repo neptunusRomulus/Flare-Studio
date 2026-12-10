@@ -43,8 +43,7 @@ import { EditorSection, Flag, LabelWithTooltip, MoreToggle, enemyInputCls } from
 import { HintIcon } from '@/components/ui/field-hint';
 import ChoicePopover from '@/components/ui/choice-popover';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
-import SpriteSheetImportDialog, { type SpriteSheetDraft } from '@/components/SpriteSheetImportDialog';
-import { isPngDataUrl, parsePortraitRect, parseSpriteSheetSpec, pngColorType, portraitRectWarning, readImageDimensions, spriteSheetSpecJson } from '@/editor/spriteSheet';
+import { isPngDataUrl, parsePortraitRect, parseSpriteSheetSpec, pngColorType, portraitRectWarning, readImageDimensions, spriteSheetSpecFromImage, spriteSheetSpecJson } from '@/editor/spriteSheet';
 import { savePortraitAsset, saveSpriteSheetAssets } from '@/flare/spriteSheetSave';
 import { getStoredFlarePath } from '@/flare/flarePathStore';
 import { useRegisterDirty } from '@/context/SaveHealthContext';
@@ -176,7 +175,6 @@ const [name, setName] = useState(() => enemy?.name || '');
   const [tilesetSourcePath, setTilesetSourcePath] = useState<string>(() => propertyText(enemy?.properties?.tilesetSourcePath));
   const [portraitSourcePath, setPortraitSourcePath] = useState<string>(() => propertyText(enemy?.properties?.portraitSourcePath));
   const [spriteSheet, setSpriteSheet] = useState<string>(() => propertyText(enemy?.properties?.spriteSheet));
-  const [sheetDraft, setSheetDraft] = useState<SpriteSheetDraft | null>(null);
   const [gfx, setGfx] = useState<string>(() => (enemy?.properties?.gfx as string) || '');
   const [renderLayers, setRenderLayers] = useState<string>(() => propertyText(enemy?.properties?.render_layers));
   const [animationSlots, setAnimationSlots] = useState<string>(() => propertyText(enemy?.properties?.animation_slots));
@@ -687,32 +685,28 @@ const [name, setName] = useState(() => enemy?.name || '');
     try {
       const selected = await api.selectTilesetFile();
       if (!selected) return;
-      if (!/\.png$/i.test(selected)) {
-        toast({ title: 'Pick a PNG', description: 'Flare sprite sheets are PNG files with transparency.', variant: 'destructive' });
-        return;
-      }
       const dataUrl = await api.readFileAsDataURL?.(selected);
-      if (!dataUrl || !isPngDataUrl(dataUrl)) {
-        toast({ title: 'Pick a real PNG', description: 'The selected file is not a PNG image.', variant: 'destructive' });
-        return;
-      }
-      if (dataUrl.length > 16_000_000) {
-        toast({ title: 'Image too large', description: 'Use a sprite sheet under about 12 MB.', variant: 'destructive' });
+      if (!dataUrl) {
+        toast({ title: 'Could not read the image', variant: 'destructive' });
         return;
       }
       const size = await readImageDimensions(dataUrl);
       if (!size) {
-        toast({ title: 'Could not read the image', variant: 'destructive' });
+        toast({ title: 'Could not read the image size', variant: 'destructive' });
         return;
       }
-      setSheetDraft({
-        kind: 'enemy', sourcePath: selected, dataUrl,
-        width: size.width, height: size.height,
-        fileName: selected.replace(/\\/g, '/').split('/').pop() || 'sprite.png',
-        projectPath: projectPath || null,
-      });
+      const fileName = selected.replace(/\\/g, '/').split('/').pop() || 'sprite.png';
+      const layout = spriteSheetSpecFromImage({ kind: 'enemy', fileName, ...size });
+      if ('error' in layout) {
+        toast({ title: 'Sheet layout', description: layout.error, variant: 'destructive' });
+        return;
+      }
+      setSpriteSheet(spriteSheetSpecJson(layout.spec));
+      setTilesetSourcePath(selected);
+      setTilesetPath(dataUrl);
+      toast({ title: 'Sprite sheet imported', description: 'Check the preview, then save.' });
     } catch (err) {
-      console.error('Failed to open sprite sheet import', err);
+      console.error('Failed to import sprite sheet', err);
       toast({ title: 'Import failed', variant: 'destructive' });
     }
   };
@@ -1158,18 +1152,6 @@ const [name, setName] = useState(() => enemy?.name || '');
     onImportSpriteSheet={() => { void openSpriteSheetImport(); }}
     onImportPortrait={() => { void openPortraitImport(); }}
     onClearSpriteSheet={() => { setSpriteSheet(''); setTilesetSourcePath(''); }}
-        />
-
-        <SpriteSheetImportDialog
-          draft={sheetDraft}
-          onCancel={() => setSheetDraft(null)}
-          onConfirm={(spec) => {
-            if (!sheetDraft) return;
-            setSpriteSheet(spriteSheetSpecJson(spec));
-            setTilesetSourcePath(sheetDraft.sourcePath);
-            setTilesetPath(sheetDraft.dataUrl);
-            setSheetDraft(null);
-          }}
         />
 
         <EditorSection title="Combat">

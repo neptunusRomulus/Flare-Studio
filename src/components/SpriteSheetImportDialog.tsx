@@ -382,7 +382,6 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
             <span>Template:</span>
             <a className="underline underline-offset-2 hover:text-foreground" href={publicAsset('templates/flare-actor-starter.png')} download>Starter</a>
             <a className="underline underline-offset-2 hover:text-foreground" href={publicAsset('templates/flare-actor-standard.png')} download>Standard</a>
-            <a className="underline underline-offset-2 hover:text-foreground" href={publicAsset('templates/flare-actor-standard-guide.png')} target="_blank" rel="noreferrer">Guide</a>
           </div>
           <Button variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
           <Button

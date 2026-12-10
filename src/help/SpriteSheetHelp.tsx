@@ -117,10 +117,10 @@ const SpriteSheetHelp = () => (
     <section className="space-y-2">
       <h4 className="font-semibold">Steps</h4>
       <ol className="list-decimal space-y-1 pl-5 text-xs">
-        <li>Download the Starter (standing) or Standard (standing + walking) template.</li>
+        <li>Start from the Starter (standing) or Standard (standing + running) template shown above.</li>
         <li>Draw one direction per row, one frame per column; keep the feet on the red dot.</li>
         <li>Export a transparent PNG at exactly 256×512 or 768×512.</li>
-        <li>Appearance → Import sprite sheet → play the preview → Import → Save.</li>
+        <li>Appearance → Import sprite sheet → pick the PNG → check the preview → Save.</li>
         <li>Test in game; a sheet can import perfectly and still face the wrong way.</li>
       </ol>
     </section>

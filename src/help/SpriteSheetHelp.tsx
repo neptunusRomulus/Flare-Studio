@@ -27,8 +27,9 @@ const DIRECTION_ROWS = [
 const SpriteSheetHelp = () => (
   <div className="space-y-4 text-sm leading-relaxed">
     <p className="text-muted-foreground">
-      One PNG holds every direction of one actor. Rows are directions, columns are animation frames,
-      and each cell is 64 × 64 px. Start from a template, draw over it, and keep the feet on the red dot.
+      You only need one PNG per actor. Rows are directions, columns are animation frames, and each cell is
+      64 × 64 px. Start from a template, draw over it, and keep the feet on the red dot. Studio writes the
+      animation file for you on import — you never edit it by hand.
     </p>
 
     <section className="space-y-2">
@@ -62,16 +63,14 @@ const SpriteSheetHelp = () => (
         </table>
       </div>
       <p className="text-xs text-muted-foreground">
-        Flare calls walking <code>run</code>; melee is <code>swing</code>. A section’s <code>frames</code> is its
-        column count, and its <code>duration</code> is the whole loop, not one frame. Animation files can be
-        <strong>grid</strong> style (<code>render_size</code>, <code>render_offset</code>, <code>position</code>)
-        or <strong>packed</strong> style (one <code>frame=index,direction,x,y,w,h,offsetX,offsetY</code> line per
-        cell); Studio writes the packed style, which trims transparent pixels for shipping.
+        Flare calls walking <code>run</code>; melee is <code>swing</code>. A column is one frame, and the
+        duration is for the whole loop. After import, Studio creates the animation definition, slices the
+        sheet and sets the anchor — there is nothing else to author.
       </p>
     </section>
 
     <section className="space-y-2">
-      <h4 className="font-semibold">Animation sections Flare understands</h4>
+      <h4 className="font-semibold">Animation sections the game uses</h4>
       <p>
         The templates cover only <code>stance</code> and <code>run</code> because every actor needs those.
         Everything else is optional: each one becomes its own <em>section</em>, either on extra columns of
@@ -89,6 +88,18 @@ const SpriteSheetHelp = () => (
         itself is drawn separately. A section may contain art for one direction only (normally direction 1);
         Flare reuses it for the other facings.
       </p>
+    </section>
+
+    <section className="space-y-2">
+      <h4 className="font-semibold">Where the art comes from</h4>
+      <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+        <li><strong>Draw it:</strong> open the template in Aseprite, Photoshop, Krita, LibreSprite or Piskel and
+          draw one direction per row, one frame per column.</li>
+        <li><strong>Render it:</strong> in Blender, render the character from 8 angles at 45° steps, then combine
+          the renders into 12 columns × 8 rows. Studio needs a finished PNG, not a .blend.</li>
+        <li><strong>Buy it:</strong> a pack works when it already has 8 direction rows and frames that fit a
+          64 px grid. If its cells are a different size or it has fewer directions, it must be re-gridded first.</li>
+      </ul>
     </section>
 
     <figure className="space-y-1.5">
@@ -117,9 +128,9 @@ const SpriteSheetHelp = () => (
     <section className="space-y-2 border-t border-border pt-3">
       <h4 className="font-semibold">Samples and references</h4>
       <ul className="space-y-1 text-xs">
-        <li><LinkButton href="https://github.com/flareteam/flare-game/tree/master/mods/fantasycore/animations">Animation definitions (.txt)</LinkButton> — the <code>image=</code> path of each actor, its section names, frame counts, durations and (packed style) frame rectangles. They contain no images themselves.</li>
-        <li><LinkButton href="https://github.com/flareteam/flare-game/tree/master/mods/fantasycore/images/npcs">NPC sprite sheets (.png)</LinkButton> and <LinkButton href="https://github.com/flareteam/flare-game/tree/master/mods/fantasycore/images/enemies">enemy sheets (.png)</LinkButton> — the art those .txt files point at.</li>
-        <li><LinkButton href="https://github.com/flareteam/flare-engine/wiki/Animation-Definitions">Animation Definitions wiki</LinkButton> — the grid and packed file formats explained.</li>
+        <li><LinkButton href="https://github.com/flareteam/flare-game/tree/master/mods/fantasycore/images/npcs">NPC sprite sheets (.png)</LinkButton> — real 8-direction sheets to compare against.</li>
+        <li><LinkButton href="https://github.com/flareteam/flare-game/tree/master/mods/fantasycore/images/enemies">Enemy sprite sheets (.png)</LinkButton> — the same layout for enemies.</li>
+        <li><LinkButton href="https://github.com/flareteam/flare-game/tree/master/mods/fantasycore/images/avatar">Hero sheet (.png)</LinkButton> — the full stance + run example.</li>
       </ul>
       <p className="text-[11px] text-muted-foreground">
         Flare’s art is CC-BY-SA; if you reuse a sample in your own game, keep its attribution.

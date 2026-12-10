@@ -52,7 +52,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   direction. The dialog warns about non-PNG files, missing alpha, a sheet that is not 512 px tall or not a
   multiple of 64 px wide, a grid that overflows the image, and unused image space; importing a portrait warns
   when its size differs from the installed mod's talker rectangle. There is no dimension auto-detect: the
-  template check is exact, everything else is typed.
+  template check is exact, everything else is typed. Studio words are not engine keys: movement is `run` and
+  melee is `swing`; saved `walk`/`attack` section names are migrated on read and never written back.
 - Properties list shows only what is set; new keys go through the searchable Add property palette (synonym
   search). Project-backed values get a small search button beside the field and pick from the project's own
   statuses, items, classes, sounds, NPC files, stats and effects. Raw Flare keys belong in Tooltips only.

@@ -8,6 +8,7 @@ import {
   ANIMATION_SECTION_NAMES,
   DEFAULT_SECTION,
   checkActorTemplate,
+  defaultSectionType,
   imageFormatError,
   parseSpriteSheetSpec,
   pngColorType,
@@ -219,7 +220,7 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
           startColumn,
           frames: current.columns,
           duration: DEFAULT_SECTION.duration,
-          type: sectionName === 'walk' ? 'looped' : DEFAULT_SECTION.type,
+          type: defaultSectionType(sectionName),
         };
       });
       return { ...current, sections };

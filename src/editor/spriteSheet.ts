@@ -36,8 +36,6 @@ export type SpriteSheetSpec = {
 
 export const ANIMATION_SECTION_NAMES = [
   'stance',
-  'walk',
-  'attack',
   'run',
   'swing',
   'cast',
@@ -56,6 +54,21 @@ export const DEFAULT_SECTION: SpriteSheetSectionSpec = {
   type: 'looped',
 };
 
+/** Studio words that are not Flare animation names; always write the engine name. */
+const SECTION_NAME_ALIASES: Record<string, string> = {
+  walk: 'run',
+  attack: 'swing',
+};
+
+export function engineSectionName(name: string): string {
+  return SECTION_NAME_ALIASES[name] ?? name;
+}
+
+/** Sections an actor repeats; everything else plays once (swing, cast, hit…). */
+export function defaultSectionType(name: string): string {
+  return name === 'stance' || name === 'run' || name === 'block' ? 'looped' : 'play_once';
+}
+
 const clampInt = (value: unknown, min: number, max: number, fallback: number): number => {
   const parsed = Math.floor(Number(value));
   if (!Number.isFinite(parsed)) return fallback;
@@ -68,7 +81,7 @@ const text = (value: unknown, fallback = ''): string =>
 export function normalizeSection(value: unknown): SpriteSheetSectionSpec | null {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
-  const name = text(raw.name);
+  const name = engineSectionName(text(raw.name));
   if (!name) return null;
   // The dialog stores these as free text; keep generated animation files
   // single-line and syntactically valid even for a hand-edited project file.

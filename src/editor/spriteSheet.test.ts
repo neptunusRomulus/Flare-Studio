@@ -65,7 +65,7 @@ describe('spriteSheet', () => {
       ],
     });
     expect(text).toContain('[stance]');
-    expect(text).toContain('[walk]');
+    expect(text).toContain('[run]');
   });
 
   it('flags a grid that does not fit the image', () => {
@@ -133,12 +133,12 @@ describe('generated animation vs the Studio animation parser', () => {
       offsetY: 44,
       sections: [
         { name: 'stance', frames: 4, duration: '800ms', type: 'looped' },
-        { name: 'walk', frames: 3, duration: '600ms', type: 'looped' },
+        { name: 'run', frames: 3, duration: '600ms', type: 'looped' },
       ],
     });
     const parsed = parseAnimationFile(text);
     expect(parsed.headerKeys.images[0]?.file).toBe('images/enemies/goblin.png');
-    expect(parsed.sections.map((s) => s.name)).toEqual(['stance', 'walk']);
+    expect(parsed.sections.map((s) => s.name)).toEqual(['stance', 'run']);
     expect(parsed.sections[0].frames).toBe('4');
     expect(parsed.sections[0].duration).toBe('800ms');
     expect(parsed.sections[0].type).toBe('looped');
@@ -154,12 +154,29 @@ describe('generated animation vs the Studio animation parser', () => {
       columns: 12,
       sections: [
         { name: 'stance', startColumn: 0, frames: 4, duration: '800ms', type: 'looped' },
-        { name: 'walk', startColumn: 4, frames: 8, duration: '800ms', type: 'looped' },
+        { name: 'run', startColumn: 4, frames: 8, duration: '800ms', type: 'looped' },
       ],
     });
-    expect(text).toContain('[walk]');
+    expect(text).toContain('[run]');
     expect(text).toContain('frame=0,0,128,0,32,32,16,30');
     expect(text).toContain('frame=7,7,352,224,32,32,16,30');
+  });
+
+  it('maps old Studio words to the engine animation names', () => {
+    const parsed = parseSpriteSheetSpec({
+      ...spec,
+      sections: [
+        { name: 'walk', frames: 4, duration: '800ms', type: 'looped' },
+        { name: 'attack', frames: 2, duration: '400ms', type: 'play_once' },
+      ],
+    });
+    expect(parsed?.sections.map((section) => section.name)).toEqual(['run', 'swing']);
+    const text = buildSpriteSheetAnimationText({
+      ...spec,
+      sections: [{ name: 'walk', frames: 4, duration: '800ms', type: 'looped' }],
+    });
+    expect(text).toContain('[run]');
+    expect(text).not.toContain('[walk]');
   });
 
   it('recognises the published templates and their starting columns', () => {

@@ -79,10 +79,10 @@ describe('SpriteSheetImportDialog', () => {
   it('adds the walk section when the user checks it', () => {
     const onConfirm = vi.fn();
     render(<SpriteSheetImportDialog draft={draft} onCancel={vi.fn()} onConfirm={onConfirm} />);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'walk' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'run' }));
     fireEvent.click(screen.getByRole('button', { name: /^Import$/i }));
     const spec = onConfirm.mock.calls[0][0];
-    expect(spec.sections.map((s: { name: string }) => s.name)).toEqual(['stance', 'walk']);
+    expect(spec.sections.map((s: { name: string }) => s.name)).toEqual(['stance', 'run']);
   });
 });
 

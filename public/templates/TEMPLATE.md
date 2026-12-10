@@ -34,7 +34,7 @@ Left is the character's left as you see it on screen, not the character's own le
 **Starter** — `stance` = columns 1–4. Four idle frames. Use this for a first NPC or enemy.
 
 **Standard** — `stance` = columns 1–4, `run` = columns 5–12. Eight walk frames.
-Walking (`run`) and attack must be authored as separate animation sections later (the
+Walking (`run`) and melee (`swing`) must be authored as separate animation sections later (the
 Animation editor); this sheet only provides the columns for stance and `run`.
 
 Both layouts are recognized automatically by **Import sprite sheet** — no cell

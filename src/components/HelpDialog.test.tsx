@@ -15,6 +15,6 @@ describe('HelpDialog sprite sheet article', () => {
   it('opens the article by clicking its card', () => {
     render(<HelpDialog open onClose={vi.fn()} />);
     fireEvent.click(screen.getByText('NPC & enemy sprite sheets'));
-    expect(screen.getByText('Other animations — attack, heal, skills')).toBeInTheDocument();
+    expect(screen.getByText('Animation sections Flare understands')).toBeInTheDocument();
   });
 });

@@ -1,5 +1,6 @@
 import React from 'react';
 import { ExternalLink } from 'lucide-react';
+import { publicAsset } from '@/utils/publicAsset';
 
 const link = (url: string) => {
   const api = window.electronAPI;
@@ -62,29 +63,45 @@ const SpriteSheetHelp = () => (
       </div>
       <p className="text-xs text-muted-foreground">
         Flare calls walking <code>run</code>; melee is <code>swing</code>. A section’s <code>frames</code> is its
-        column count, and its <code>duration</code> is the whole loop, not one frame.
+        column count, and its <code>duration</code> is the whole loop, not one frame. Animation files can be
+        <strong>grid</strong> style (<code>render_size</code>, <code>render_offset</code>, <code>position</code>)
+        or <strong>packed</strong> style (one <code>frame=index,direction,x,y,w,h,offsetX,offsetY</code> line per
+        cell); Studio writes the packed style, which trims transparent pixels for shipping.
       </p>
     </section>
 
     <section className="space-y-2">
-      <h4 className="font-semibold">Other animations — attack, heal, skills</h4>
+      <h4 className="font-semibold">Animation sections Flare understands</h4>
       <p>
-        They are not in the two templates. The template only guarantees standing and walking, because every
-        actor needs those. Combat and skill animations are extra <em>sections</em> added to the same sheet or
-        authored in the Animation editor:
+        The templates cover only <code>stance</code> and <code>run</code> because every actor needs those.
+        Everything else is optional: each one becomes its own <em>section</em>, either on extra columns of
+        the same PNG or on a separate sheet. Sections do not have to share frame counts.
       </p>
       <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-        <li><code>swing</code> — melee attack (the template’s “attack”).</li>
-        <li><code>cast</code> — spells, healing, most skills.</li>
-        <li><code>shoot</code> — bows, thrown weapons, ranged powers.</li>
-        <li><code>block</code>, <code>hit</code>, <code>die</code>, <code>critdie</code>, <code>spawn</code> — reactions and death.</li>
+        <li><code>swing</code> — melee attack.</li>
+        <li><code>cast</code> — spells, healing, buffs and most skills.</li>
+        <li><code>shoot</code> — bows, thrown weapons and ranged powers.</li>
+        <li><code>block</code>, <code>hit</code>, <code>die</code>, <code>critdie</code>, <code>spawn</code> — combat reactions, death and arrival.</li>
       </ul>
       <p className="text-xs text-muted-foreground">
-        Each extra section needs its own columns and its own engine name; that is what the Advanced grid and the
-        Animation editor are for. A heal is normally <code>cast</code>; a skill reuses <code>swing</code>,
-        <code>cast</code> or <code>shoot</code> — Flare has no per-skill sprite animation.
+        Flare has no per-skill animation and no separate <code>heal</code> section. A power plays
+        <code>swing</code>, <code>cast</code> or <code>shoot</code> depending on its type; the spell effect
+        itself is drawn separately. A section may contain art for one direction only (normally direction 1);
+        Flare reuses it for the other facings.
       </p>
     </section>
+
+    <figure className="space-y-1.5">
+      <img
+        src={publicAsset('templates/flare-actor-standard-guide.png')}
+        alt="Labelled Standard template: 8 direction rows and 12 columns, with stance columns 1–4 and run columns 5–12"
+        className="w-full rounded-md border border-border bg-white"
+      />
+      <figcaption className="text-[11px] text-muted-foreground">
+        The labelled Standard template. It is empty on purpose — it is the grid you draw on. The red dots
+        mark the anchor, and each cell is 64 × 64 px.
+      </figcaption>
+    </figure>
 
     <section className="space-y-2">
       <h4 className="font-semibold">Steps</h4>
@@ -100,9 +117,9 @@ const SpriteSheetHelp = () => (
     <section className="space-y-2 border-t border-border pt-3">
       <h4 className="font-semibold">Samples and references</h4>
       <ul className="space-y-1 text-xs">
-        <li><LinkButton href="https://github.com/flareteam/flare-game/tree/master/mods/fantasycore/animations">Flare’s own animation files</LinkButton> — see section names and frame counts.</li>
-        <li><LinkButton href="https://github.com/flareteam/flare-engine/wiki/Animation-Definitions">Animation Definitions wiki</LinkButton> — grid and packed formats.</li>
-        <li><a className="text-primary underline underline-offset-2" href="/templates/flare-actor-standard-guide.png" target="_blank" rel="noreferrer">Open the labelled Standard guide</a></li>
+        <li><LinkButton href="https://github.com/flareteam/flare-game/tree/master/mods/fantasycore/animations">Animation definitions (.txt)</LinkButton> — the <code>image=</code> path of each actor, its section names, frame counts, durations and (packed style) frame rectangles. They contain no images themselves.</li>
+        <li><LinkButton href="https://github.com/flareteam/flare-game/tree/master/mods/fantasycore/images/npcs">NPC sprite sheets (.png)</LinkButton> and <LinkButton href="https://github.com/flareteam/flare-game/tree/master/mods/fantasycore/images/enemies">enemy sheets (.png)</LinkButton> — the art those .txt files point at.</li>
+        <li><LinkButton href="https://github.com/flareteam/flare-engine/wiki/Animation-Definitions">Animation Definitions wiki</LinkButton> — the grid and packed file formats explained.</li>
       </ul>
       <p className="text-[11px] text-muted-foreground">
         Flare’s art is CC-BY-SA; if you reuse a sample in your own game, keep its attribution.

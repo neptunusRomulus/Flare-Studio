@@ -19,6 +19,7 @@ import {
   type SpriteSheetSpec,
 } from '@/editor/spriteSheet';
 import { parseDurationMs } from '@/editor/animationFile';
+import { publicAsset } from '@/utils/publicAsset';
 
 export type SpriteSheetDraft = {
   kind: 'npc' | 'enemy';
@@ -379,9 +380,9 @@ const SpriteSheetImportDialog = ({ draft, onCancel, onConfirm }: Props) => {
           <div className="mr-auto flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
             <Download className="w-3 h-3" />
             <span>Template:</span>
-            <a className="underline underline-offset-2 hover:text-foreground" href="/templates/flare-actor-starter.png" download>Starter</a>
-            <a className="underline underline-offset-2 hover:text-foreground" href="/templates/flare-actor-standard.png" download>Standard</a>
-            <a className="underline underline-offset-2 hover:text-foreground" href="/templates/flare-actor-standard-guide.png" target="_blank" rel="noreferrer">Guide</a>
+            <a className="underline underline-offset-2 hover:text-foreground" href={publicAsset('templates/flare-actor-starter.png')} download>Starter</a>
+            <a className="underline underline-offset-2 hover:text-foreground" href={publicAsset('templates/flare-actor-standard.png')} download>Standard</a>
+            <a className="underline underline-offset-2 hover:text-foreground" href={publicAsset('templates/flare-actor-standard-guide.png')} target="_blank" rel="noreferrer">Guide</a>
           </div>
           <Button variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
           <Button

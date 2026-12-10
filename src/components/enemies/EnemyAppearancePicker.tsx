@@ -115,16 +115,16 @@ const EnemyAppearancePicker = ({
               </Tooltip>
             )}
             <div className="mt-2 flex items-center gap-1">
-              <Button type="button" variant="outline" size="sm" className="h-7 px-2 gap-1.5" onClick={onImportSpriteSheet}>
+              <Button type="button" size="sm" className="h-7 px-2 gap-1.5 shadow-[0_0_14px_hsl(var(--primary)/0.35)]" onClick={onImportSpriteSheet}>
                 <Image className="w-3.5 h-3.5" />
                 <span className="text-xs">Import sprite sheet</span>
               </Button>
-              <Tooltip content="Sprite sheet guide">
+              <Tooltip content="New here? Open the sprite sheet guide">
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   size="icon"
-                  className="h-7 w-7"
+                  className="h-7 w-7 rounded-full border-primary/40 bg-primary/15 text-primary shadow-[0_0_12px_hsl(var(--primary)/0.45)] hover:bg-primary/25 hover:text-primary"
                   aria-label="Sprite sheet help"
                   onClick={() => requestHelpTopic('spritesheets')}
                 >

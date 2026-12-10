@@ -192,9 +192,8 @@ const NpcAppearanceSection = ({
               <div className="relative">
                 <Button
                   type="button"
-                  variant="outline"
                   size="sm"
-                  className="h-7 px-2 gap-1.5"
+                  className="h-7 px-2 gap-1.5 shadow-[0_0_14px_hsl(var(--primary)/0.35)]"
                   onClick={onImportTileset}
                   disabled={!canUseTilesetDialog}
                 >
@@ -207,12 +206,12 @@ const NpcAppearanceSection = ({
                   </span>
                 )}
               </div>
-              <Tooltip content="Sprite sheet guide">
+              <Tooltip content="New here? Open the sprite sheet guide">
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   size="icon"
-                  className="h-7 w-7"
+                  className="h-7 w-7 rounded-full border-primary/40 bg-primary/15 text-primary shadow-[0_0_12px_hsl(var(--primary)/0.45)] hover:bg-primary/25 hover:text-primary"
                   aria-label="Sprite sheet help"
                   onClick={() => requestHelpTopic('spritesheets')}
                 >

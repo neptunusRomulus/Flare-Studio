@@ -221,12 +221,35 @@ export async function readImageDimensions(dataUrl: string): Promise<{ width: num
   });
 }
 
+/** Column order of the 44-column full animation sheet: 4+8+4+4+4+2+2+6+6+4. */
+const FULL_SHEET_LAYOUT: { name: string; frames: number; duration: string }[] = [
+  { name: 'stance', frames: 4, duration: '800ms' },
+  { name: 'run', frames: 8, duration: '533ms' },
+  { name: 'swing', frames: 4, duration: '400ms' },
+  { name: 'cast', frames: 4, duration: '400ms' },
+  { name: 'shoot', frames: 4, duration: '400ms' },
+  { name: 'block', frames: 2, duration: '66ms' },
+  { name: 'hit', frames: 2, duration: '133ms' },
+  { name: 'die', frames: 6, duration: '800ms' },
+  { name: 'critdie', frames: 6, duration: '800ms' },
+  { name: 'spawn', frames: 4, duration: '800ms' },
+];
+
+export const FULL_SHEET_COLUMNS = FULL_SHEET_LAYOUT.reduce((total, section) => total + section.frames, 0);
+
+/** True when a stored spec carries sections beyond stance and run. */
+export function hasFullAnimationSet(spec: SpriteSheetSpec | null | undefined): boolean {
+  const extra = ['swing', 'cast', 'shoot', 'block', 'hit', 'die', 'critdie', 'spawn'];
+  return Boolean(spec?.sections.some((section) => extra.includes(engineSectionName(section.name))));
+}
+
 /** Layout assumed for an imported 8-row sheet: square cells, 4 stance + rest run. */
 export function spriteSheetSpecFromImage(input: {
   kind: 'npc' | 'enemy';
   fileName: string;
   width: number;
   height: number;
+  full?: boolean;
 }): { spec: SpriteSheetSpec } | { error: string } {
   const { width, height } = input;
   if (width <= 0 || height <= 0) return { error: 'Could not read the image size.' };
@@ -238,19 +261,40 @@ export function spriteSheetSpecFromImage(input: {
     return { error: `Frames must be square; ${width}px does not fit ${cell}px cells.` };
   }
   const columns = width / cell;
-  const stanceFrames = Math.min(4, columns);
-  const sections: SpriteSheetSectionSpec[] = [
-    { name: 'stance', startColumn: 0, frames: stanceFrames, duration: '800ms', type: 'looped' },
-  ];
-  const runFrames = Math.min(8, columns - stanceFrames);
-  if (runFrames > 0) {
-    sections.push({
-      name: 'run',
-      startColumn: stanceFrames,
-      frames: runFrames,
-      duration: '533ms',
-      type: 'looped',
+  if (input.full && columns < FULL_SHEET_COLUMNS) {
+    return {
+      error: `The full animation set needs ${FULL_SHEET_COLUMNS} columns (${FULL_SHEET_COLUMNS * cell}px wide); this sheet has ${columns}.`,
+    };
+  }
+  let sections: SpriteSheetSectionSpec[];
+  if (input.full) {
+    let startColumn = 0;
+    sections = FULL_SHEET_LAYOUT.map((section) => {
+      const next = {
+        name: section.name,
+        startColumn,
+        frames: section.frames,
+        duration: section.duration,
+        type: defaultSectionType(section.name),
+      };
+      startColumn += section.frames;
+      return next;
     });
+  } else {
+    const stanceFrames = Math.min(4, columns);
+    sections = [
+      { name: 'stance', startColumn: 0, frames: stanceFrames, duration: '800ms', type: 'looped' },
+    ];
+    const runFrames = Math.min(8, columns - stanceFrames);
+    if (runFrames > 0) {
+      sections.push({
+        name: 'run',
+        startColumn: stanceFrames,
+        frames: runFrames,
+        duration: '533ms',
+        type: 'looped',
+      });
+    }
   }
   return {
     spec: {

@@ -67,14 +67,20 @@ const SpriteSheetHelp = () => (
         duration is for the whole loop. After import, Studio creates the animation definition, slices the
         sheet and sets the anchor — there is nothing else to author.
       </p>
+      <p className="text-xs text-muted-foreground">
+        <strong>Full animation set</strong> changes the expected sheet: off imports those 12 columns; on
+        expects 44 columns — stance 1–4, run 5–12, swing 13–16, cast 17–20, shoot 21–24, block 25–26,
+        hit 27–28, die 29–34, critdie 35–40, spawn 41–44.
+      </p>
     </section>
 
     <section className="space-y-2">
       <h4 className="font-semibold">Animation sections the game uses</h4>
       <p>
         The templates cover only <code>stance</code> and <code>run</code> because every actor needs those.
-        Everything else is optional: each one becomes its own <em>section</em>, either on extra columns of
-        the same PNG or on a separate sheet. Sections do not have to share frame counts.
+        Everything else is optional: each one becomes its own <em>section</em>. Studio's importer writes
+        stance and run by default; the <strong>Full animation set</strong> switch writes all 44 columns
+        above, and other sections can still be authored by hand in the animation editor.
       </p>
       <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
         <li><code>swing</code> — melee attack.</li>
@@ -119,7 +125,8 @@ const SpriteSheetHelp = () => (
       <ol className="list-decimal space-y-1 pl-5 text-xs">
         <li>Draw the sheet to the layout above: 8 rows, 64 × 64 px cells, 4 stance columns.</li>
         <li>Draw one direction per row, one frame per column; keep the feet on the red dot.</li>
-        <li>Export a transparent PNG at exactly 256×512 or 768×512.</li>
+        <li>Export a transparent PNG at exactly 256×512 (starter), 768×512 (standard) or 2816×512 for the
+          44-column full set.</li>
         <li>Appearance → Import sprite sheet → pick the PNG → check the preview → Save.</li>
         <li>Test in game; a sheet can import perfectly and still face the wrong way.</li>
       </ol>

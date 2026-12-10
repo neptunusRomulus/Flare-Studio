@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import Tooltip from '@/components/ui/tooltip';
 import { Check, ChevronDown, ChevronUp, HelpCircle, Image, User } from 'lucide-react';
@@ -27,6 +28,8 @@ type Props = {
   onSelectPortrait: (props: Record<string, string | null>) => void;
   onImportSpriteSheet: () => void;
   onImportPortrait: () => void;
+  fullSheet: boolean;
+  onFullSheetChange: (full: boolean) => void;
 };
 
 /** Enemy sprite + portrait picker: fantasycore first, then the project's own files. */
@@ -40,6 +43,8 @@ const EnemyAppearancePicker = ({
   onSelectPortrait,
   onImportSpriteSheet,
   onImportPortrait,
+  fullSheet,
+  onFullSheetChange,
 }: Props) => {
   const [looksExpanded, setLooksExpanded] = useState(true);
   const [portraitsExpanded, setPortraitsExpanded] = useState(false);
@@ -131,6 +136,17 @@ const EnemyAppearancePicker = ({
                   <HelpCircle className="h-3.5 w-3.5" />
                 </Button>
               </Tooltip>
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <Switch
+                id="enemy-full-animation-set"
+                checked={fullSheet}
+                onCheckedChange={onFullSheetChange}
+              />
+              <label htmlFor="enemy-full-animation-set" className="text-xs">
+                Full animation set (44 columns)
+              </label>
+              <HintIcon hint="Off: stance + run from a 12-column sheet. On: the 44-column sheet with swing, cast, shoot, block, hit, die, critdie and spawn." />
             </div>
           </div>
         </CollapsibleContent>

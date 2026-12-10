@@ -15,7 +15,7 @@ import { resolveNpcPreviewPaths } from '@/flare/npcPreviewPaths';
 import { isCustomTilesetAppearance } from '@/editor/npcPropertyCards';
 import { NPC_ROLE_META_LOOKUP, NPC_STATIC_BADGE_CLASS } from '@/editor/actorRoles';
 import { FieldHint } from '@/components/ui/field-hint';
-import { frameRectAt, parseSpriteSheetSpec, readImageDimensions, spriteSheetSpecFromImage, spriteSheetSpecJson } from '@/editor/spriteSheet';
+import { frameRectAt, hasFullAnimationSet, parseSpriteSheetSpec, readImageDimensions, spriteSheetSpecFromImage, spriteSheetSpecJson } from '@/editor/spriteSheet';
 import { toast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { requestHelpTopic } from '@/help/helpRequest';
@@ -52,6 +52,7 @@ const NpcEditDialog = ({
   handleEditingPortraitBrowse,
   onOpenRoleCenter,
 }: NpcEditDialogProps) => {
+  const [fullSheet, setFullSheet] = useState(() => hasFullAnimationSet(parseSpriteSheetSpec(editingObject?.properties?.spriteSheet)));
   const [previewSpritePath, setPreviewSpritePath] = useState<string | null>(null);
   const [previewPortraitPath, setPreviewPortraitPath] = useState<string | null>(null);
 
@@ -85,6 +86,10 @@ const NpcEditDialog = ({
     return () => { cancelled = true; };
   }, [tilesetPath, templateImage, tilesetSourcePath, portraitPath, projectPath]);
 
+  useEffect(() => {
+    setFullSheet(hasFullAnimationSet(parseSpriteSheetSpec(editingObject?.properties?.spriteSheet)));
+  }, [editingObject?.id, editingObject?.properties?.spriteSheet]);
+
   const openSpriteSheetImport = async () => {
     const api = window.electronAPI;
     if (!api?.selectTilesetFile) return;
@@ -102,7 +107,7 @@ const NpcEditDialog = ({
         return;
       }
       const fileName = selected.replace(/\\/g, '/').split('/').pop() || 'sprite.png';
-      const layout = spriteSheetSpecFromImage({ kind: 'npc', fileName, ...size });
+      const layout = spriteSheetSpecFromImage({ kind: 'npc', fileName, ...size, full: fullSheet });
       if ('error' in layout) {
         toast({ title: 'Sheet layout', description: layout.error, variant: 'destructive', action: sheetGuideAction });
         return;
@@ -270,6 +275,8 @@ const NpcEditDialog = ({
         onImportTileset={() => { void openSpriteSheetImport(); }}
         onBrowsePortrait={() => { void handleEditingPortraitBrowse(); }}
         importedLook={importedLook}
+        fullSheet={fullSheet}
+        onFullSheetChange={setFullSheet}
       />
 
       <NpcPropertyList

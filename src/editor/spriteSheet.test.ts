@@ -8,6 +8,7 @@ import {
   portraitRectWarning,
   spriteSheetSpecFromImage,
   spriteSheetSpecJson,
+  hasFullAnimationSet,
   type SpriteSheetSpec,
 } from './spriteSheet';
 import { parseAnimationFile } from './animationFile';
@@ -204,5 +205,35 @@ describe('generated animation vs the Studio animation parser', () => {
     expect(spriteSheetSpecFromImage({ kind: 'npc', fileName: 'x.png', width: 770, height: 512 })).toMatchObject({
       error: expect.stringContaining('square'),
     });
+  });
+});
+
+
+describe('full animation set', () => {
+  it('maps the 44-column layout to all supported sections', () => {
+    const result = spriteSheetSpecFromImage({ kind: 'npc', fileName: 'hero.png', width: 2816, height: 512, full: true });
+    if ('error' in result) throw new Error(result.error);
+    expect(result.spec.columns).toBe(44);
+    expect(result.spec.sections.map((section) => section.name)).toEqual([
+      'stance', 'run', 'swing', 'cast', 'shoot', 'block', 'hit', 'die', 'critdie', 'spawn',
+    ]);
+    expect(result.spec.sections.map((section) => section.startColumn)).toEqual([0, 4, 12, 16, 20, 24, 26, 28, 34, 40]);
+    expect(result.spec.sections.find((section) => section.name === 'block')?.type).toBe('looped');
+    expect(result.spec.sections.find((section) => section.name === 'hit')?.type).toBe('play_once');
+  });
+
+  it('rejects a sheet narrower than 44 columns when full is requested', () => {
+    const result = spriteSheetSpecFromImage({ kind: 'enemy', fileName: 'goblin.png', width: 768, height: 512, full: true });
+    expect('error' in result && result.error).toContain('44 columns');
+  });
+
+  it('detects an existing full set from its sections', () => {
+    const result = spriteSheetSpecFromImage({ kind: 'npc', fileName: 'hero.png', width: 2816, height: 512, full: true });
+    if ('error' in result) throw new Error(result.error);
+    expect(hasFullAnimationSet(result.spec)).toBe(true);
+    const simple = spriteSheetSpecFromImage({ kind: 'npc', fileName: 'hero.png', width: 768, height: 512 });
+    if ('error' in simple) throw new Error(simple.error);
+    expect(hasFullAnimationSet(simple.spec)).toBe(false);
+    expect(hasFullAnimationSet(null)).toBe(false);
   });
 });

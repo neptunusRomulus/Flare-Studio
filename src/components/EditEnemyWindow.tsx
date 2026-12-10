@@ -45,7 +45,7 @@ import { EditorSection, Flag, LabelWithTooltip, MoreToggle, enemyInputCls } from
 import { HintIcon } from '@/components/ui/field-hint';
 import ChoicePopover from '@/components/ui/choice-popover';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
-import { isPngDataUrl, parsePortraitRect, parseSpriteSheetSpec, pngColorType, portraitRectWarning, readImageDimensions, spriteSheetSpecFromImage, spriteSheetSpecJson } from '@/editor/spriteSheet';
+import { hasFullAnimationSet, isPngDataUrl, parsePortraitRect, parseSpriteSheetSpec, pngColorType, portraitRectWarning, readImageDimensions, spriteSheetSpecFromImage, spriteSheetSpecJson } from '@/editor/spriteSheet';
 import { savePortraitAsset, saveSpriteSheetAssets } from '@/flare/spriteSheetSave';
 import { getStoredFlarePath } from '@/flare/flarePathStore';
 import { useRegisterDirty } from '@/context/SaveHealthContext';
@@ -183,6 +183,7 @@ const [name, setName] = useState(() => enemy?.name || '');
   const [tilesetSourcePath, setTilesetSourcePath] = useState<string>(() => propertyText(enemy?.properties?.tilesetSourcePath));
   const [portraitSourcePath, setPortraitSourcePath] = useState<string>(() => propertyText(enemy?.properties?.portraitSourcePath));
   const [spriteSheet, setSpriteSheet] = useState<string>(() => propertyText(enemy?.properties?.spriteSheet));
+  const [fullSheet, setFullSheet] = useState(() => hasFullAnimationSet(parseSpriteSheetSpec(propertyText(enemy?.properties?.spriteSheet))));
   const [gfx, setGfx] = useState<string>(() => (enemy?.properties?.gfx as string) || '');
   const [renderLayers, setRenderLayers] = useState<string>(() => propertyText(enemy?.properties?.render_layers));
   const [animationSlots, setAnimationSlots] = useState<string>(() => propertyText(enemy?.properties?.animation_slots));
@@ -398,6 +399,7 @@ const [name, setName] = useState(() => enemy?.name || '');
       setTilesetSourcePath(propertyText(enemy?.properties?.tilesetSourcePath));
       setPortraitSourcePath(propertyText(enemy?.properties?.portraitSourcePath));
       setSpriteSheet(propertyText(enemy?.properties?.spriteSheet));
+      setFullSheet(hasFullAnimationSet(parseSpriteSheetSpec(propertyText(enemy?.properties?.spriteSheet))));
       setGfx((enemy?.properties?.gfx as string) || '');
       setRenderLayers(propertyText(enemy?.properties?.render_layers));
       setAnimationSlots(propertyText(enemy?.properties?.animation_slots));
@@ -704,7 +706,7 @@ const [name, setName] = useState(() => enemy?.name || '');
         return;
       }
       const fileName = selected.replace(/\\/g, '/').split('/').pop() || 'sprite.png';
-      const layout = spriteSheetSpecFromImage({ kind: 'enemy', fileName, ...size });
+      const layout = spriteSheetSpecFromImage({ kind: 'enemy', fileName, ...size, full: fullSheet });
       if ('error' in layout) {
         toast({ title: 'Sheet layout', description: layout.error, variant: 'destructive', action: sheetGuideAction });
         return;
@@ -1158,6 +1160,8 @@ const [name, setName] = useState(() => enemy?.name || '');
     lookMore={lookMore}
     setLookMore={setLookMore}
     onImportSpriteSheet={() => { void openSpriteSheetImport(); }}
+    fullSheet={fullSheet}
+    onFullSheetChange={setFullSheet}
     onImportPortrait={() => { void openPortraitImport(); }}
     onClearSpriteSheet={() => { setSpriteSheet(''); setTilesetSourcePath(''); }}
         />

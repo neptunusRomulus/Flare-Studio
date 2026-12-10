@@ -27,6 +27,8 @@ export type EnemyLookSectionProps = {
   lookMore: boolean; setLookMore: React.Dispatch<React.SetStateAction<boolean>>;
   onImportSpriteSheet: () => void;
   onImportPortrait: () => void;
+  fullSheet: boolean;
+  onFullSheetChange: (full: boolean) => void;
   onClearSpriteSheet: () => void;
 };
 
@@ -52,6 +54,7 @@ const EnemyLookSection = ({
   corpseRenderBelow, setCorpseRenderBelow,
   lookMore, setLookMore,
   onImportSpriteSheet, onImportPortrait, onClearSpriteSheet,
+  fullSheet, onFullSheetChange,
 }: EnemyLookSectionProps) => {
   const applyLook = (props: Record<string, string | null>) => {
     onClearSpriteSheet();
@@ -75,6 +78,8 @@ const EnemyLookSection = ({
         onSelectPortrait={applyPortrait}
         onImportSpriteSheet={onImportSpriteSheet}
         onImportPortrait={onImportPortrait}
+        fullSheet={fullSheet}
+        onFullSheetChange={onFullSheetChange}
       />
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">

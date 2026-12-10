@@ -45,7 +45,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   reads the PNG and derives the grid itself: 8 direction rows, square cells, columns = width ÷ cell height,
   the first 4 columns as `stance` and any further columns as `run` (up to 8). The result is stored as
   `spriteSheet` and, on save, writes packed `frame=` lines for every frame and direction. Nothing is asked or
-  checked — a sheet drawn to the published template imports as-is.
+  checked — a sheet drawn to the published template imports as-is. A **Full animation set** switch above the
+  direction picker changes the expected sheet: off (default) imports the 12-column stance+run layout; on expects
+  44 columns and writes stance, run, swing, cast, shoot, block, hit, die, critdie and spawn
+  (4+8+4+4+4+2+2+6+6+4). A narrower sheet is rejected with the guide link.
   The `?` beside **Import sprite sheet** opens Help › NPC & enemy sprite sheets, including the Flare
   sample animations folder and the template guide.
 - Properties list shows only what is set; new keys go through the searchable Add property palette (synonym

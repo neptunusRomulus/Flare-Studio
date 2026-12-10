@@ -22,6 +22,7 @@ import MapSettingsDialog from '@/components/MapSettingsDialog';
 import EventDialog from '@/components/EventDialog';
 import { AnchoredConfirm } from '@/components/ui/inline-confirm';
 import HelpDialog from '@/components/HelpDialog';
+import { subscribeHelpTopic } from '@/help/helpRequest';
 import ConflictDialog from '@/components/ConflictDialog';
 import EditorArea from '@/components/EditorArea';
 import QuestMapContainer from '@/components/QuestMapContainer';
@@ -236,6 +237,16 @@ export default function AppMain() {
   usePreMapSetup({ editor, hasMap, projectPath: templateProjectPath, layersObj, tileset });
 
   // Help "Go there": switch to a layer tab, or open Engine Settings on a tab.
+  const [helpTopic, setHelpTopic] = useState<string | null>(null);
+  const setShowHelpRef = useRef(c.topBarProps?.setShowHelp);
+  setShowHelpRef.current = c.topBarProps?.setShowHelp;
+  useEffect(() => subscribeHelpTopic((topic) => {
+    setHelpTopic(topic);
+    setShowHelpRef.current?.(true);
+  }), []);
+  useEffect(() => { if (!showHelp) setHelpTopic(null); }, [showHelp]);
+  const closeHelp = useCallback(() => { setHelpTopic(null); handleHelpClose?.(); }, [handleHelpClose]);
+
   const { settingsTab, closeSettings, canGoHelp, goHelp } = useHelpNavigation({
     controls,
     layersObj,
@@ -399,7 +410,7 @@ export default function AppMain() {
 
         <AnchoredConfirm open={!!confirmDialogProps.action} onCancel={confirmDialogProps.onCancel} onConfirm={confirmDialogProps.onConfirm} />
 
-        <HelpDialog open={showHelp} onClose={handleHelpClose} onGo={goHelp} canGo={canGoHelp} />
+        <HelpDialog open={showHelp} onClose={closeHelp} onGo={goHelp} canGo={canGoHelp} topic={helpTopic} />
 
         <ConflictDialog />
       </main>

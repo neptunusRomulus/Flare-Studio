@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import Tooltip from '@/components/ui/tooltip';
-import { Check, ChevronDown, ChevronUp, Image, User } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, HelpCircle, Image, User } from 'lucide-react';
 import { getStoredFlarePath } from '@/flare/flarePathStore';
 import {
   appearanceSelectionProps,
@@ -17,6 +17,7 @@ import SpriteFrameThumb from '@/components/SpriteFrameThumb';
 import { firstFrameRectFromText } from '@/flare/animationFrame';
 import DirectionField from '@/components/DirectionField';
 import { HintIcon } from '@/components/ui/field-hint';
+import { requestHelpTopic } from '@/help/helpRequest';
 
 type Props = {
   projectPath: string | null;
@@ -206,6 +207,18 @@ const NpcAppearanceSection = ({
                   </span>
                 )}
               </div>
+              <Tooltip content="Sprite sheet guide">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  aria-label="Sprite sheet help"
+                  onClick={() => requestHelpTopic('spritesheets')}
+                >
+                  <HelpCircle className="h-3.5 w-3.5" />
+                </Button>
+              </Tooltip>
             </div>
 
             <DirectionField

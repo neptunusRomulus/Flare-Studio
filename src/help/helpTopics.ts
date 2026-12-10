@@ -69,6 +69,12 @@ export const HELP_TOPICS: HelpTopic[] = [
     where: 'Entities › NPC › Role center',
   },
   {
+    id: 'spritesheets',
+    title: 'NPC & enemy sprite sheets',
+    text: 'One PNG per actor: 8 direction rows, 64 px cells. Start from the Starter or Standard template in Import sprite sheet.',
+    keywords: 'spritesheet sprite sheet npc enemy animation template direction frame 64 stance run portrait anchor help',
+  },
+  {
     id: 'enemies',
     title: 'Enemies',
     text: 'Create an enemy, then click the map to place it. Stats and loot live in the enemy editor.',

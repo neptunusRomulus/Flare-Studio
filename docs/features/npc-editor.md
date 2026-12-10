@@ -54,6 +54,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   when its size differs from the installed mod's talker rectangle. There is no dimension auto-detect: the
   template check is exact, everything else is typed. Studio words are not engine keys: movement is `run` and
   melee is `swing`; saved `walk`/`attack` section names are migrated on read and never written back.
+  The `?` beside **Import sprite sheet** opens Help › NPC & enemy sprite sheets, including the Flare
+  sample animations folder and the template guide.
 - Properties list shows only what is set; new keys go through the searchable Add property palette (synonym
   search). Project-backed values get a small search button beside the field and pick from the project's own
   statuses, items, classes, sounds, NPC files, stats and effects. Raw Flare keys belong in Tooltips only.

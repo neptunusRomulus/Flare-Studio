@@ -3,9 +3,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import Tooltip from '@/components/ui/tooltip';
 import {
-  ArrowRight, BookOpen, Calendar, ExternalLink, Flag, Keyboard, Map, MessageCircle, Package,
+  ArrowLeft, ArrowRight, BookOpen, Calendar, ExternalLink, Flag, Keyboard, Map, MessageCircle, Package,
   Play, ScrollText, Search, Skull, Sparkles, Type, Users, Waypoints, X, Zap,
 } from 'lucide-react';
+import SpriteSheetHelp from '@/help/SpriteSheetHelp';
 import {
   HELP_LINKS, filterHelpShortcuts, filterHelpTopics, type HelpTarget,
 } from '@/help/helpTopics';
@@ -17,6 +18,7 @@ const TOPIC_ICON: Record<string, React.ComponentType<{ className?: string }>> = 
   quests: ScrollText,
   'quest-map': Waypoints,
   moments: Sparkles,
+  spritesheets: ScrollText,
   enemies: Skull,
   items: Package,
   events: Calendar,
@@ -32,6 +34,8 @@ type HelpDialogProps = {
   onGo?: (target: HelpTarget) => void;
   /** Whether a target is reachable right now (e.g. the layer exists). */
   canGo?: (target: HelpTarget) => boolean;
+  /** Article to open directly (e.g. from the "?" beside Import sprite sheet). */
+  topic?: string | null;
 };
 
 function openLink(url: string) {
@@ -44,9 +48,12 @@ const Kbd = ({ children }: { children: React.ReactNode }) => (
   <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground">{children}</kbd>
 );
 
-const HelpDialog = ({ open, onClose, onGo, canGo }: HelpDialogProps) => {
+const HelpDialog = ({ open, onClose, onGo, canGo, topic }: HelpDialogProps) => {
   const [query, setQuery] = useState('');
+  const [articleId, setArticleId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const topics = useMemo(() => filterHelpTopics(query), [query]);
   const shortcuts = useMemo(() => filterHelpShortcuts(query), [query]);
 
@@ -54,10 +61,14 @@ const HelpDialog = ({ open, onClose, onGo, canGo }: HelpDialogProps) => {
     if (!open) return;
     setQuery('');
     const t = window.setTimeout(() => searchRef.current?.focus(), 0);
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCloseRef.current(); };
     document.addEventListener('keydown', onKey);
     return () => { window.clearTimeout(t); document.removeEventListener('keydown', onKey); };
-  }, [open, onClose]);
+  }, [open]);
+
+  useEffect(() => {
+    if (open) setArticleId(topic ?? null);
+  }, [open, topic]);
 
   if (!open) return null;
 
@@ -66,8 +77,20 @@ const HelpDialog = ({ open, onClose, onGo, canGo }: HelpDialogProps) => {
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div className="relative flex h-[min(760px,92vh)] w-[min(920px,94vw)] flex-col overflow-hidden rounded-xl border border-border bg-background shadow-xl">
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-          <BookOpen className="h-4 w-4 text-orange-500" />
-          <h3 className="text-base font-semibold">Help</h3>
+          {articleId ? (
+            <>
+              <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Back to Help" onClick={() => setArticleId(null)}>
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+              <BookOpen className="h-4 w-4 text-orange-500" />
+              <h3 className="text-base font-semibold">NPC &amp; enemy sprite sheets</h3>
+            </>
+          ) : (
+            <>
+              <BookOpen className="h-4 w-4 text-orange-500" />
+              <h3 className="text-base font-semibold">Help</h3>
+            </>
+          )}
           <div className="relative ml-auto w-64">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -85,6 +108,10 @@ const HelpDialog = ({ open, onClose, onGo, canGo }: HelpDialogProps) => {
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-4">
+          {articleId ? (
+            <SpriteSheetHelp />
+          ) : (
+          <>
           {topics.length > 0 && (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {topics.map((topic) => {
@@ -92,7 +119,14 @@ const HelpDialog = ({ open, onClose, onGo, canGo }: HelpDialogProps) => {
                 const target = topic.target;
                 const reachable = !!target && !!onGo && (canGo ? canGo(target) : true);
                 return (
-                  <div key={topic.id} className="rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+                  <div
+            key={topic.id}
+            className={`rounded-lg border border-border bg-muted/30 px-3 py-2.5${topic.id === 'spritesheets' ? ' cursor-pointer transition-colors hover:border-orange-500/60' : ''}`}
+            role={topic.id === 'spritesheets' ? 'button' : undefined}
+            tabIndex={topic.id === 'spritesheets' ? 0 : undefined}
+            onClick={topic.id === 'spritesheets' ? () => setArticleId(topic.id) : undefined}
+            onKeyDown={topic.id === 'spritesheets' ? (e) => { if (e.key === 'Enter' || e.key === ' ') setArticleId(topic.id); } : undefined}
+          >
                     <div className="mb-1 flex items-center gap-2">
                       <Icon className="h-4 w-4 shrink-0 text-orange-500" />
                       <span className="flex-1 truncate text-sm font-semibold">{topic.title}</span>
@@ -139,6 +173,8 @@ const HelpDialog = ({ open, onClose, onGo, canGo }: HelpDialogProps) => {
 
           {topics.length === 0 && shortcuts.length === 0 && (
             <p className="py-10 text-center text-sm text-muted-foreground">Nothing found. Try the Flare wiki below.</p>
+          )}
+          </>
           )}
         </div>
 

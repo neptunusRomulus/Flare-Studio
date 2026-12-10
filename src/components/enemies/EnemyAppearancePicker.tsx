@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import Tooltip from '@/components/ui/tooltip';
-import { Check, ChevronDown, ChevronUp, Image, User } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, HelpCircle, Image, User } from 'lucide-react';
 import NpcAssetThumb from '@/components/NpcAssetThumb';
 import SpriteFrameThumb from '@/components/SpriteFrameThumb';
 import {
@@ -15,6 +15,7 @@ import {
 import { portraitSelectionProps, type NpcPortraitOption } from '@/flare/npcAppearance';
 import { frameRectAt, parseSpriteSheetSpec } from '@/editor/spriteSheet';
 import { HintIcon } from '@/components/ui/field-hint';
+import { requestHelpTopic } from '@/help/helpRequest';
 
 type Props = {
   projectPath: string;
@@ -113,11 +114,23 @@ const EnemyAppearancePicker = ({
                 <p className="text-xs text-muted-foreground">No sprites yet</p>
               </Tooltip>
             )}
-            <div className="mt-2">
+            <div className="mt-2 flex items-center gap-1">
               <Button type="button" variant="outline" size="sm" className="h-7 px-2 gap-1.5" onClick={onImportSpriteSheet}>
                 <Image className="w-3.5 h-3.5" />
                 <span className="text-xs">Import sprite sheet</span>
               </Button>
+              <Tooltip content="Sprite sheet guide">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  aria-label="Sprite sheet help"
+                  onClick={() => requestHelpTopic('spritesheets')}
+                >
+                  <HelpCircle className="h-3.5 w-3.5" />
+                </Button>
+              </Tooltip>
             </div>
           </div>
         </CollapsibleContent>

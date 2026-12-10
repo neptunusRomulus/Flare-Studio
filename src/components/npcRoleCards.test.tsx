@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { MapObject } from '@/types';
 import { AppProvider } from '@/context/AppContext';
 import { NPC_ROLE_META_LOOKUP } from '@/editor/actorRoles';
 import NpcEditDialog from './NpcEditDialog';
 import NpcRoleCenterDialog from './NpcRoleCenterDialog';
+import { spriteSheetSpecFromImage, spriteSheetSpecJson } from '@/editor/spriteSheet';
 
 const npc = (properties: Record<string, string>): MapObject => ({
   id: 1,
@@ -81,5 +82,32 @@ describe('NPC role buttons and role windows', () => {
     expect(text).not.toMatch(/\bDialogue\b/);
     expect(text).not.toMatch(/\bQuest\b/);
     expect(container.querySelectorAll('[aria-label="Save"]')).toHaveLength(1);
+  });
+
+  it('toggles the Fighter role for the next sheet import', () => {
+    const updates: MapObject[] = [];
+    const { getByRole } = render(
+      <NpcEditDialog
+        {...editProps}
+        editingObject={npc({ combatAnimations: 'false' })}
+        setEditingObject={(object) => { updates.push(object); }}
+      />,
+    );
+    const fighter = getByRole('button', { name: 'Fighter' });
+    expect(fighter.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(fighter);
+    expect(updates[0]?.properties?.combatAnimations).toBe('true');
+  });
+
+  it('starts Fighter on when the stored sheet already has combat sections', () => {
+    const full = spriteSheetSpecFromImage({ kind: 'npc', fileName: 'hero.png', width: 2816, height: 512, full: true });
+    if ('error' in full) throw new Error(full.error);
+    const { getByRole } = render(
+      <NpcEditDialog
+        {...editProps}
+        editingObject={npc({ spriteSheet: spriteSheetSpecJson(full.spec) })}
+      />,
+    );
+    expect(getByRole('button', { name: 'Fighter' }).getAttribute('aria-pressed')).toBe('true');
   });
 });

@@ -38,17 +38,20 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 ## Edit NPC
 
-- Name and appearance (fantasycore picker, default sprite) are on the first screen. Roles use on/off switches;
-  a reserved gear opens the Role center (Dialogue / Shop / Quest).
+- Name and appearance (fantasycore picker, default sprite) are on the first screen. Roles use on/off switches:
+  Dialogue, Quest, Vendor and Fighter (the combat animation set); a reserved gear opens the Role center
+  (Dialogue / Shop / Quest).
 - Look thumbnails crop the animation's first `[stance]` frame (`frame=index,direction,x,y,w,h`), so the picker
   shows one sprite instead of the packed sheet; portrait entries are single images. **Import sprite sheet**
   reads the PNG and derives the grid itself: 8 direction rows, square cells, columns = width ÷ cell height,
   the first 4 columns as `stance` and any further columns as `run` (up to 8). The result is stored as
   `spriteSheet` and, on save, writes packed `frame=` lines for every frame and direction. Nothing is asked or
-  checked — a sheet drawn to the published template imports as-is. A **Full animation set** switch above the
-  direction picker changes the expected sheet: off (default) imports the 12-column stance+run layout; on expects
-  44 columns and writes stance, run, swing, cast, shoot, block, hit, die, critdie and spawn
-  (4+8+4+4+4+2+2+6+6+4). A narrower sheet is rejected with the guide link.
+  checked — a sheet drawn to the published template imports as-is.
+- **Fighter** sits with the Roles (Dialogue / Quest / Vendor). It only chooses the import layout: off expects
+  the 12-column stance+run sheet; on expects 44 columns and writes stance, run, swing, cast, shoot, block, hit,
+  die, critdie and spawn (4+8+4+4+4+2+2+6+6+4). The flag is stored as `combatAnimations` (Studio-only); an
+  actor whose stored sheet already has combat sections starts on. A narrower sheet is rejected with the guide
+  link; the column order and vocabulary live in Help › NPC & enemy sprite sheets.
   The `?` beside **Import sprite sheet** opens Help › NPC & enemy sprite sheets, including the Flare
   sample animations folder and the template guide.
 - Properties list shows only what is set; new keys go through the searchable Add property palette (synonym

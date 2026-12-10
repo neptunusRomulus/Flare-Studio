@@ -68,9 +68,8 @@ const SpriteSheetHelp = () => (
         sheet and sets the anchor — there is nothing else to author.
       </p>
       <p className="text-xs text-muted-foreground">
-        <strong>Full animation set</strong> changes the expected sheet: off imports those 12 columns; on
-        expects 44 columns — stance 1–4, run 5–12, swing 13–16, cast 17–20, shoot 21–24, block 25–26,
-        hit 27–28, die 29–34, critdie 35–40, spawn 41–44.
+        For combat animations, turn on <strong>Fighter</strong> before importing; the full column order is
+        below. With Fighter off, Studio expects exactly these 12 columns.
       </p>
     </section>
 
@@ -79,8 +78,8 @@ const SpriteSheetHelp = () => (
       <p>
         The templates cover only <code>stance</code> and <code>run</code> because every actor needs those.
         Everything else is optional: each one becomes its own <em>section</em>. Studio's importer writes
-        stance and run by default; the <strong>Full animation set</strong> switch writes all 44 columns
-        above, and other sections can still be authored by hand in the animation editor.
+        stance and run by default; with <strong>Fighter</strong> on it writes the full set below, and other
+        sections can still be authored by hand in the animation editor.
       </p>
       <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
         <li><code>swing</code> — melee attack.</li>
@@ -93,6 +92,52 @@ const SpriteSheetHelp = () => (
         <code>swing</code>, <code>cast</code> or <code>shoot</code> depending on its type; the spell effect
         itself is drawn separately. A section may contain art for one direction only (normally direction 1);
         Flare reuses it for the other facings.
+      </p>
+    </section>
+
+    <section className="space-y-2">
+      <h4 className="font-semibold">Fighter — the full combat set</h4>
+      <p className="text-xs text-muted-foreground">
+        <strong>Fighter</strong> is a role switch: on the NPC under Roles, on an enemy at the top of Look.
+        Turn it on before <strong>Import sprite sheet</strong> to expect 44 columns; leave it off for the
+        12-column sheet. Columns are counted from 1.
+      </p>
+      <div className="overflow-hidden rounded-md border border-border">
+        <table className="w-full text-xs">
+          <thead className="bg-muted/40 text-left text-muted-foreground">
+            <tr>
+              <th className="px-2 py-1.5">Section</th>
+              <th className="px-2 py-1.5">Columns</th>
+              <th className="px-2 py-1.5">Frames</th>
+              <th className="px-2 py-1.5">What it is</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[
+              ['stance', '1–4', '4', 'standing still'],
+              ['run', '5–12', '8', 'walking'],
+              ['swing', '13–16', '4', 'melee attack'],
+              ['cast', '17–20', '4', 'spell or skill'],
+              ['shoot', '21–24', '4', 'bow, thrown weapon or ranged power'],
+              ['block', '25–26', '2', 'guard pose'],
+              ['hit', '27–28', '2', 'taking damage'],
+              ['die', '29–34', '6', 'normal death'],
+              ['critdie', '35–40', '6', 'critical death'],
+              ['spawn', '41–44', '4', 'arriving or spawning'],
+            ].map(([section, columns, frames, meaning]) => (
+              <tr key={section} className="border-t border-border">
+                <td className="px-2 py-1.5"><code>{section}</code></td>
+                <td className="px-2 py-1.5">{columns}</td>
+                <td className="px-2 py-1.5">{frames}</td>
+                <td className="px-2 py-1.5">{meaning}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Flare's names are fixed: <code>run</code> means walking, <code>swing</code> means melee. Studio sets
+        the frame timing and looping; there is no per-skill animation and no separate heal section.
       </p>
     </section>
 
@@ -126,7 +171,7 @@ const SpriteSheetHelp = () => (
         <li>Draw the sheet to the layout above: 8 rows, 64 × 64 px cells, 4 stance columns.</li>
         <li>Draw one direction per row, one frame per column; keep the feet on the red dot.</li>
         <li>Export a transparent PNG at exactly 256×512 (starter), 768×512 (standard) or 2816×512 for the
-          44-column full set.</li>
+          full combat set.</li>
         <li>Appearance → Import sprite sheet → pick the PNG → check the preview → Save.</li>
         <li>Test in game; a sheet can import perfectly and still face the wrong way.</li>
       </ol>

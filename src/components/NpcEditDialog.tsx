@@ -15,7 +15,7 @@ import { resolveNpcPreviewPaths } from '@/flare/npcPreviewPaths';
 import { isCustomTilesetAppearance } from '@/editor/npcPropertyCards';
 import { NPC_ROLE_META_LOOKUP, NPC_STATIC_BADGE_CLASS } from '@/editor/actorRoles';
 import { FieldHint } from '@/components/ui/field-hint';
-import { frameRectAt, hasFullAnimationSet, parseSpriteSheetSpec, readImageDimensions, spriteSheetSpecFromImage, spriteSheetSpecJson } from '@/editor/spriteSheet';
+import { frameRectAt, fullSheetEnabled, parseSpriteSheetSpec, readImageDimensions, spriteSheetSpecFromImage, spriteSheetSpecJson } from '@/editor/spriteSheet';
 import { toast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { requestHelpTopic } from '@/help/helpRequest';
@@ -52,13 +52,16 @@ const NpcEditDialog = ({
   handleEditingPortraitBrowse,
   onOpenRoleCenter,
 }: NpcEditDialogProps) => {
-  const [fullSheet, setFullSheet] = useState(() => hasFullAnimationSet(parseSpriteSheetSpec(editingObject?.properties?.spriteSheet)));
   const [previewSpritePath, setPreviewSpritePath] = useState<string | null>(null);
   const [previewPortraitPath, setPreviewPortraitPath] = useState<string | null>(null);
 
   const isTalker = editingObject?.properties?.talker === 'true';
   const isVendor = editingObject?.properties?.vendor === 'true';
   const isQuestGiver = editingObject?.properties?.questGiver === 'true';
+  const isCombat = fullSheetEnabled(
+    editingObject?.properties?.combatAnimations as string | undefined,
+    parseSpriteSheetSpec(editingObject?.properties?.spriteSheet),
+  );
   const tilesetPath = getEditingObjectProperty('tilesetPath', '');
   const templateImage = getEditingObjectProperty('templateImage', '');
   const tilesetSourcePath = getEditingObjectProperty('tilesetSourcePath', '');
@@ -86,10 +89,6 @@ const NpcEditDialog = ({
     return () => { cancelled = true; };
   }, [tilesetPath, templateImage, tilesetSourcePath, portraitPath, projectPath]);
 
-  useEffect(() => {
-    setFullSheet(hasFullAnimationSet(parseSpriteSheetSpec(editingObject?.properties?.spriteSheet)));
-  }, [editingObject?.id, editingObject?.properties?.spriteSheet]);
-
   const openSpriteSheetImport = async () => {
     const api = window.electronAPI;
     if (!api?.selectTilesetFile) return;
@@ -107,7 +106,7 @@ const NpcEditDialog = ({
         return;
       }
       const fileName = selected.replace(/\\/g, '/').split('/').pop() || 'sprite.png';
-      const layout = spriteSheetSpecFromImage({ kind: 'npc', fileName, ...size, full: fullSheet });
+      const layout = spriteSheetSpecFromImage({ kind: 'npc', fileName, ...size, full: isCombat });
       if ('error' in layout) {
         toast({ title: 'Sheet layout', description: layout.error, variant: 'destructive', action: sheetGuideAction });
         return;
@@ -137,17 +136,22 @@ const NpcEditDialog = ({
   };
 
   const roleFlags = ['talker', 'questGiver', 'vendor'] as const;
-  const activeRoles = roleFlags.filter((key) => {
-    if (key === 'talker') return isTalker;
-    if (key === 'questGiver') return isQuestGiver;
-    return isVendor;
-  });
+  const activeRoles = [
+    ...roleFlags.filter((key) => {
+      if (key === 'talker') return isTalker;
+      if (key === 'questGiver') return isQuestGiver;
+      return isVendor;
+    }),
+    ...(isCombat ? ['fighter'] : []),
+  ];
   const setRoles = (values: string[]) => {
     const newProps = { ...(editingObject.properties || {}) };
     for (const key of roleFlags) {
       if (values.includes(key)) newProps[key] = 'true';
       else delete newProps[key];
     }
+    const wantsCombat = values.includes('fighter');
+    if (wantsCombat !== isCombat) newProps.combatAnimations = wantsCombat ? 'true' : 'false';
     setEditingObject({ ...editingObject, properties: newProps });
   };
   const roleStateClass = (badgeClass: string) =>
@@ -259,6 +263,20 @@ const NpcEditDialog = ({
               </div>
             </div>
           ))}
+          <div className="inline-flex items-center gap-0.5">
+            <ToggleGroupItem
+              value="fighter"
+              aria-label="Fighter"
+              className={cn(
+                'h-8',
+                isCombat
+                  ? roleStateClass('bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-500/30')
+                  : NPC_STATIC_BADGE_CLASS,
+              )}
+            >
+              Fighter
+            </ToggleGroupItem>
+          </div>
         </ToggleGroup>
       </section>
 
@@ -275,8 +293,6 @@ const NpcEditDialog = ({
         onImportTileset={() => { void openSpriteSheetImport(); }}
         onBrowsePortrait={() => { void handleEditingPortraitBrowse(); }}
         importedLook={importedLook}
-        fullSheet={fullSheet}
-        onFullSheetChange={setFullSheet}
       />
 
       <NpcPropertyList

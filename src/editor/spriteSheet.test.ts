@@ -8,6 +8,7 @@ import {
   portraitRectWarning,
   spriteSheetSpecFromImage,
   spriteSheetSpecJson,
+  fullSheetEnabled,
   hasFullAnimationSet,
   type SpriteSheetSpec,
 } from './spriteSheet';
@@ -224,7 +225,17 @@ describe('full animation set', () => {
 
   it('rejects a sheet narrower than 44 columns when full is requested', () => {
     const result = spriteSheetSpecFromImage({ kind: 'enemy', fileName: 'goblin.png', width: 768, height: 512, full: true });
-    expect('error' in result && result.error).toContain('44 columns');
+    expect('error' in result && result.error).toContain('fighter set');
+  });
+
+  it('lets an explicit Fighter flag override the stored sheet', () => {
+    const full = spriteSheetSpecFromImage({ kind: 'npc', fileName: 'hero.png', width: 2816, height: 512, full: true });
+    const simple = spriteSheetSpecFromImage({ kind: 'npc', fileName: 'hero.png', width: 768, height: 512 });
+    if ('error' in full || 'error' in simple) throw new Error('unexpected layout error');
+    expect(fullSheetEnabled('false', full.spec)).toBe(false);
+    expect(fullSheetEnabled('true', simple.spec)).toBe(true);
+    expect(fullSheetEnabled(undefined, full.spec)).toBe(true);
+    expect(fullSheetEnabled(undefined, simple.spec)).toBe(false);
   });
 
   it('detects an existing full set from its sections', () => {

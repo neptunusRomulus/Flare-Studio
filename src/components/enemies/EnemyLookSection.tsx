@@ -1,7 +1,9 @@
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { enemyPropertyTooltips } from './enemyModel';
 import EnemyAppearancePicker from '@/components/enemies/EnemyAppearancePicker';
 import { Flag, LabelWithTooltip, MoreToggle, EditorSection, enemyInputCls } from './enemyFormPrimitives';
+import { HintIcon } from '@/components/ui/field-hint';
 
 export type EnemyLookSectionProps = {
   /** Project root, for the project's own animations/enemies and images/portraits. */
@@ -27,8 +29,8 @@ export type EnemyLookSectionProps = {
   lookMore: boolean; setLookMore: React.Dispatch<React.SetStateAction<boolean>>;
   onImportSpriteSheet: () => void;
   onImportPortrait: () => void;
-  fullSheet: boolean;
-  onFullSheetChange: (full: boolean) => void;
+  combat: boolean;
+  onCombatChange: (combat: boolean) => void;
   onClearSpriteSheet: () => void;
 };
 
@@ -54,7 +56,7 @@ const EnemyLookSection = ({
   corpseRenderBelow, setCorpseRenderBelow,
   lookMore, setLookMore,
   onImportSpriteSheet, onImportPortrait, onClearSpriteSheet,
-  fullSheet, onFullSheetChange,
+  combat, onCombatChange,
 }: EnemyLookSectionProps) => {
   const applyLook = (props: Record<string, string | null>) => {
     onClearSpriteSheet();
@@ -68,6 +70,11 @@ const EnemyLookSection = ({
 
   return (
     <EditorSection title="Look">
+      <div className="mb-2 flex items-center gap-2">
+        <Switch id="enemy-combat-set" checked={combat} onCheckedChange={onCombatChange} />
+        <label htmlFor="enemy-combat-set" className="text-xs">Fighter</label>
+        <HintIcon hint="Includes attack, hit, die and spawn animations when importing a sprite sheet. Off imports idle and walking only." />
+      </div>
       <EnemyAppearancePicker
         projectPath={projectPath}
         animations={animations}
@@ -78,8 +85,6 @@ const EnemyLookSection = ({
         onSelectPortrait={applyPortrait}
         onImportSpriteSheet={onImportSpriteSheet}
         onImportPortrait={onImportPortrait}
-        fullSheet={fullSheet}
-        onFullSheetChange={onFullSheetChange}
       />
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">

@@ -56,8 +56,6 @@ describe('EnemyAppearancePicker', () => {
         onSelectPortrait={vi.fn()}
         onImportSpriteSheet={vi.fn()}
         onImportPortrait={vi.fn()}
-        fullSheet={false}
-        onFullSheetChange={vi.fn()}
       />,
     );
     const goblin = await screen.findByTitle('Goblin');
@@ -81,8 +79,6 @@ describe('EnemyAppearancePicker', () => {
         onSelectPortrait={onSelectPortrait}
         onImportSpriteSheet={vi.fn()}
         onImportPortrait={vi.fn()}
-        fullSheet={false}
-        onFullSheetChange={vi.fn()}
       />,
     );
     const portraitTrigger = await screen.findByRole('button', { name: /Portrait/i });
@@ -93,26 +89,6 @@ describe('EnemyAppearancePicker', () => {
       portraitPath: 'images/portraits/male01.png',
       portraitSourcePath: null,
     });
-  });
-
-  it('toggles the full animation set for the next import', async () => {
-    const onFullSheetChange = vi.fn();
-    render(
-      <EnemyAppearancePicker
-        projectPath="/proj"
-        animations=""
-        tilesetPath=""
-        portraitPath=""
-        onSelectLook={vi.fn()}
-        onSelectPortrait={vi.fn()}
-        onImportSpriteSheet={vi.fn()}
-        onImportPortrait={vi.fn()}
-        fullSheet={false}
-        onFullSheetChange={onFullSheetChange}
-      />,
-    );
-    await userEvent.click(await screen.findByRole('switch', { name: /Full animation set/i }));
-    expect(onFullSheetChange).toHaveBeenCalledWith(true);
   });
 
   it('marks the current look as selected', async () => {
@@ -126,8 +102,6 @@ describe('EnemyAppearancePicker', () => {
         onSelectPortrait={vi.fn()}
         onImportSpriteSheet={vi.fn()}
         onImportPortrait={vi.fn()}
-        fullSheet={false}
-        onFullSheetChange={vi.fn()}
       />,
     );
     const goblin = await screen.findByTitle('Goblin');

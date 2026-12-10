@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import Tooltip from '@/components/ui/tooltip';
 import { Check, ChevronDown, ChevronUp, HelpCircle, Image, User } from 'lucide-react';
@@ -32,8 +31,6 @@ type Props = {
   onStanceChange: (value: string | null) => void;
   onImportTileset: () => void;
   onBrowsePortrait: () => void;
-  fullSheet: boolean;
-  onFullSheetChange: (full: boolean) => void;
   /** First frame of the sheet the user just imported (data URL + grid rect). */
   importedLook?: { imagePath: string; frame: { x: number; y: number; w: number; h: number } } | null;
 };
@@ -58,8 +55,6 @@ const NpcAppearanceSection = ({
   onStanceChange,
   onImportTileset,
   onBrowsePortrait,
-  fullSheet,
-  onFullSheetChange,
   importedLook,
 }: Props) => {
   const [looksExpanded, setLooksExpanded] = useState(true);
@@ -223,18 +218,6 @@ const NpcAppearanceSection = ({
                   <HelpCircle className="h-3.5 w-3.5" />
                 </Button>
               </Tooltip>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Switch
-                id="npc-full-animation-set"
-                checked={fullSheet}
-                onCheckedChange={onFullSheetChange}
-              />
-              <label htmlFor="npc-full-animation-set" className="text-xs">
-                Full animation set (44 columns)
-              </label>
-              <HintIcon hint="Off: stance + run from a 12-column sheet. On: the 44-column sheet with swing, cast, shoot, block, hit, die, critdie and spawn." />
             </div>
 
             <DirectionField

@@ -237,6 +237,13 @@ const FULL_SHEET_LAYOUT: { name: string; frames: number; duration: string }[] = 
 
 export const FULL_SHEET_COLUMNS = FULL_SHEET_LAYOUT.reduce((total, section) => total + section.frames, 0);
 
+/** Stored Fighter flag wins; without one, a full stored sheet means on. */
+export function fullSheetEnabled(flag: string | null | undefined, spec: SpriteSheetSpec | null | undefined): boolean {
+  if (flag === 'true') return true;
+  if (flag === 'false') return false;
+  return hasFullAnimationSet(spec);
+}
+
 /** True when a stored spec carries sections beyond stance and run. */
 export function hasFullAnimationSet(spec: SpriteSheetSpec | null | undefined): boolean {
   const extra = ['swing', 'cast', 'shoot', 'block', 'hit', 'die', 'critdie', 'spawn'];
@@ -263,7 +270,7 @@ export function spriteSheetSpecFromImage(input: {
   const columns = width / cell;
   if (input.full && columns < FULL_SHEET_COLUMNS) {
     return {
-      error: `The full animation set needs ${FULL_SHEET_COLUMNS} columns (${FULL_SHEET_COLUMNS * cell}px wide); this sheet has ${columns}.`,
+      error: 'This sheet is too small for the fighter set. Open the guide for the full layout, or turn Fighter off.',
     };
   }
   let sections: SpriteSheetSectionSpec[];

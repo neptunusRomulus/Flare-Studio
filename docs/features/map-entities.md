@@ -93,8 +93,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   lists and arms click-to-place; the event grip is a second drag-to-place handle. Shared card:
   `src/components/SidebarDraftCard.tsx`; sidebars: `src/components/SidebarActorEntries.tsx`,
   `src/components/SidebarEventEntries.tsx`.
-- The enemy preset editor's **Import sprite sheet** uses the same import as the NPC editor, including the
-  **Full animation set** switch (12-column stance+run vs 44-column full set). The derived
+- The enemy preset editor's **Import sprite sheet** uses the same import as the NPC editor. A **Fighter**
+  switch at the top of Look chooses the layout (off: 12-column stance+run, on: 44-column full set), stored as
+  the Studio-only `combatAnimations` flag. The derived
   grid is stored on the enemy as `spriteSheet`, and saving copies the PNG to `images/enemies/` and writes
   `animations/enemies/<name>.txt` (a hand-made file keeps its name and Studio writes `<name>_studio.txt`).
   **Import portrait** is a Studio-only preview because Flare enemy definitions have no portrait key; the UI

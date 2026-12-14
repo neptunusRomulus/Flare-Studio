@@ -6,7 +6,6 @@ import { Label } from '@/components/ui/label';
 import type { ItemSummary } from '@/utils/items';
 import { AlertTriangle, Save, Trash2, User, X } from 'lucide-react';
 import { useDraggableResizable } from '@/hooks/useDraggableResizable';
-import EventEditDialog from '@/components/EventEditDialog';
 import NpcEditDialog from '@/components/NpcEditDialog';
 import NpcInstanceFields from '@/components/actor/NpcInstanceFields';
 import PresetReference from '@/components/actor/PresetReference';
@@ -118,7 +117,7 @@ const ObjectManagementDialog = ({
   showDeleteEnemyConfirm,
   setShowDeleteEnemyConfirm
 }: ObjectManagementDialogProps) => {
-  const isOpen = showObjectDialog && !!editingObject;
+  const isOpen = showObjectDialog && !!editingObject && editingObject.type !== 'event';
   const [roleCenterTab, setRoleCenterTab] = useState<RoleCenterTab | null>(null);
   const [objectBaseline, setObjectBaseline] = useState('');
   const baselineReadyRef = useRef(false);
@@ -382,9 +381,6 @@ const ObjectManagementDialog = ({
 
 
 
-        {editingObject.type === 'event' && (
-          <EventEditDialog editingObject={editingObject} setEditingObject={setEditingObject} />
-        )}
         </>
         )}
       </div>

@@ -88,6 +88,20 @@ describe('ObjectManagementDialog NPC modes', () => {
   });
 });
 
+describe('ObjectManagementDialog retired event editor', () => {
+  it('never opens the generic dialog or three-field editor for an event', () => {
+    const event: MapObject = {
+      id: 9, name: 'Ambush', type: 'event', x: 2, y: 3, width: 1, height: 1,
+      properties: { script: 'scripts/ambush.txt' }, activate: 'on_trigger', hotspot: '0,0,1,1', tooltip: 'Ambush',
+    };
+    const { container } = renderDialog('instance', event);
+    expect(container.textContent).toBe('');
+    expect(screen.queryByText('Activate')).toBeNull();
+    expect(screen.queryByText('Hotspot')).toBeNull();
+    expect(screen.queryByText('Tooltip')).toBeNull();
+  });
+});
+
 describe('ObjectManagementDialog enemy instances', () => {
   const enemy: MapObject = {
     id: 8,

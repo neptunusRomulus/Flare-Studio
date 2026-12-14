@@ -593,6 +593,7 @@ export default function useAppMainBuilder() {
 
   const objectEditing = useObjectEditing({ 
     editor: editor as any,
+    onEditEvent: handleEditEvent,
     syncMapObjects: realSyncMapObjects,
     createTabFor, 
     switchToTab, 

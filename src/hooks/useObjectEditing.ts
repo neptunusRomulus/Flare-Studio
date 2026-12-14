@@ -33,11 +33,13 @@ type UseObjectEditingOptions = {
   switchToTab?: (id: string) => Promise<void>;
   currentProjectPath?: string | null;
   handleEditObject?: (id: number) => void;
+  /** Map events open the full EventDialog, never the generic object dialog. */
+  onEditEvent?: (id: number) => void;
   liveMaps?: PresetLiveMap[];
 };
 
 const useObjectEditing = (opts?: UseObjectEditingOptions) => {
-  const { editor = null, syncMapObjects, createTabFor, switchToTab, currentProjectPath, liveMaps = [] } = opts || {};
+  const { editor = null, syncMapObjects, createTabFor, switchToTab, currentProjectPath, onEditEvent, liveMaps = [] } = opts || {};
 
   const [showObjectDialog, setShowObjectDialog] = useState(false);
   const [objectDialogMode, setObjectDialogMode] = useState<'instance' | 'preset'>('instance');
@@ -338,6 +340,10 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     const objects = editor && typeof editor.getMapObjects === 'function' ? editor.getMapObjects() : mapObjects;
     const obj = objects?.find(o => o.id === objectId) || null;
     if (!obj) return;
+    if (obj.type === 'event') {
+      onEditEvent?.(objectId);
+      return;
+    }
 
     setObjectDialogMode('instance');
     setEditingObject(obj);
@@ -353,7 +359,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
       setActiveDialogueTab(0);
       setDialogueTabToDelete(null);
     }
-  }, [editor, mapObjects]);
+  }, [editor, mapObjects, onEditEvent]);
 
   /** Sidebar click: edit the shared NPC preset definition. */
   const handleEditObjectPreset = useCallback(async (objectId: number) => {

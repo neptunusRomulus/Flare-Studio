@@ -15,6 +15,11 @@ instance's **Edit preset** button.
 - Left-clicking a placed event opens **Edit instance**, **Clone on this map**, **Clone to ▸ <map>**, and
   **Delete**. Cloning keeps the same script/action preset and instance keys; Clone to writes the target map in
   the background.
+- **Edit instance** on a placed event opens this full **EventDialog**, never the retired three-field
+  Activate/Hotspot/Tooltip editor. `ObjectManagementDialog` ignores event objects, so NPC/enemy placement
+  inspection and event editing stay on separate paths. Enforced by
+  `src/components/ObjectManagementDialog.instance.test.tsx` and
+  `src/hooks/useObjectEditing.instanceSave.test.tsx`.
 - Add any event component to a step from a searchable card grid: every flare-engine component is a labeled
   card with an inline value (booleans are switches), not a raw-key datalist.
 - Pick values from the project instead of typing paths: a map link lists every map in the project and keeps

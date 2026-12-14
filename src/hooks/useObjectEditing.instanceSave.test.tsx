@@ -84,6 +84,21 @@ describe('object dialog save', () => {
     expect(writeNpcDefinitionsForObjects).not.toHaveBeenCalled();
   });
 
+  it('routes map event editing to the full event dialog', async () => {
+    const onEditEvent = vi.fn();
+    const event: MapObject = {
+      id: 9, name: 'Ambush', type: 'event', x: 2, y: 3, width: 1, height: 1,
+      properties: { script: 'scripts/ambush.txt' },
+    };
+    const { result } = renderHook(() => useObjectEditing({
+      editor: { getMapObjects: () => [event] },
+      onEditEvent,
+    }));
+    await act(async () => { result.current.handleEditObject(9); });
+    expect(onEditEvent).toHaveBeenCalledWith(9);
+    expect(result.current.showObjectDialog).toBe(false);
+  });
+
   it('writes the NPC preset when the preset editor saves', async () => {
     const { result } = setup();
     await act(async () => { await result.current.handleEditObjectPreset(7); });

@@ -12,6 +12,7 @@ import NpcInstanceFields from '@/components/actor/NpcInstanceFields';
 import PresetReference from '@/components/actor/PresetReference';
 import DirectionPicker from '@/components/actor/DirectionPicker';
 import EnemySpawnConditionsSection from '@/components/enemies/EnemySpawnConditionsSection';
+import EnemyInstanceGroupFields from '@/components/enemies/EnemyInstanceGroupFields';
 import { propertyRecord } from '@/editor/propertyText';
 import NpcQuestSettingsDialog from '@/components/NpcQuestSettingsDialog';
 import NpcVendorSettingsDialog from '@/components/NpcVendorSettingsDialog';
@@ -259,7 +260,7 @@ const ObjectManagementDialog = ({
               onMakeUnique={() => void handleMakeUnique(editingObject.id)}
             />
 
-            <div className="grid grid-cols-3 gap-3 items-end">
+            <div className="grid grid-cols-2 gap-3 items-end">
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">Position</Label>
                 <div className="flex items-center gap-1 mt-1">
@@ -273,12 +274,6 @@ const ObjectManagementDialog = ({
                 </div>
               </div>
               <div>
-                <HintLabel className="text-xs text-muted-foreground font-normal" hint="Level of this enemy placement. The preset level is used when empty.">Level</HintLabel>
-                <Input aria-label="Enemy instance level" type="number" min={1} value={getEditingObjectProperty('map_level', getEditingObjectProperty('level', editingObject.level != null ? String(editingObject.level) : ''))}
-                  onChange={(e) => updateEditingObjectProperty('map_level', e.target.value || null)}
-                  className="h-8 mt-1" />
-              </div>
-              <div>
                 <HintLabel className="text-xs text-muted-foreground font-normal" hint="Radius in tiles this enemy can move from its spawn location.">Wander Radius</HintLabel>
                 <Input aria-label="Enemy wander radius" type="number" min={0} value={editingObject.wander_radius ?? 0}
                   onChange={(e) => {
@@ -288,6 +283,14 @@ const ObjectManagementDialog = ({
                   className="h-8 mt-1" />
               </div>
             </div>
+
+            <EnemyInstanceGroupFields
+              values={propertyRecord(editingObject.properties as Record<string, string | string[]> | undefined)}
+              fallbackLevel={editingObject.level != null ? String(editingObject.level) : ''}
+              fallbackNumber={editingObject.number != null ? String(editingObject.number) : '1'}
+              presetCategory={editingObject.category || ''}
+              onChange={updateEditingObjectProperty}
+            />
 
             <div>
               <HintLabel className="text-xs text-muted-foreground font-normal" hint="Optional patrol path, one x,y pair per line.">Waypoints</HintLabel>

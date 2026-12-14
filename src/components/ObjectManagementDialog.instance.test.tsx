@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import ObjectManagementDialog from '@/components/ObjectManagementDialog';
 import type { MapObject } from '@/types';
@@ -18,12 +18,16 @@ const npc: MapObject = {
   properties: { npcFilename: 'npcs/guard.txt', map_direction: '2' },
 };
 
-function renderDialog(mode: 'instance' | 'preset') {
+function renderDialog(
+  mode: 'instance' | 'preset',
+  object: MapObject = npc,
+  updateEditingObjectProperty = vi.fn(),
+) {
   return render(
     <ObjectManagementDialog
       showObjectDialog
       objectDialogMode={mode}
-      editingObject={npc}
+      editingObject={object}
       objectValidationErrors={[]}
       setEditingObject={vi.fn()}
       handleObjectDialogClose={vi.fn()}
@@ -32,10 +36,10 @@ function renderDialog(mode: 'instance' | 'preset') {
       handleEditEnemyTemplate={vi.fn()}
       handleMakeUnique={vi.fn()}
       handleDeletePreset={vi.fn()}
-      updateEditingObjectProperty={vi.fn()}
+      updateEditingObjectProperty={updateEditingObjectProperty}
       updateEditingObjectBoolean={vi.fn()}
       getEditingObjectProperty={(key, fallback = '') => {
-        const value = npc.properties[key];
+        const value = object.properties[key];
         return Array.isArray(value) ? value.join('\n') : value ?? fallback;
       }}
       editor={null}
@@ -81,5 +85,44 @@ describe('ObjectManagementDialog NPC modes', () => {
     expect(screen.getByText('NPC Preset')).toBeTruthy();
     expect(screen.getByLabelText('Delete preset')).toBeTruthy();
     expect(screen.queryByText('NPC Instance')).toBeNull();
+  });
+});
+
+describe('ObjectManagementDialog enemy instances', () => {
+  const enemy: MapObject = {
+    id: 8,
+    name: 'Goblin',
+    type: 'enemy',
+    x: 2,
+    y: 3,
+    width: 1,
+    height: 1,
+    category: 'goblin',
+    level: 1,
+    number: 1,
+    properties: {
+      enemyFilename: 'enemies/goblin.txt',
+      map_level: '3,7',
+      number: '2,4',
+      chance: '25',
+      category: 'beast',
+    },
+  };
+
+  it('shows the map-only group fields with their stored values', () => {
+    renderDialog('instance', enemy);
+    expect(screen.getByLabelText('Enemy instance level')).toHaveValue('3,7');
+    expect(screen.getByLabelText('Enemy instance group size')).toHaveValue('2,4');
+    expect(screen.getByLabelText('Enemy instance spawn chance')).toHaveValue(25);
+    expect(screen.getByLabelText('Enemy instance category')).toHaveValue('beast');
+  });
+
+  it('sends group edits through the instance property updater', () => {
+    const updateProperty = vi.fn();
+    renderDialog('instance', enemy, updateProperty);
+    fireEvent.change(screen.getByLabelText('Enemy instance group size'), { target: { value: '2,5' } });
+    fireEvent.change(screen.getByLabelText('Enemy instance spawn chance'), { target: { value: '40' } });
+    expect(updateProperty).toHaveBeenCalledWith('number', '2,5');
+    expect(updateProperty).toHaveBeenCalledWith('chance', '40');
   });
 });

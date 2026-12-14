@@ -1,4 +1,4 @@
-﻿import {
+import {
   TileLayer,
   TilesetInfo,
   MapObject,
@@ -4093,14 +4093,23 @@ export class TileMapEditor {
     delete record.map_level;
     delete record.level;
     applyExportLocation(record, enemy);
-    if (enemy.category) record.category = enemy.category;
-    const parsedLevel = Number(instanceLevel);
-    if (String(instanceLevel ?? '').trim() !== '' && Number.isFinite(parsedLevel) && parsedLevel > 0) {
-      record.level = String(Math.trunc(parsedLevel));
-    } else if (enemy.level) {
-      record.level = String(enemy.level);
-    }
-    if (enemy.number) record.number = String(enemy.number);
+    const groupCategory =
+      (record.category != null && String(record.category).trim() !== '' ? String(record.category).trim() : '') ||
+      (enemy.category ? String(enemy.category) : '');
+    if (groupCategory) record.category = groupCategory;
+    else delete record.category;
+    const groupLevel =
+      instanceLevel != null && String(instanceLevel).trim() !== ''
+        ? String(instanceLevel).trim()
+        : enemy.level != null
+          ? String(enemy.level)
+          : '';
+    if (groupLevel) record.level = groupLevel;
+    const groupNumber =
+      (record.number != null && String(record.number).trim() !== '' ? String(record.number).trim() : '') ||
+      (enemy.number != null ? String(enemy.number) : '');
+    if (groupNumber) record.number = groupNumber;
+    else delete record.number;
     if (enemy.wander_radius !== undefined) record.wander_radius = String(enemy.wander_radius);
     delete record.type;
     return record;

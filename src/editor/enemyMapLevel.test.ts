@@ -59,4 +59,47 @@ describe('enemy map level', () => {
     const enemyBlock = text.slice(text.indexOf('[enemy]'));
     expect(enemyBlock).toContain('level=5');
   });
+
+  it('round-trips an enemy group range, chance and category override', () => {
+    const group = `[header]
+width=4
+height=4
+tilewidth=64
+tileheight=64
+orientation=orthogonal
+hero_pos=0,0
+title=Group test
+
+[layer]
+type=background
+format=dec
+data=
+0,0,0,0
+0,0,0,0
+0,0,0,0
+0,0,0,0
+
+[enemy]
+type=enemy
+category=goblin
+level=3,7
+location=1,1,1,1
+number=2,4
+chance=35
+`;
+    const editor = new TileMapEditor(canvasWithFakeContext());
+    editor.loadFlareMapTxt(group);
+    const enemy = editor.getMapObjects().find((object) => object.type === 'enemy')!;
+    expect(enemy.properties.map_level).toBe('3,7');
+    expect(enemy.properties.number).toBe('2,4');
+    expect(enemy.properties.chance).toBe('35');
+
+    editor.updateMapObject(enemy.id, { properties: { ...enemy.properties, category: 'beast' } });
+    const text = editor.generateFlareMapTxt({ mapName: 'Group test' });
+    const enemyBlock = text.slice(text.indexOf('[enemy]'));
+    expect(enemyBlock).toContain('level=3,7');
+    expect(enemyBlock).toContain('number=2,4');
+    expect(enemyBlock).toContain('chance=35');
+    expect(enemyBlock).toContain('category=beast');
+  });
 });

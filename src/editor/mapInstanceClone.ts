@@ -65,9 +65,9 @@ export function mapInstanceRecord(
     delete props.map_level;
     const level = mapLevel || text(props.level) || (object.level != null ? String(object.level) : '');
     if (level) record.level = level;
-    const category = text(object.category) || text(props.category);
+    const category = text(props.category) || text(object.category);
     if (category) record.category = category;
-    record.number = String(object.number ?? props.number ?? 1);
+    record.number = text(props.number) || (object.number != null ? String(object.number) : '1');
     const wander = object.wander_radius ?? props.wander_radius;
     if (wander != null && text(wander)) record.wander_radius = text(wander);
     for (const key of keysFor('maps', 'enemy') || []) {

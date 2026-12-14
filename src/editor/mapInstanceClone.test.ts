@@ -72,4 +72,28 @@ describe('map instance cloning', () => {
     expect(parsed.enemies).toHaveLength(1);
     expect(parsed.enemies[0]).toMatchObject({ category: 'goblin', level: '5', location: '3,2,1,1', number: '1' });
   });
+
+  it('clones an enemy group with its ranges, chance and category override', () => {
+    const record = mapInstanceRecord(obj({
+      type: 'enemy',
+      name: 'Goblin',
+      category: 'goblin',
+      level: 1,
+      number: 1,
+      properties: {
+        enemyFilename: 'enemies/goblin.txt',
+        map_level: '3,7',
+        number: '2,5',
+        chance: '25',
+        category: 'beast',
+      },
+    }), 3, 2);
+    expect(record).toMatchObject({
+      location: '3,2,1,1',
+      level: '3,7',
+      number: '2,5',
+      chance: '25',
+      category: 'beast',
+    });
+  });
 });

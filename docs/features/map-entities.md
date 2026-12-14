@@ -21,15 +21,16 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [ ] A placed event draws a small orange heads-up badge with a pointer tail instead of a full-cell diamond;
   stacked events keep the count badge.
 - [ ] Clicking a placed NPC or enemy edits only that placement (direction, wander, waypoints, spawn
-  conditions, level). The sidebar row opens the shared preset editor; saving an instance never rewrites
+  conditions, level, group size, spawn chance, category). The sidebar row opens the shared preset editor; saving an instance never rewrites
   `npcs/*.txt` or `enemies/*.txt`.
 - [ ] Make unique copies the preset under a new `name=`, repoints only the selected placement, and leaves
   every other placement on the original preset. Left-clicking a placed NPC/enemy/event opens the instance menu
   with Edit instance, Clone on this map, Clone to another map, and Delete.
 - [ ] Clone to another map writes the placement into that map in the background (no tab switch) and keeps the
   same preset. Deleting the last placement of a shared NPC/enemy preset unplaces it instead of removing its rail row.
-- [ ] A newly placed enemy instance stores a single enemy on the map (`number=1`, 1x1 cell); group fields are
-  not exposed yet, and existing group maps keep their saved values.
+- [ ] A newly placed enemy instance stores a single enemy on the map (`number=1`, 1x1 cell). Its inspector
+  edits level and group size as one value or `min,max`, initial spawn chance (0-100) and an optional category
+  override; existing group maps keep their saved values and raw ranges until edited.
 
 ## Map pawns
 
@@ -117,8 +118,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   `enemies/<name>.txt` with a fresh `name=`, then points only this placement at the new file
   (`uniquePresetName` / `renameDefinitionName` in `src/utils/actorUnique.ts`). It reserves a free file stem
   against every preset in the project and refuses to overwrite an existing one. Cloning (instance menu) copies the
-  placement and keeps the same preset. An enemy instance edits `level`, direction, wander radius,
-  waypoints and spawn conditions; `map_level` becomes the map's `level=` and never leaks into the preset file.
+  placement and keeps the same preset. An enemy instance edits `level` (single value or `min,max`), group
+  size (`number`, single value or `min,max`), spawn chance (`chance`, 0-100), category, direction, wander
+  radius, waypoints and spawn conditions; `map_level` becomes the map's `level=` and never leaks into the
+  preset file.
   Loading a map promotes an existing enemy `level=` to `map_level`, so editing the preset's base level later cannot
   change that placement.
 - Every placement stores a stable `studioId`; every preset reference stores a stable `presetId` shared by all of

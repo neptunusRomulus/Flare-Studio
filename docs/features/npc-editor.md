@@ -5,9 +5,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 ## Acceptance criteria
 
-- [ ] Saving a Talker keeps unknown keys, repeated keys, comments, blank lines and `[dialog]` order — the
+- [x] Saving a Talker keeps unknown keys, repeated keys, comments, blank lines and `[dialog]` order — the
   fixtures must stay byte-for-byte. Enforced by `src/adapters/flare/npcRoundTrip.test.ts`.
-- [ ] A key the form does not show is reachable through the Add property palette and survives the save.
+- [x] A key the form does not show by default is reachable through the Add property palette and survives the
+  save. Enforced by `src/editor/npcPropertyCards.test.ts` and `src/utils/npcFileUpdate.test.ts`.
 - [ ] The first screen answers "who is this NPC" (name, appearance, roles) without opening a second tab.
 - [x] Project-backed property values (status, item, class, intro voice, shared NPC file, stat key, effect id)
   offer a searchable card list and still accept a typed custom value. Enforced by
@@ -69,7 +70,7 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   as stats). Can Join Party is represented in-engine by the editable **Join My Party** / **Leave My Party**
   dialogue topics using Flare's `take_a_party`; the UI reads their presence, not a separate flag.
   A warning appears when the fighter has no attack animation (`swing`/`cast`/`shoot`) or no offensive power.
-  **Make it enemy** turns the NPC into an enemy preset (`enemies/<slug>.txt`) and converts every placement of
+  **Make it enemy** turns the NPC into an enemy preset (`enemies/<slug>.txt`, see [enemy-editor.md](enemy-editor.md)) and converts every placement of
   that NPC on every text map, keeping x/y/facing; each map is backed up under `.flare-studio/backups/` first and
   the confirm states that the NPC's dialog/shop/quest behavior disappears from those maps. JSON maps are skipped
   and reported. The fighter JSON keeps `fighterId` and `enemyPresetId`, so renames never break the link.

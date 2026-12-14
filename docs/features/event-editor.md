@@ -2,7 +2,7 @@
 
 Hints, not contracts: verify against `src/` before trusting a line.
 Opened by clicking a placed event on the map (`src/components/EventDialog.tsx`, helper modules in
-`src/editor/eventScripts.ts` and `src/editor/eventFormProperties.ts`). The same window is used in two modes:
+`src/editor/eventScripts.ts` and `src/editor/eventExtraProperties.ts`). The same window is used in two modes:
 the **instance inspector** from the map, and the **action-script preset** editor from the Events rail or the
 instance's **Edit preset** button.
 
@@ -82,11 +82,13 @@ Written before the split below, one line per provable outcome; each is true toda
   `src/editor/randomDungeon.test.ts` ("builds a sealed blank room …").
 - [x] The Random dungeon UI shows plain labels; `doors_max` is fixed at zero in this flow and stays editable in
   the advanced procgen editor. Enforced by `RandomDungeonDialog.test.tsx`.
-- [ ] `script=` suggestions come from one shared list (`EVENT_SCRIPT_LIST_ID`), so a script created for a book
-  or NPC dialogue shows up in the event inspector — no second Events tab. Manual check.
-- [ ] Deleting a script/preset asks first with its instance count, removes every event placement, and goes through
-  the `delete-project-file` IPC, never a direct unlink
-  from the renderer. Manual check (Electron restart required after IPC additions).
+- [x] `script=` suggestions come from one shared list (`EVENT_SCRIPT_LIST_ID`), so a script created for a book
+  or NPC dialogue shows up in the event inspector — no second Events tab. One app-wide datalist is mounted in
+  `src/components/AppMain.tsx`; `EventActionsSection`, enemy story, item, power and dialogue fields all use the
+  same id (`src/components/events/EventScriptDatalist.tsx`, `src/components/powers/powerEditor.test.tsx`).
+- [x] Deleting a script/preset asks first with its instance count, removes every event placement, and goes through
+  the `delete-project-file` IPC, never a direct unlink from the renderer. Enforced by
+  `src/hooks/usePresetDeletion.test.tsx` and `src/editor/presetDeletion.test.ts` (Electron restart required after IPC additions).
 
 ## Where it lives
 
@@ -113,9 +115,9 @@ Written before the split below, one line per provable outcome; each is true toda
 
 ## Known traps
 
-- The dialog is ~970 lines and is the top churn candidate (`npm run radar`): instance inspector, script queue
-  editor, procgen events and the random-dungeon launch all live in one component. Split it along those seams,
-  not by line count.
+- The dialog is ~612 lines and is still an ongoing churn candidate (`npm run radar`): instance inspector, script
+  queue editor, procgen events and the random-dungeon launch all live in one component. Split it along those
+  seams, not by line count.
 - `activate` is stored as a Flare token (`on_trigger`, `on_interact`, `on_load`, `on_leave`, `on_mapexit`,
   `on_clear`, `static`); the UI labels are Studio language. An unknown value in an existing file must survive,
   not be coerced to the default.

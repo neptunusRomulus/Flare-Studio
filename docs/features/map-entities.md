@@ -28,9 +28,18 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   with Edit instance, Clone on this map, Clone to another map, and Delete.
 - [ ] Clone to another map writes the placement into that map in the background (no tab switch) and keeps the
   same preset. Deleting the last placement of a shared NPC/enemy preset unplaces it instead of removing its rail row.
-- [ ] A newly placed enemy instance stores a single enemy on the map (`number=1`, 1x1 cell). Its inspector
+- [x] A newly placed enemy instance stores a single enemy on the map (`number=1`, 1x1 cell). Its inspector
   edits level and group size as one value or `min,max`, initial spawn chance (0-100) and an optional category
-  override; existing group maps keep their saved values and raw ranges until edited.
+  override; existing group maps keep their saved values and raw ranges until edited. Enforced by
+  `src/editor/enemyMapLevel.test.ts`, `src/editor/mapInstanceClone.test.ts`,
+  `src/editor/enemyGroup.test.ts` and `src/components/ObjectManagementDialog.instance.test.tsx`.
+- [x] Enemy spawn level offers all six engine modes (enemy default, fixed, source level/stat, hero
+  level/stat) with a multiplier and a project primary-stat picker for the stat modes. Enforced by
+  `src/components/enemies/EnemySpawnConditionsSection.test.tsx` and `src/editor/enemySpawnConditions.test.ts`.
+- [x] Enemy level-up and movement keys (`stat_points_per_level`, `power_points_per_level`,
+  `max_points_per_stat`, `levelup_restore_hp`, `levelup_restore_mp`, `sfx_step`) are editable in the preset
+  editor, default restore to true when omitted and clear the file key when emptied. Enforced by
+  `src/components/EditEnemyWindow.advancedStats.test.tsx` and `src/utils/enemyFileWrite.test.ts`.
 
 ## Map pawns
 
@@ -94,7 +103,7 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   lists and arms click-to-place; the event grip is a second drag-to-place handle. Shared card:
   `src/components/SidebarDraftCard.tsx`; sidebars: `src/components/SidebarActorEntries.tsx`,
   `src/components/SidebarEventEntries.tsx`.
-- The enemy preset editor's **Import sprite sheet** uses the same import as the NPC editor. A **Fighter**
+- The enemy preset editor is documented in [enemy-editor.md](enemy-editor.md). Its **Import sprite sheet** uses the same import as the NPC editor. A **Fighter**
   switch at the top of Look chooses the layout (off: 12-column stance+run, on: 44-column full set), stored as
   the Studio-only `combatAnimations` flag. The derived
   grid is stored on the enemy as `spriteSheet`, and saving copies the PNG to `images/enemies/` and writes

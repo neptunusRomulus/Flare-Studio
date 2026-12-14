@@ -39,8 +39,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 ## Edit NPC
 
 - Name and appearance (fantasycore picker, default sprite) are on the first screen. Roles use on/off switches:
-  Dialogue, Quest, Vendor and Fighter (the combat animation set); a reserved gear opens the Role center
-  (Dialogue / Shop / Quest).
+  Dialogue, Quest, Vendor and Fighter (the combat animation set); the gear beside each active role opens the
+  Role center (Dialogue / Shop / Quest / Fighter).
 - Look thumbnails crop the animation's first `[stance]` frame (`frame=index,direction,x,y,w,h`), so the picker
   shows one sprite instead of the packed sheet; portrait entries are single images. **Import sprite sheet**
   reads the PNG and derives the grid itself: 8 direction rows, square cells, columns = width ÷ cell height,
@@ -54,6 +54,15 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   link; the column order and vocabulary live in Help › NPC & enemy sprite sheets.
   The `?` beside **Import sprite sheet** opens Help › NPC & enemy sprite sheets, including the Flare
   sample animations folder and the template guide.
+- Fighter gear opens **Fighter settings**: stat rows (Flare `[stats]` keys such as `level`, `stat=hp,10`,
+  `power`, `melee_range`), a **Can Join Party** switch and **Make it enemy**. The stats are Studio-owned and
+  copied into the NPC's `[stats]` section on save; the source file is `npcs/fighter-presets/<id>.json`.
+  Can Join Party adds editable **Join My Party** / **Leave My Party** topics using Flare's `take_a_party`.
+  A warning appears when the fighter has no attack animation (`swing`/`cast`/`shoot`) or no offensive power.
+  **Make it enemy** turns the NPC into an enemy preset (`enemies/<slug>.txt`) and converts every placement of
+  that NPC on every text map, keeping x/y/facing; each map is backed up under `.flare-studio/backups/` first and
+  the confirm states that the NPC's dialog/shop/quest behavior disappears from those maps. JSON maps are skipped
+  and reported. The fighter JSON keeps `fighterId` and `enemyPresetId`, so renames never break the link.
 - Properties list shows only what is set; new keys go through the searchable Add property palette (synonym
   search). Project-backed values get a small search button beside the field and pick from the project's own
   statuses, items, classes, sounds, NPC files, stats and effects. Raw Flare keys belong in Tooltips only.

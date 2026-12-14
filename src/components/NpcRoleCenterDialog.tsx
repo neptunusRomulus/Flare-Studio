@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cleanDialogueTreesForSave } from '@/editor/dialogueTreesClean';
-import { MessageSquare, HandCoins, MessageCircleQuestionMark, Save, X } from 'lucide-react';
+import { MessageSquare, HandCoins, MessageCircleQuestionMark, Save, Swords, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useDraggableResizable } from '@/hooks/useDraggableResizable';
 import type { DialogueTree, MapObject } from '@/types';
@@ -8,6 +8,7 @@ import type { ItemSummary } from '@/utils/items';
 import DialogueTreeDialog from '@/components/dialogue/DialogueTreeDialog';
 import NpcVendorSettingsDialog from '@/components/NpcVendorSettingsDialog';
 import NpcQuestSettingsDialog from '@/components/NpcQuestSettingsDialog';
+import NpcFighterSettings from '@/components/NpcFighterSettings';
 import { NPC_ROLE_META_LOOKUP } from '@/editor/actorRoles';
 import { readQuestFlowTrees } from '@/editor/questFlow';
 import {
@@ -24,7 +25,7 @@ import { projectRoot } from '@/editor/projectFiles';
 import MomentsStrip from '@/components/MomentsStrip';
 import ResizeHandle from '@/components/ResizeHandle';
 
-export type RoleCenterTab = 'dialogue' | 'vendor' | 'quest';
+export type RoleCenterTab = 'dialogue' | 'vendor' | 'quest' | 'fighter';
 
 type Props = {
   tab: RoleCenterTab | null;
@@ -51,6 +52,7 @@ const tabMeta: Record<RoleCenterTab, { label: string; badgeClass: string; Icon: 
   dialogue: { label: 'Dialogue', badgeClass: NPC_ROLE_META_LOOKUP.isTalker.badgeClass, Icon: MessageSquare },
   vendor: { label: 'Shop', badgeClass: NPC_ROLE_META_LOOKUP.isVendor.badgeClass, Icon: HandCoins },
   quest: { label: 'Quest', badgeClass: NPC_ROLE_META_LOOKUP.isQuestGiver.badgeClass, Icon: MessageCircleQuestionMark },
+  fighter: { label: 'Fighter', badgeClass: 'border-rose-500/40 bg-rose-500/10 text-rose-500', Icon: Swords },
 };
 
 /** One role window at a time: no tab column, only the requested role's editor. */
@@ -235,7 +237,7 @@ const NpcRoleCenterDialog = ({
 
       <div className="flex flex-1 min-h-0">
         <div className="flex-1 min-w-0 min-h-0 p-3 flex flex-col gap-2">
-          <MomentsStrip
+          {tab !== 'fighter' && <MomentsStrip
             moments={moments}
             other={assignment.other}
             selectedId={selectedMomentId || OTHER_MOMENT_ID}
@@ -248,7 +250,7 @@ const NpcRoleCenterDialog = ({
               setCustomMoments((prev) => [...prev, added]);
               setSelectedMomentId(added.id);
             }}
-          />
+          />}
           {tab === 'dialogue' ? (
             <DialogueTreeDialog
               embedded
@@ -277,7 +279,7 @@ const NpcRoleCenterDialog = ({
               getEditingObjectProperty={getEditingObjectProperty}
               updateEditingObjectProperty={updateEditingObjectProperty}
             />
-          ) : (
+          ) : tab === 'quest' ? (
             <NpcQuestSettingsDialog
               embedded
               isOpen
@@ -290,6 +292,16 @@ const NpcRoleCenterDialog = ({
               getEditingObjectProperty={getEditingObjectProperty}
               updateEditingObjectProperty={updateEditingObjectProperty}
               registerSave={registerQuestSave}
+            />
+          ) : (
+            <NpcFighterSettings
+              editingObject={editingObject!}
+              projectPath={projectPath}
+              getEditingObjectProperty={getEditingObjectProperty}
+              updateEditingObjectProperty={updateEditingObjectProperty}
+              dialogueTrees={dialogueTrees}
+              setDialogueTrees={setDialogueTrees}
+              onEditDialogue={() => onTabChange('dialogue')}
             />
           )}
         </div>

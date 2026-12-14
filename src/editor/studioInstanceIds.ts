@@ -13,6 +13,10 @@ export interface StudioInstanceMetaEntry {
   /** Stable identity of the shared preset (same across its placements). */
   presetId: string;
   name: string;
+  /** Studio-only fighter link shared by every instance of the NPC preset. */
+  fighterId?: string;
+  canJoinParty?: boolean;
+  enemyPresetId?: string;
 }
 
 interface StudioInstanceMeta {

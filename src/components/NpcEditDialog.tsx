@@ -36,7 +36,7 @@ export type NpcEditDialogProps = {
   canUseTilesetDialog: boolean;
   handleEditingTilesetBrowse: () => Promise<void> | void;
   handleEditingPortraitBrowse: () => Promise<void> | void;
-  onOpenRoleCenter: (tab: 'dialogue' | 'vendor' | 'quest') => void;
+  onOpenRoleCenter: (tab: 'dialogue' | 'vendor' | 'quest' | 'fighter') => void;
   itemsList: ItemSummary[];
 };
 
@@ -276,6 +276,14 @@ const NpcEditDialog = ({
             >
               Fighter
             </ToggleGroupItem>
+            <div className="h-8 w-8 shrink-0 flex items-center justify-center">
+              {isCombat ? (
+                <Button type="button" size="icon" variant="ghost" className="h-8 w-8"
+                  aria-label="Fighter settings" onClick={() => onOpenRoleCenter('fighter')}>
+                  <Settings className="w-3.5 h-3.5" />
+                </Button>
+              ) : null}
+            </div>
           </div>
         </ToggleGroup>
       </section>

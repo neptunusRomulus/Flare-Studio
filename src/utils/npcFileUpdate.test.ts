@@ -52,6 +52,16 @@ describe('vendor fields', () => {
     expect(out).toContain('vendor_gamble_buy=true');
     expect(out).not.toContain('vendor_gamble_craft');
   });
+  it('clearing all status stock removes status_stock from the file', () => {
+    const file = 'name=V\nvendor=true\nstatus_stock=s1,1003\nstatus_stock=s2,1004\n';
+    const out = npcFileContent(file, npcFileUpdate('V', { status_stock_entries: '[]' }, {}));
+    expect(out).not.toContain('status_stock');
+  });
+  it('an absent status_stock_entries keeps the existing status_stock lines', () => {
+    const file = 'name=V\nvendor=true\nstatus_stock=s1,1003\nstatus_stock=s2,1004\n';
+    const out = npcFileContent(file, npcFileUpdate('V', { vendor: 'true' }, {}));
+    expect(out).toContain('status_stock=s1,1003\nstatus_stock=s2,1004');
+  });
   it('vendor tabs parse with engine defaults', () => {
     expect(parseVendorTabs('')).toEqual({ buy: true, sell: true, craft: false });
     expect(parseVendorTabs('craft,true\nbuy,false')).toEqual({ buy: false, sell: true, craft: true });

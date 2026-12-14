@@ -103,9 +103,17 @@ export function npcFileUpdate(name: string, props: Props, resolved: { animations
   for (const [prop, key] of Object.entries(NPC_LINE_FIELDS)) {
     if (prop in p) fields[key] = text(p[prop]).split('\n').map(s => s.trim()).filter(Boolean).join('\n');
   }
-  // Only a non-empty status stock replaces the file's (an untouched/empty editor value must not wipe it)
-  const stock = 'status_stock_entries' in p ? statusStockFromEntries(p.status_stock_entries) : [];
-  if (stock.length) fields.status_stock = stock.join('\n');
+  // A present entries property is authoritative, including an empty list: clearing the editor removes the key.
+  // A missing or unreadable property stays untouched so the file's existing status_stock is preserved.
+  let stock: string[] | null = null;
+  if ('status_stock_entries' in p) {
+    let entries: unknown = p.status_stock_entries;
+    if (typeof entries === 'string') {
+      try { entries = JSON.parse(entries || '[]'); } catch { entries = null; }
+    }
+    if (Array.isArray(entries)) stock = statusStockFromEntries(entries);
+  }
+  if (stock !== null) fields.status_stock = stock.join('\n');
   const update: NpcFileUpdate = { fields };
   for (const [prop, section] of Object.entries(NPC_SECTION_FIELDS)) {
     if (prop in p) (update.sections ||= {})[section] = parseSectionProperty(p[prop]);

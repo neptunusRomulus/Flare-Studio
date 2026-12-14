@@ -142,7 +142,7 @@ export default function useVendorDialogs({
     setEditingObject((prev) => {
       if (!prev) return prev;
       const properties = { ...(prev.properties || {}) } as Record<string, string>;
-      if (cleaned.length > 0) properties.status_stock_entries = JSON.stringify(cleaned); else delete properties.status_stock_entries;
+      properties.status_stock_entries = JSON.stringify(cleaned);
       return { ...prev, properties } as MapObject;
     });
     setShowVendorUnlockDialog(false);

@@ -15,6 +15,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [x] Vendor requirements, vendor unlock requirements, loot-group status and dialogue voice/portrait also pick
   from the project while keeping typed values. Enforced by `src/components/VendorDialogs.test.tsx` and
   `src/components/dialogue/ChatLineDetails.test.tsx`.
+- [x] Clearing the last vendor unlock requirement removes `status_stock` from the saved NPC file; an untouched
+  value keeps the file's lines. Enforced by `src/utils/npcFileUpdate.test.ts` and
+  `src/hooks/useVendorDialogs.test.ts`.
 
 ## Preset and instance
 

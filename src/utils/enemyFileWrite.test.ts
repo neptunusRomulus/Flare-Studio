@@ -74,6 +74,18 @@ describe('enemyFileTextFromObject', () => {
     }
   });
 
+  it('never writes placement level and keeps an existing definition level', () => {
+    const newFile = enemyFileTextFromObject(enemy({ loot: '1,fixed' }, { level: 12, number: 4 })).text;
+    expect(newFile).toContain('loot=1,fixed');
+    expect(newFile).not.toContain('level=');
+
+    const existing = 'name=Old\nlevel=5\nloot=2,50\n';
+    const { text } = enemyFileTextFromObject(enemy({ loot: '1,fixed' }, { level: 12, number: 4 }), existing);
+    expect(text).toContain('level=5');
+    expect(text).not.toContain('level=12');
+    expect(text).toContain('loot=1,fixed');
+  });
+
   it('keeps a subfolder in the relative path', () => {
     expect(enemyRelPath(enemy({ enemyFilename: 'enemies/base/antlion.txt' }))).toBe('enemies/base/antlion.txt');
     expect(enemyRelPath(enemy({ sourcePath: 'enemies/testenemy.txt' }))).toBe('enemies/testenemy.txt');

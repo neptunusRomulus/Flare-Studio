@@ -55,7 +55,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - On load, a legacy `map_direction`/`spawn_direction` is promoted to `direction` only when `direction` is
   absent, then the alias is dropped. A preset's stance `direction` is definition metadata, not placement
   facing: the preset editor no longer offers a "Facing on map" card, and saving a preset does not
-  overwrite the placement's `direction`.
+  overwrite the placement's `direction`. The preset editor likewise has no Level or Spawn number controls:
+  those belong to the instance, and saving a preset never overwrites placement `level`/`number` or copies the
+  placement level into the definition file.
 - The hero is composed from the installed Flare's `engine/hero_options.txt` (option 0 gives base and head) and
   `engine/hero_layers.txt` (draw order for `S`), reading `animations/avatar/<base>/<part>.txt`; parts draw in
   layer order at their own frame offsets.

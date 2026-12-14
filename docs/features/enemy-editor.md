@@ -6,9 +6,12 @@ Feature detail for the enemy preset editor and the enemy placement inspector. Ru
 ## Acceptance criteria
 
 - [x] An enemy preset save writes `enemies/<name>.txt` and never leaks map-placement keys
-  (`number`, `location`, `chance`, `direction`, `waypoints`, `wander_radius`, `map_level` or spawn conditions)
-  into the definition file. Studio-only flags and preview paths are dropped too. Enforced by
+  (`level`, `number`, `location`, `chance`, `direction`, `waypoints`, `wander_radius`, `map_level` or spawn
+  conditions) into the definition file. Studio-only flags and preview paths are dropped too. Saving a preset
+  keeps an existing definition `level` line instead of copying the placement level into it. Enforced by
   `src/utils/enemyFileWrite.test.ts`.
+- [x] The preset editor does not show or save placement-only Level and Spawn number controls; those fields
+  belong to each instance. Enforced by `src/components/EditEnemyWindow.placementFields.test.tsx`.
 - [x] A map enemy instance edits its own `level` and group size (`number`) as a single value or `min,max`, its
   initial spawn `chance` (0-100) and an optional `category` override. Saving another placement or the shared
   preset never rewrites the placement's range; raw ranges survive import and export. Enforced by
@@ -31,6 +34,8 @@ Feature detail for the enemy preset editor and the enemy placement inspector. Ru
   resistance and combat keys use dedicated sections or the extra-property cards.
 - `categories` and `rarity` are **enemy definition** metadata read from `enemies/*.txt`. A map enemy group has
   only one `category` override; it has no map-level rarity field.
+- Level and spawn number belong to the placement: the preset editor no longer shows or saves them, and saving a
+  preset never turns the placement's level into the definition's `level`.
 - Saving the preset writes the definition through `src/utils/enemyFileWrite.ts`; saving the instance writes the
   map through `src/editor/TileMapEditor.ts` and cloning through `src/editor/mapInstanceClone.ts`.
 - Placement ranges stay strings. `level` and `number` may be `min,max`; only single values are numbers.

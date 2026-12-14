@@ -137,9 +137,7 @@ export default function EditEnemyWindow({ open, onOpenChange, enemy, onSave, pro
   } = useDraggableResizable({ id: 'edit_enemy', initialWidth: 820, initialHeight: 680, minWidth: 600, minHeight: 500 });
 
 const [name, setName] = useState(() => enemy?.name || '');
-  const [level, setLevel] = useState<number>(() => enemy?.level ?? 1);
   const [rarity, setRarity] = useState<'common'|'uncommon'|'rare'|'unique'>(() => (enemy?.properties?.rarity as 'common'|'uncommon'|'rare'|'unique') || 'common');
-  const [count, setCount] = useState<number>(() => enemy?.number ?? 1);
   const [category, setCategory] = useState(() => enemy?.category || '');
   const [includes, setIncludes] = useState<string[]>(() => includeListFromProp(propertyText(enemy?.properties?.include)));
   const [isHumanoid, setIsHumanoid] = useState<boolean>(() => (enemy?.properties?.humanoid === 'true'));
@@ -395,9 +393,7 @@ const [name, setName] = useState(() => enemy?.name || '');
     if (!open) return;
     const t = setTimeout(() => {
       setName(enemy?.name || '');
-      setLevel(enemy?.level ?? 1);
       setRarity((enemy?.properties?.rarity as 'common'|'uncommon'|'rare'|'unique') || 'common');
-      setCount(enemy?.number ?? 1);
 
       setCategory(enemy?.category || '');
       setIsHumanoid(enemy?.properties?.humanoid === 'true');
@@ -537,7 +533,7 @@ const [name, setName] = useState(() => enemy?.name || '');
         typeof value === 'boolean' ? value : String(value || '').trim() !== ''
       ));
       const props = enemy?.properties || {};
-      setHeaderMore(filled(enemy?.category, propertyText(props.include), enemy?.number != null && enemy.number !== 1, props.humanoid === 'true', props.lifeform === 'false', props.rarity && props.rarity !== 'common'));
+      setHeaderMore(filled(enemy?.category, propertyText(props.include), props.humanoid === 'true', props.lifeform === 'false', props.rarity && props.rarity !== 'common'));
       setLookMore(filled(propertyText(props.tilesetPath), propertyText(props.render_layers), propertyText(props.animation_slots), props.suppress_hp === 'true', propertyText(props.sfx_critdie), propertyText(props.sfx_block), propertyText(props.sfx_levelup), propertyText(props.sfx_lowhp), propertyText(props.gfx), propertyText(props.portraitPath), props.corpse_has_collision === 'true', props.corpse_has_timeout === 'true', props.corpse_render_below === 'true'));
       setCombatMore(filled(stats.mp, stats.accuracy, stats.avoidance, stats.crit, stats.poise, stats.stealth, stats.absorb_min, stats.hp_regen, stats.mp_regen, stats.hp_steal, stats.mp_steal, stats.reflect_chance, stats.return_damage, stats.resist_damage_over_time, stats.resist_slow, stats.resist_stun, stats.resist_knockback, stats.resist_stat_debuff, stats.resist_damage_reflect, stats.resist_hp_steal, stats.resist_mp_steal, stats.dmg_ment_min, stats.xp_gain, propertyText(props.cooldown_hit), propertyText(props.cooldown_los), propertyText(props.power_filter), propertyText(props.passive_powers), propertyText(props.stat_per_level), propertyText(props.stat_per_primary), propertyText(props.xp_scaling), propertyText(props.vulnerable), propertyText(props.stat_points_per_level), propertyText(props.power_points_per_level), propertyText(props.max_points_per_stat), propertyText(props.sfx_step), props.levelup_restore_hp === 'false', props.levelup_restore_mp === 'false', propertyText(props.resting_hp_regen_time), props.caster === 'true', props.summoner === 'true', props.boss === 'true', props.passive === 'true'));
       setBehaviorMore(filled(propertyText(props.flee_duration), propertyText(props.flee_cooldown), propertyText(props.turn_delay), propertyText(props.waypoints), propertyText(props.waypoint_pause), props.facing === 'true', props.flying === 'true', props.intangible === 'true'));
@@ -705,8 +701,6 @@ const [name, setName] = useState(() => enemy?.name || '');
     return {
       ...enemy,
       name,
-      level: Number.isFinite(Number(level)) ? Number(level) : enemy.level,
-      number: Number.isFinite(Number(count)) ? Number(count) : enemy.number,
       category: category,
       properties: newProps,
     };
@@ -869,7 +863,7 @@ const [name, setName] = useState(() => enemy?.name || '');
   };
 
   const enemyFormSnapshot = JSON.stringify({
-    name, level, rarity, count, category, includes, isHumanoid, isLifeform,
+    name, rarity, category, includes, isHumanoid, isLifeform,
     tilesetPath, portraitPath, gfx, renderLayers, animationSlots, suppressHp,
     sfxAttack, sfxHit, sfxDie, sfxCritDie, hp, mp, attack, defense, speed, xp, gold,
     meleeRange, statPerLevel, xpScaling, vulnerable, statPointsPerLevel, powerPointsPerLevel,
@@ -996,11 +990,7 @@ const [name, setName] = useState(() => enemy?.name || '');
           <NpcAssetThumb imagePath={portraitSrc} alt="Portrait" className="h-20 w-20 shrink-0" />
           <div className="flex-1 min-w-0 space-y-2">
             <NameField value={name} onChange={setName} placeholder="Enemy name" />
-            <div className="grid grid-cols-[5.5rem_1fr] items-end gap-3">
-              <div>
-                <LabelWithTooltip field="level">Level</LabelWithTooltip>
-                <Input type="number" value={level} onChange={(e) => setLevel(Number(e.target.value))} className={inputCls} />
-              </div>
+            <div>
               <div>
                 <div className="flex justify-between text-[11px] mb-0.5">
                   {STRENGTH_TIERS.map((tier) => (
@@ -1043,11 +1033,7 @@ const [name, setName] = useState(() => enemy?.name || '');
         </div>
         <p className="text-[11px] leading-snug text-muted-foreground">{summary}</p>
         <MoreToggle open={headerMore} onToggle={() => setHeaderMore((v) => !v)}>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <LabelWithTooltip field="count">Spawn number</LabelWithTooltip>
-              <Input type="number" value={count} onChange={(e) => setCount(Number(e.target.value))} className={inputCls} />
-            </div>
+          <div>
             <div className="space-y-1">
               <LabelWithTooltip field="rarity">Rarity</LabelWithTooltip>
               <Select value={rarity} onValueChange={(v: 'common' | 'uncommon' | 'rare' | 'unique') => setRarity(v)}>

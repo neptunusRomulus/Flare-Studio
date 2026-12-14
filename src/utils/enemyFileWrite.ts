@@ -28,14 +28,13 @@ export function enemyRelPath(object: Pick<MapObject, 'name' | 'properties'>): st
   return enemyFilePath('', object).replace(/\\/g, '/').replace(/^\//, '');
 }
 
-export function enemyFileTextFromObject(object: Pick<MapObject, 'name' | 'level' | 'category' | 'properties'>, existingText = ''): { text: string; warnings: string[] } {
+export function enemyFileTextFromObject(object: Pick<MapObject, 'name' | 'category' | 'properties'>, existingText = ''): { text: string; warnings: string[] } {
   const props = propertyRecord(object.properties as Record<string, string | string[]> | undefined);
   const includes = propertyText(props.include).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
   const fields: Record<string, string> = {};
   if (object.name) fields.name = object.name;
   const categories = object.category || props.categories || props.category;
   if (categories) fields.categories = categories;
-  if (object.level != null && Number.isFinite(Number(object.level))) fields.level = String(object.level);
 
   const listFields: Record<string, string[]> = {};
   for (const key of LIST_KEYS) {

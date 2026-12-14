@@ -182,6 +182,34 @@ describe('critical UI interactions', () => {
     expect(latest.current[0].rewards).toEqual([{ id: 'reward-1', type: 'gold', value: '50' }]);
   });
 
+  it('adds previously missing dialogue effects from the picker, including toggle defaults', async () => {
+    const user = userEvent.setup();
+    const initial = lineTree([{ id: 'l1', speaker: 'npc', text: 'Hello' }]);
+    const latest: { current: TreeWithComponents[] } = { current: [initial] };
+
+    function Harness() {
+      const [trees, setTrees] = useState<TreeWithComponents[]>([initial]);
+      useEffect(() => { latest.current = trees; }, [trees]);
+      return (
+        <MomentChatView trees={trees} visibleTrees={trees} setTrees={setTrees} moment={alwaysMoment} />
+      );
+    }
+
+    render(<Harness />);
+    await user.click(screen.getByRole('button', { name: 'Effects' }));
+    await user.click(screen.getByRole('button', { name: 'Effect' }));
+    await user.click(screen.getByRole('button', { name: 'Generate a map' }));
+    await waitFor(() => {
+      expect(latest.current[0].worldEffects?.some((effect) => effect.type === 'procgen_filename')).toBe(true);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Effect' }));
+    await user.click(screen.getByRole('button', { name: 'Can run again' }));
+    await waitFor(() => {
+      expect(latest.current[0].worldEffects?.find((effect) => effect.type === 'repeat')?.value).toBe('true');
+    });
+  });
+
   it('toggles NPC roles by writing or removing talker/vendor/questGiver, keeping other keys', async () => {
     const user = userEvent.setup();
     const latest = { current: npcObject({

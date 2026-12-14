@@ -80,6 +80,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - Dialogue opens as a chat (`src/components/dialogue/MomentChatView.tsx`, helpers in
   `src/editor/dialogueChat.ts`): NPC bubbles left with portrait, player right, "shows when" condition chips,
   effect chips. Deleting a chip or line removes only its own file line.
+- The Effect picker offers every Flare dialogue action (`src/editor/dialogActionChips.ts`). Conditions stay
+  in the condition picker; `loot_count` and `reward_loot_count` are topic-wide settings. Boolean actions
+  (`stash`, `save_game`, `repeat`, `show_on_minimap`) are added as `true`. Raw Flare keys stay in tooltips;
+  parity with the engine event catalogue is enforced by `src/editor/dialogActionChips.test.ts`.
 
 ## Deleting a preset
 

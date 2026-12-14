@@ -38,6 +38,7 @@ import {
   updateCondition,
 } from '@/editor/dialogueChat';
 import { DIALOGUE_RECIPES, buildRecipeTree, findDialogueRecipe } from '@/editor/dialogueRecipes';
+import { isEventComponentToggle } from '@/editor/eventComponentCatalog';
 import ChatTopicSettings from '@/components/dialogue/ChatTopicSettings';
 import ChatLineDetails from '@/components/dialogue/ChatLineDetails';
 
@@ -83,7 +84,7 @@ function addEffect(tree: DialogueTree, id: string): DialogueTree {
   if (entry.group === 'reward') {
     return { ...tree, rewards: [...(tree.rewards || []), { id: `reward-${Date.now()}`, type: entry.type as DialogueReward['type'], value: '' }] };
   }
-  const value = entry.type === 'stash' || entry.type === 'save_game' ? 'true' : '';
+  const value = isEventComponentToggle(entry.type) ? 'true' : '';
   return { ...tree, worldEffects: [...(tree.worldEffects || []), { id: `effect-${Date.now()}`, type: entry.type as DialogueWorldEffect['type'], value }] };
 }
 
@@ -354,7 +355,7 @@ const TopicMeta = ({ tree, onPatch }: { tree: DialogueTree; onPatch: (next: Dial
               label={DIALOG_ACTION_CATALOG.find((entry) => entry.type === chip.type && entry.group === chip.group)?.label || chip.type}
               tooltip={actionChipTooltip(chip)}
               value={chip.value}
-              needsValue={!['stash', 'save_game', 'respec'].includes(chip.type)}
+              needsValue={!isEventComponentToggle(chip.type) && chip.type !== 'respec'}
               list={isStoryFlagType(chip.type) ? STORY_FLAG_LIST_ID : chip.type === 'script' ? EVENT_SCRIPT_LIST_ID : undefined}
               onChange={(value) => onPatch(writeEffect(tree, chip, value))}
               onRemove={() => onPatch(removeAction(tree, chip.group, chip.index))}

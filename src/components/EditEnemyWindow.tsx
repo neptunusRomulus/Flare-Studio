@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Tooltip from '@/components/ui/tooltip';
 import { XP_SCALING_LIST_ID } from '@/editor/xpScaling';
+import { STEP_SOUND_LIST_ID } from '@/editor/avatarSounds';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -90,6 +91,8 @@ const ENEMY_FORM_KEYS: string[] = [
   'chance_pursue', 'chance_flee', 'turn_delay', 'wander_radius', 'waypoints', 'waypoint_pause',
   'facing', 'flying', 'intangible', 'abilities',
   'stat', 'stat_per_level', 'stat_per_primary', 'xp_scaling', 'vulnerable',
+  'levelup_restore_hp', 'levelup_restore_mp', 'max_points_per_stat', 'power_points_per_level',
+  'stat_points_per_level', 'sfx_step',
   'corpse_has_collision', 'corpse_has_timeout', 'corpse_render_below', 'resting_hp_regen_time',
   ...ENEMY_STAT_IDS,
 ];
@@ -211,6 +214,12 @@ const [name, setName] = useState(() => enemy?.name || '');
   const [statPerLevel, setStatPerLevel] = useState<string>(() => propertyText(enemy?.properties?.stat_per_level));
   const [xpScaling, setXpScaling] = useState<string>(() => propertyText(enemy?.properties?.xp_scaling));
   const [vulnerable, setVulnerable] = useState<string>(() => propertyText(enemy?.properties?.vulnerable));
+  const [statPointsPerLevel, setStatPointsPerLevel] = useState<string>(() => propertyText(enemy?.properties?.stat_points_per_level));
+  const [powerPointsPerLevel, setPowerPointsPerLevel] = useState<string>(() => propertyText(enemy?.properties?.power_points_per_level));
+  const [maxPointsPerStat, setMaxPointsPerStat] = useState<string>(() => propertyText(enemy?.properties?.max_points_per_stat));
+  const [levelupRestoreHp, setLevelupRestoreHp] = useState<string>(() => propertyText(enemy?.properties?.levelup_restore_hp));
+  const [levelupRestoreMp, setLevelupRestoreMp] = useState<string>(() => propertyText(enemy?.properties?.levelup_restore_mp));
+  const [sfxStep, setSfxStep] = useState<string>(() => propertyText(enemy?.properties?.sfx_step));
   // More advanced stats (resists, regen, utility)
   const [resistDamageOverTime, setResistDamageOverTime] = useState<string>(() => loadedStats.resist_damage_over_time || '');
   const [resistSlow, setResistSlow] = useState<string>(() => loadedStats.resist_slow || '');
@@ -424,6 +433,12 @@ const [name, setName] = useState(() => enemy?.name || '');
       setStatPerLevel(propertyText(enemy?.properties?.stat_per_level));
       setXpScaling(propertyText(enemy?.properties?.xp_scaling));
       setVulnerable(propertyText(enemy?.properties?.vulnerable));
+      setStatPointsPerLevel(propertyText(enemy?.properties?.stat_points_per_level));
+      setPowerPointsPerLevel(propertyText(enemy?.properties?.power_points_per_level));
+      setMaxPointsPerStat(propertyText(enemy?.properties?.max_points_per_stat));
+      setLevelupRestoreHp(propertyText(enemy?.properties?.levelup_restore_hp));
+      setLevelupRestoreMp(propertyText(enemy?.properties?.levelup_restore_mp));
+      setSfxStep(propertyText(enemy?.properties?.sfx_step));
       setResistDamageOverTime(stats.resist_damage_over_time || '');
       setResistSlow(stats.resist_slow || '');
       setResistStun(stats.resist_stun || '');
@@ -524,7 +539,7 @@ const [name, setName] = useState(() => enemy?.name || '');
       const props = enemy?.properties || {};
       setHeaderMore(filled(enemy?.category, propertyText(props.include), enemy?.number != null && enemy.number !== 1, props.humanoid === 'true', props.lifeform === 'false', props.rarity && props.rarity !== 'common'));
       setLookMore(filled(propertyText(props.tilesetPath), propertyText(props.render_layers), propertyText(props.animation_slots), props.suppress_hp === 'true', propertyText(props.sfx_critdie), propertyText(props.sfx_block), propertyText(props.sfx_levelup), propertyText(props.sfx_lowhp), propertyText(props.gfx), propertyText(props.portraitPath), props.corpse_has_collision === 'true', props.corpse_has_timeout === 'true', props.corpse_render_below === 'true'));
-      setCombatMore(filled(stats.mp, stats.accuracy, stats.avoidance, stats.crit, stats.poise, stats.stealth, stats.absorb_min, stats.hp_regen, stats.mp_regen, stats.hp_steal, stats.mp_steal, stats.reflect_chance, stats.return_damage, stats.resist_damage_over_time, stats.resist_slow, stats.resist_stun, stats.resist_knockback, stats.resist_stat_debuff, stats.resist_damage_reflect, stats.resist_hp_steal, stats.resist_mp_steal, stats.dmg_ment_min, stats.xp_gain, propertyText(props.cooldown_hit), propertyText(props.cooldown_los), propertyText(props.power_filter), propertyText(props.passive_powers), propertyText(props.stat_per_level), propertyText(props.stat_per_primary), propertyText(props.xp_scaling), propertyText(props.vulnerable), propertyText(props.resting_hp_regen_time), props.caster === 'true', props.summoner === 'true', props.boss === 'true', props.passive === 'true'));
+      setCombatMore(filled(stats.mp, stats.accuracy, stats.avoidance, stats.crit, stats.poise, stats.stealth, stats.absorb_min, stats.hp_regen, stats.mp_regen, stats.hp_steal, stats.mp_steal, stats.reflect_chance, stats.return_damage, stats.resist_damage_over_time, stats.resist_slow, stats.resist_stun, stats.resist_knockback, stats.resist_stat_debuff, stats.resist_damage_reflect, stats.resist_hp_steal, stats.resist_mp_steal, stats.dmg_ment_min, stats.xp_gain, propertyText(props.cooldown_hit), propertyText(props.cooldown_los), propertyText(props.power_filter), propertyText(props.passive_powers), propertyText(props.stat_per_level), propertyText(props.stat_per_primary), propertyText(props.xp_scaling), propertyText(props.vulnerable), propertyText(props.stat_points_per_level), propertyText(props.power_points_per_level), propertyText(props.max_points_per_stat), propertyText(props.sfx_step), props.levelup_restore_hp === 'false', props.levelup_restore_mp === 'false', propertyText(props.resting_hp_regen_time), props.caster === 'true', props.summoner === 'true', props.boss === 'true', props.passive === 'true'));
       setBehaviorMore(filled(propertyText(props.flee_duration), propertyText(props.flee_cooldown), propertyText(props.turn_delay), propertyText(props.waypoints), propertyText(props.waypoint_pause), props.facing === 'true', props.flying === 'true', props.intangible === 'true'));
       setLootMore(filled(propertyText(props.loot_count), propertyText(props.gold), stats.item_find, stats.currency_find));
       setStoryMore(filled(propertyText(props.first_defeat_loot), propertyText(props.convert_status), propertyText(props.script)));
@@ -600,6 +615,12 @@ const [name, setName] = useState(() => enemy?.name || '');
     if (statPerLevel) newProps.stat_per_level = statPerLevel; else delete newProps.stat_per_level;
     if (xpScaling) newProps.xp_scaling = xpScaling; else delete newProps.xp_scaling;
     if (vulnerable) newProps.vulnerable = vulnerable; else delete newProps.vulnerable;
+    if (statPointsPerLevel) newProps.stat_points_per_level = statPointsPerLevel; else delete newProps.stat_points_per_level;
+    if (powerPointsPerLevel) newProps.power_points_per_level = powerPointsPerLevel; else delete newProps.power_points_per_level;
+    if (maxPointsPerStat) newProps.max_points_per_stat = maxPointsPerStat; else delete newProps.max_points_per_stat;
+    if (levelupRestoreHp) newProps.levelup_restore_hp = levelupRestoreHp; else delete newProps.levelup_restore_hp;
+    if (levelupRestoreMp) newProps.levelup_restore_mp = levelupRestoreMp; else delete newProps.levelup_restore_mp;
+    if (sfxStep) newProps.sfx_step = sfxStep; else delete newProps.sfx_step;
 
     if (meleeRange) newProps.melee_range = meleeRange; else delete newProps.melee_range;
     delete newProps.thread_range;
@@ -851,7 +872,8 @@ const [name, setName] = useState(() => enemy?.name || '');
     name, level, rarity, count, category, includes, isHumanoid, isLifeform,
     tilesetPath, portraitPath, gfx, renderLayers, animationSlots, suppressHp,
     sfxAttack, sfxHit, sfxDie, sfxCritDie, hp, mp, attack, defense, speed, xp, gold,
-    meleeRange, statPerLevel, xpScaling, vulnerable, resistDamageOverTime, resistSlow,
+    meleeRange, statPerLevel, xpScaling, vulnerable, statPointsPerLevel, powerPointsPerLevel,
+    maxPointsPerStat, levelupRestoreHp, levelupRestoreMp, sfxStep, resistDamageOverTime, resistSlow,
     resistStun, resistKnockback, resistStatDebuff, resistDamageReflect, xpGain, hpRegen,
     mpRegen, hpSteal, mpSteal, accuracy, avoidance, crit, absorbMin, absorbMax, poise,
     reflectChance, returnDamage, currencyFind, itemFind, stealth, dmgMeleeMin, dmgMeleeMax,
@@ -1344,6 +1366,22 @@ const [name, setName] = useState(() => enemy?.name || '');
               <div className="space-y-1"><LabelWithTooltip field="statPerLevel">Stat per level</LabelWithTooltip><Input value={statPerLevel} onChange={(e) => setStatPerLevel(e.target.value)} className={inputCls} /></div>
               <div className="space-y-1"><LabelWithTooltip field="statPerPrimary">Stat per primary</LabelWithTooltip><Input value={statPerPrimary} onChange={(e) => setStatPerPrimary(e.target.value)} className={inputCls} /></div>
               <div className="space-y-1"><LabelWithTooltip field="xpScaling">XP scaling</LabelWithTooltip><Input value={xpScaling} onChange={(e) => setXpScaling(e.target.value)} className={inputCls} list={XP_SCALING_LIST_ID} /></div>
+            </div>
+            <div className="space-y-2 rounded-md border border-border/70 bg-muted/20 p-2.5">
+              <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Level-up and movement</div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-1"><LabelWithTooltip field="statPointsPerLevel">Stat points per level</LabelWithTooltip><Input type="number" aria-label="Stat points per level" value={statPointsPerLevel} onChange={(e) => setStatPointsPerLevel(e.target.value)} placeholder="1" className={inputCls} /></div>
+                <div className="space-y-1"><LabelWithTooltip field="powerPointsPerLevel">Power points per level</LabelWithTooltip><Input type="number" aria-label="Power points per level" value={powerPointsPerLevel} onChange={(e) => setPowerPointsPerLevel(e.target.value)} placeholder="1" className={inputCls} /></div>
+                <div className="space-y-1"><LabelWithTooltip field="maxPointsPerStat">Max points per stat</LabelWithTooltip><Input type="number" aria-label="Max points per stat" value={maxPointsPerStat} onChange={(e) => setMaxPointsPerStat(e.target.value)} placeholder="auto" className={inputCls} /></div>
+              </div>
+              <div className="flex flex-wrap gap-4 pt-1">
+                <Flag checked={levelupRestoreHp !== 'false'} onChange={(on) => setLevelupRestoreHp(on ? 'true' : 'false')} label="Restore HP on level up" tip={enemyPropertyTooltips.levelupRestoreHp} />
+                <Flag checked={levelupRestoreMp !== 'false'} onChange={(on) => setLevelupRestoreMp(on ? 'true' : 'false')} label="Restore MP on level up" tip={enemyPropertyTooltips.levelupRestoreMp} />
+              </div>
+              <div className="space-y-1">
+                <LabelWithTooltip field="sfxStep">Step sound</LabelWithTooltip>
+                <Input aria-label="Step sound" value={sfxStep} onChange={(e) => setSfxStep(e.target.value)} placeholder="items/step_sounds.txt id" list={STEP_SOUND_LIST_ID} className={inputCls} />
+              </div>
             </div>
             <div className="space-y-1">
               <LabelWithTooltip field="passivePowers">Passive powers</LabelWithTooltip>

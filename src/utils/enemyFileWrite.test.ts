@@ -29,6 +29,19 @@ describe('enemyFileTextFromObject', () => {
     expect(text).not.toContain('loot=2,50');
   });
 
+  it('writes the advanced level-up and step-sound stat keys', () => {
+    const { text } = enemyFileTextFromObject(enemy({
+      levelup_restore_hp: 'false', levelup_restore_mp: 'true',
+      max_points_per_stat: '8', power_points_per_level: '3',
+      stat_points_per_level: '2', sfx_step: 'stone',
+    }));
+    for (const line of [
+      'levelup_restore_hp=false', 'levelup_restore_mp=true',
+      'max_points_per_stat=8', 'power_points_per_level=3',
+      'stat_points_per_level=2', 'sfx_step=stone',
+    ]) expect(text).toContain(line);
+  });
+
   it('keeps map spawn conditions out of the enemy file', () => {
     const { text } = enemyFileTextFromObject(enemy({
       loot: '1,fixed',

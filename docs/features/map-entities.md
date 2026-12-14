@@ -101,6 +101,7 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   `animations/enemies/<name>.txt` (a hand-made file keeps its name and Studio writes `<name>_studio.txt`).
   **Import portrait** is a Studio-only preview because Flare enemy definitions have no portrait key; the UI
   labels it so. `spriteSheet`, `tilesetSourcePath` and `portraitSourcePath` never reach the enemy file.
+  The advanced stats include every engine level-up and movement key: `stat_points_per_level`, `power_points_per_level`, `max_points_per_stat`, `levelup_restore_hp`, `levelup_restore_mp` and `sfx_step`. The level-up restore switches default to true when omitted, and emptying a field removes its key. Enforced by `src/components/EditEnemyWindow.advancedStats.test.tsx` and `src/utils/enemyFileWrite.test.ts`.
 - The rail is the preset library; the map is where instances live. Clicking an NPC/enemy row opens its preset
   editor, while clicking a placed pawn opens the instance inspector (`ObjectManagementDialog` in instance mode).
   The inspector keeps the preset name as a read-only reference with **Edit preset** and **Make unique**

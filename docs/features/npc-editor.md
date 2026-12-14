@@ -44,6 +44,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - Name and appearance (fantasycore picker, default sprite) are on the first screen. Roles use on/off switches:
   Dialogue, Quest, Vendor and Fighter (the combat animation set); the gear beside each active role opens the
   Role center (Dialogue / Shop / Quest / Fighter).
+- Dialogue, Quest and Vendor are Studio role markers. Flare only has `talker` and `vendor`; `questGiver`
+  is not a Flare key. On save `npcFileUpdate` folds Quest (and Vendor) into `talker=true`, so a quest giver
+  opens as a talker in-engine. Turning a role off removes its marker and keeps its settings; a fresh import
+  of an engine file therefore shows Dialogue active and Quest off.
 - Look thumbnails crop the animation's first `[stance]` frame (`frame=index,direction,x,y,w,h`), so the picker
   shows one sprite instead of the packed sheet; portrait entries are single images. **Import sprite sheet**
   reads the PNG and derives the grid itself: 8 direction rows, square cells, columns = width ÷ cell height,
@@ -58,9 +62,12 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   The `?` beside **Import sprite sheet** opens Help › NPC & enemy sprite sheets, including the Flare
   sample animations folder and the template guide.
 - Fighter gear opens **Fighter settings**: stat rows (Flare `[stats]` keys such as `level`, `stat=hp,10`,
-  `power`, `melee_range`), a **Can Join Party** switch and **Make it enemy**. The stats are Studio-owned and
-  copied into the NPC's `[stats]` section on save; the source file is `npcs/fighter-presets/<id>.json`.
-  Can Join Party adds editable **Join My Party** / **Leave My Party** topics using Flare's `take_a_party`.
+  `power`, `melee_range`), a **Can Join Party** switch and **Make it enemy**. The engine-visible truth for
+  fighter stats is the NPC file's `[stats]` section, loaded by the engine's `StatBlock::load()`. Studio edits
+  those rows through the NPC preset's `npc_stats` property and writes the section on save; the
+  `npcs/fighter-presets/<id>.json` file is Studio link metadata only (ignored by the engine and not read back
+  as stats). Can Join Party is represented in-engine by the editable **Join My Party** / **Leave My Party**
+  dialogue topics using Flare's `take_a_party`; the UI reads their presence, not a separate flag.
   A warning appears when the fighter has no attack animation (`swing`/`cast`/`shoot`) or no offensive power.
   **Make it enemy** turns the NPC into an enemy preset (`enemies/<slug>.txt`) and converts every placement of
   that NPC on every text map, keeping x/y/facing; each map is backed up under `.flare-studio/backups/` first and

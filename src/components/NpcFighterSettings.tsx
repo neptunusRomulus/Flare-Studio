@@ -12,7 +12,6 @@ import {
   fighterNpcStatsProp,
   fighterPresetPath,
   fighterWarnings,
-  readFighterPreset,
   statsFromNpcSection,
   writeFighterPreset,
   type FighterStat,
@@ -74,17 +73,13 @@ const NpcFighterSettings = ({
     updateEditingObjectProperty('fighter_preset_id', fighterId);
     if (projectPath) void propagateFighterToInstances(projectPath, npcFile, { fighterId, canJoinParty: joining }).catch(() => undefined);
     if (!projectPath) return;
-    void readFighterPreset(projectPath, fighterId).then((existing) => {
-      void writeFighterPreset(projectPath, {
-        version: 1,
-        id: fighterId,
-        npcPresetId: presetId,
-        npcPath: npcFile,
-        canJoinParty: joining,
-        stats: next,
-        enemyPresetId: existing?.enemyPresetId,
-        updatedAt: new Date().toISOString(),
-      });
+    void writeFighterPreset(projectPath, {
+      version: 1,
+      id: fighterId,
+      npcPresetId: presetId,
+      npcPath: npcFile,
+      enemyPresetId: getEditingObjectProperty('fighter_enemy_id', '') || undefined,
+      updatedAt: new Date().toISOString(),
     });
   };
 
@@ -94,7 +89,6 @@ const NpcFighterSettings = ({
 
   const toggleJoin = (next: boolean) => {
     setJoining(next);
-    updateEditingObjectProperty('fighter_join_party', next ? 'true' : 'false');
     setDialogueTrees(next
       ? ensurePartyTopics(dialogueTrees, () => `party-${Math.random().toString(36).slice(2, 10)}`)
       : removePartyTopics(dialogueTrees));

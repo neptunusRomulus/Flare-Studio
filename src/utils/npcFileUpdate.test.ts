@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { npcFileUpdate, npcFileContent, npcFileBase, isStudioNpcAnimation } from './npcFileUpdate';
 import { parseVendorTabs, formatVendorTabs, sectionsFromNpcText } from './npcFileUpdate';
 import { mergeNpcFile } from '@/adapters/flare/flareAdapter.cjs';
+import { propertiesFromNpcFile } from './npcFileHydrate';
 
 const existing = 'name=Old\nanimations=animations/npcs/guill.txt\nvendor=true\nconstant_stock=1,2\nconstant_stock=3\nvox_intro=a.ogg\nvendor_ratio_buy=2\n\n[stats]\nspeed=2\n\n[dialog]\nid=a\nher=Hi\nset_status=x\nyou=Bye\n';
 
@@ -13,6 +14,19 @@ describe('NPC save merge', () => {
     expect(out).toContain('name=Guill\nanimations=animations/npcs/guill.txt\nvendor=true\nconstant_stock=1,2\nconstant_stock=3\nvox_intro=b.ogg\nvox_intro=c.ogg\nvendor_ratio_buy=2\nshow_on_minimap=false');
     expect(out).toContain('[stats]\nspeed=2');
     expect(out).toContain('[dialog]\nid=a\nher=Hi\nset_status=x\nyou=Bye');
+  });
+  it('exports the Studio quest-giver role as engine talker and round-trips its stats', () => {
+    const out = npcFileContent(null, npcFileUpdate('Guide', {
+      questGiver: 'true',
+      npc_stats: JSON.stringify([[{ key: 'level', value: '2' }, { key: 'stat', value: 'hp,15' }]]),
+    }, {}));
+    expect(out).toContain('talker=true');
+    expect(out).not.toContain('questGiver');
+    expect(out).toContain('[stats]\nlevel=2\nstat=hp,15\n');
+    const hydrated = propertiesFromNpcFile(out);
+    expect(hydrated.talker).toBe('true');
+    expect(hydrated.questGiver).toBeUndefined();
+    expect(JSON.parse(hydrated.npc_stats || '[]')).toEqual([[{ key: 'level', value: '2' }, { key: 'stat', value: 'hp,15' }]]);
   });
   it('vendor off and cleared stock remove the keys', () => {
     const out = npcFileContent(existing, npcFileUpdate('Old', { vendor: 'false', constant_stock: '' }, {}));

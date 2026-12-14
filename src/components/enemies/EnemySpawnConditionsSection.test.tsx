@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import EnemySpawnConditionsSection from './EnemySpawnConditionsSection';
 import { STORY_FLAG_LIST_ID } from '@/editor/powers/storyFlags';
 import { clearProjectReferenceCache } from '@/editor/projectReferences';
+
+beforeAll(() => {
+  if (!HTMLElement.prototype.hasPointerCapture) HTMLElement.prototype.hasPointerCapture = () => false;
+  if (!HTMLElement.prototype.releasePointerCapture) HTMLElement.prototype.releasePointerCapture = () => {};
+  if (!HTMLElement.prototype.setPointerCapture) HTMLElement.prototype.setPointerCapture = () => {};
+});
 
 beforeEach(() => {
   clearProjectReferenceCache();
@@ -50,5 +56,79 @@ describe('EnemySpawnConditionsSection', () => {
     fireEvent.click(await screen.findByLabelText('Choose Needs status'));
     fireEvent.click(await screen.findByText('quest_started'));
     expect(onChange).toHaveBeenCalledWith('requires_status', 'quest_started');
+  });
+
+  it('offers every engine spawn-level mode', async () => {
+    const onChange = vi.fn();
+    render(
+      <EnemySpawnConditionsSection values={{}} projectPath="/project" onChange={onChange} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    const trigger = screen.getByLabelText('Spawn level');
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.click(trigger);
+
+    for (const label of ["Enemy's level", 'Fixed level', 'Source level ×', 'Source stat ×', 'Hero level ×', 'Hero stat ×']) {
+      expect(await screen.findByRole('option', { name: label })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole('option', { name: 'Source stat ×' }));
+    expect(onChange).toHaveBeenCalledWith('spawn_level', 'source_stat,1,physical');
+  });
+
+  it('clears spawn_level when switching back to the enemy level', async () => {
+    const onChange = vi.fn();
+    render(
+      <EnemySpawnConditionsSection values={{ spawn_level: 'fixed,5' }} projectPath="/project" onChange={onChange} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    const trigger = screen.getByLabelText('Spawn level');
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('option', { name: "Enemy's level" }));
+    expect(onChange).toHaveBeenLastCalledWith('spawn_level', null);
+  });
+
+  it('edits the multiplier and primary stat for stat-scaled spawn levels', () => {
+    const onChange = vi.fn();
+    render(
+      <EnemySpawnConditionsSection
+        values={{ spawn_level: 'hero_stat,3,mental' }}
+        projectPath="/project"
+        onChange={onChange}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+
+    expect(screen.getByLabelText('Spawn level amount')).toHaveValue('3');
+    expect(screen.getByLabelText('Spawn level stat')).toHaveValue('mental');
+    fireEvent.change(screen.getByLabelText('Spawn level amount'), { target: { value: '4' } });
+    expect(onChange).toHaveBeenLastCalledWith('spawn_level', 'hero_stat,4,mental');
+    fireEvent.change(screen.getByLabelText('Spawn level stat'), { target: { value: 'offense' } });
+    expect(onChange).toHaveBeenLastCalledWith('spawn_level', 'hero_stat,3,offense');
+  });
+
+  it('offers the project primary stats for stat-scaled spawn levels', async () => {
+    (window as unknown as { electronAPI: { readFile: (file: string) => Promise<string | null> } }).electronAPI.readFile = async (file: string) => (
+      file.endsWith('/engine/primary_stats.txt') ? '[stat]\nid=spirit\nname=Spirit\n' : ''
+    );
+    const onChange = vi.fn();
+    render(
+      <EnemySpawnConditionsSection values={{ spawn_level: 'hero_stat,1,' }} projectPath="/project" onChange={onChange} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(await screen.findByLabelText('Choose Spawn level stat'));
+    fireEvent.click(await screen.findByText('Spirit'));
+    expect(onChange).toHaveBeenLastCalledWith('spawn_level', 'hero_stat,1,spirit');
+  });
+
+  it('uses the default primary stats when the project has none', async () => {
+    const onChange = vi.fn();
+    render(
+      <EnemySpawnConditionsSection values={{ spawn_level: 'hero_stat,1,' }} projectPath="/project" onChange={onChange} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(await screen.findByLabelText('Choose Spawn level stat'));
+    fireEvent.click(await screen.findByText('Physical'));
+    expect(onChange).toHaveBeenLastCalledWith('spawn_level', 'hero_stat,1,physical');
   });
 });

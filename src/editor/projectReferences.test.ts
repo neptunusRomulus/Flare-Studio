@@ -68,6 +68,17 @@ describe('projectReferences', () => {
     expect(options.map((option) => option.value)).toEqual(['Mage', 'Warrior']);
   });
 
+  it('lists primary stats with their display names', async () => {
+    const files = api({}, {
+      '/p/engine/primary_stats.txt': '[stat]\nid=physical\nname=Physical\n\n[stat]\nid=spirit\nname=Spirit\n',
+    });
+    const options = await loadProjectList('/p', 'primaryStats', files);
+    expect(options).toEqual([
+      { value: 'physical', label: 'Physical' },
+      { value: 'spirit', label: 'Spirit' },
+    ]);
+  });
+
   it('caches a list per project and kind', async () => {
     const readDir = vi.fn(async () => []);
     await loadProjectList('/p', 'sounds', { readDir });

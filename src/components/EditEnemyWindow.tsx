@@ -1423,7 +1423,12 @@ const [name, setName] = useState(() => enemy?.name || '');
         <EnemySpawnConditionsSection
           values={spawnConditions}
           projectPath={projectPath}
-          onChange={(key, value) => setSpawnConditions((current) => ({ ...current, [key]: value }))}
+          onChange={(key, value) => setSpawnConditions((current) => {
+            const next = { ...current };
+            if (value === null) delete next[key];
+            else next[key] = value;
+            return next;
+          })}
         />
 
         <EnemyStorySection

@@ -1,8 +1,9 @@
 import type { ChoiceOption } from '@/components/ui/choice-popover';
 import { classOptions, fileOptions, itemOptions, readStoryFlagOptions } from './npcPropertyValues';
 import { CLASSES_PATH } from './heroClasses';
+import { PRIMARY_STATS_PATH, parsePrimaryStats } from './statsTitles';
 
-export type ProjectReferenceKind = 'statuses' | 'items' | 'sounds' | 'portraits' | 'lootTables' | 'animations' | 'powers' | 'effects' | 'classes' | 'cutscenes' | 'mapLists' | 'images' | 'music';
+export type ProjectReferenceKind = 'statuses' | 'items' | 'sounds' | 'portraits' | 'lootTables' | 'animations' | 'powers' | 'effects' | 'classes' | 'cutscenes' | 'mapLists' | 'images' | 'music' | 'primaryStats';
 
 export type ReferenceApi = {
   listItems?: (projectPath: string) => Promise<{
@@ -80,6 +81,10 @@ async function loadKind(kind: ProjectReferenceKind, projectPath: string, api: Re
   if (kind === 'classes') {
     const text = api.readFile ? await api.readFile(path(projectPath, CLASSES_PATH)).catch(() => '') : '';
     return classOptions(text || '');
+  }
+  if (kind === 'primaryStats') {
+    const text = api.readFile ? await api.readFile(path(projectPath, PRIMARY_STATS_PATH)).catch(() => '') : '';
+    return parsePrimaryStats(text || '').map((stat) => ({ value: stat.id, label: stat.name || stat.id }));
   }
   return loadPowers(api, projectPath, kind === 'effects' ? 'effect' : 'power');
 }

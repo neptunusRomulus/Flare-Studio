@@ -4,6 +4,7 @@ import {
   bucketFill,
   canAddLayer,
   deleteMapLayer,
+  moveMapLayer,
   paintCell,
   pushHistoryState,
   redoIndex,
@@ -76,7 +77,7 @@ describe('layers', () => {
     expect(canAddLayer([background], 'background')).toBe(false);
     const added = addMapLayer([background], 2, 'Object', 'object', 2, 2);
     expect(added).not.toBeNull();
-    expect(added!.layers.map((l) => l.type)).toEqual(['object', 'background']);
+    expect(added!.layers.map((l) => l.type)).toEqual(['background', 'object']);
     expect(added!.layer.data).toEqual([0, 0, 0, 0]);
     expect(added!.nextId).toBe(3);
     expect(addMapLayer(added!.layers, added!.nextId, 'Object 2', 'object', 2, 2)).toBeNull();
@@ -86,7 +87,19 @@ describe('layers', () => {
       layer({ id: 2, type: 'npc' }),
       layer({ id: 3, type: 'collision' }),
     ]);
-    expect(sorted.map((l) => l.type)).toEqual(['npc', 'collision', 'background']);
+    expect(sorted.map((l) => l.type)).toEqual(['npc', 'background', 'collision']);
+  });
+
+  it('moves a layer one step in authored order', () => {
+    const layers = [
+      layer({ id: 1, type: 'background' }),
+      layer({ id: 2, type: 'object' }),
+      layer({ id: 3, type: 'snowtop' }),
+    ];
+    expect(moveMapLayer(layers, 3, -1)?.map((l) => l.type)).toEqual(['background', 'snowtop', 'object']);
+    expect(moveMapLayer(layers, 1, 1)?.map((l) => l.type)).toEqual(['object', 'background', 'snowtop']);
+    expect(moveMapLayer(layers, 1, -1)).toBeNull();
+    expect(moveMapLayer(layers, 3, 1)).toBeNull();
   });
 
   it('will not delete the last layer, and retargets the active layer', () => {

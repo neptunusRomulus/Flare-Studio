@@ -80,10 +80,42 @@ export default function useLayerHandlers({ editor, layers, setLayers, setActiveL
     }
   }, [editor, layers, updateLayersList]);
 
+  const handleAddLayer = useCallback((type: string) => {
+    if (!editor) return false;
+    const added = editor.addCustomLayer(type);
+    if (added) updateLayersList();
+    return added;
+  }, [editor, updateLayersList]);
+
+  const handleDeleteLayer = useCallback((layerId: number) => {
+    if (!editor) return false;
+    const removed = editor.deleteLayer(layerId);
+    if (removed) updateLayersList();
+    return removed;
+  }, [editor, updateLayersList]);
+
+  const handleRenameLayer = useCallback((layerId: number, newType: string) => {
+    if (!editor) return false;
+    const renamed = editor.renameCustomLayer(layerId, newType);
+    if (renamed) updateLayersList();
+    return renamed;
+  }, [editor, updateLayersList]);
+
+  const handleMoveLayer = useCallback((layerId: number, direction: -1 | 1) => {
+    if (!editor) return false;
+    const moved = editor.moveLayer(layerId, direction);
+    if (moved) updateLayersList();
+    return moved;
+  }, [editor, updateLayersList]);
+
   return {
     handleFileUpload,
     handleSetActiveLayer,
     handleToggleLayerVisibility,
-    handleLayerTransparencyChange
+    handleLayerTransparencyChange,
+    handleAddLayer,
+    handleDeleteLayer,
+    handleRenameLayer,
+    handleMoveLayer
   };
 }

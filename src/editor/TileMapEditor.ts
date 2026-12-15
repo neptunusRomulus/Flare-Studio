@@ -35,14 +35,17 @@ import { clipboardFromTiles, pasteTileGrid, type TileClipboard } from './tileCli
 import { stampFromSelection } from './stampTiles';
 import {
   addMapLayer,
+  canAddLayer,
   bucketFill as fillLayerRegion,
   deleteMapLayer,
   pushHistoryState,
+  moveMapLayer,
   redoIndex,
   sortLayersByPriority,
   undoIndex,
 } from './mapGrid';
 import { mapHeaderForExport, type MapPresentation } from './studioDrafts';
+import { isCoreTileLayerType as isCoreTileLayer } from './layerTypes';
 import { debugLog, setDebugLogEnabled } from '@/lib/debugLog';
 import {
   clearTilePalette,
@@ -546,6 +549,8 @@ export class TileMapEditor {
    * Not verified in-game.
    */
   private importedTileSnapshots: Map<string, number[]> = new Map();
+  /** `[tilesets]` entries of the last raw map file, loaded asynchronously after the project path is known. */
+  private pendingImportedTilesets: Array<{ file: string; tileWidth?: number; tileHeight?: number; spacing?: number; margin?: number }> = [];
   private isDraggingHero: boolean = false;
   private clickStartX: number = 0;
   private clickStartY: number = 0;
@@ -2125,17 +2130,131 @@ export class TileMapEditor {
     this.markAsChanged(true);
   }
 
-  public addLayer(name: string, type: 'background' | 'object' | 'collision' | 'event' | 'enemy' | 'npc'): boolean {
-    const added = addMapLayer(this.tileLayers, this.nextLayerId, name, type, this.mapWidth, this.mapHeight);
+  public addLayer(name: string, type: string): boolean {
+    const layerType = String(type || '').trim();
+    if (!layerType || this.isEditorOnlyLayerType(layerType)) return false;
+    if (this.isFlareTileLayer(layerType) && !this.isCoreTileLayerType(layerType)) {
+      return this.addCustomLayer(layerType);
+    }
+    const added = addMapLayer(this.tileLayers, this.nextLayerId, name, layerType, this.mapWidth, this.mapHeight);
     if (!added) return false;
 
     this.saveState();
     this.tileLayers = added.layers;
     this.nextLayerId = added.nextId;
     this.activeLayerId = added.layer.id;
+    this.ensureLayerRuntime(layerType);
+    if (layerType !== COLLISION_LAYER_TYPE) {
+      const tabId = this.createLayerTab(layerType);
+      if (tabId >= 0) this.setActiveLayerTab(layerType, tabId);
+    }
     this.draw();
     this.markAsChanged(true);
     return true;
+  }
+
+  /** Add a named Flare tile layer. Extra layers are inserted just below the object split. */
+  public addCustomLayer(type: string): boolean {
+    const layerType = String(type || '').trim();
+    if (!layerType || !/^[A-Za-z0-9_-]+$/.test(layerType)) return false;
+    if (this.isEditorOnlyLayerType(layerType) || !this.isFlareTileLayer(layerType)) return false;
+    if (this.isCoreTileLayerType(layerType)) return false;
+    if (!canAddLayer(this.tileLayers, layerType)) return false;
+
+    const layer = {
+      id: this.nextLayerId++,
+      name: layerType,
+      type: layerType,
+      data: new Array(this.mapWidth * this.mapHeight).fill(0),
+      visible: true,
+      transparency: 1.0,
+    };
+    const objectIndex = this.tileLayers.findIndex(entry => entry.type === 'object');
+    const insertAt = objectIndex >= 0 ? objectIndex : this.tileLayers.length;
+    this.saveState();
+    this.tileLayers = [
+      ...this.tileLayers.slice(0, insertAt),
+      layer,
+      ...this.tileLayers.slice(insertAt),
+    ];
+    this.activeLayerId = layer.id;
+    this.ensureLayerRuntime(layerType);
+    const tabId = this.createLayerTab(layerType);
+    if (tabId >= 0) this.setActiveLayerTab(layerType, tabId);
+    this.draw();
+    this.markAsChanged(true);
+    return true;
+  }
+
+  /** Rename an extra tile layer's engine type while carrying its tiles and tileset slots. */
+  public renameCustomLayer(layerId: number, newType: string): boolean {
+    const layer = this.tileLayers.find(entry => entry.id === layerId);
+    const layerType = String(newType || '').trim();
+    if (!layer || !this.isFlareTileLayer(layer.type) || this.isCoreTileLayerType(layer.type)) return false;
+    if (!layerType || layerType === layer.type) return false;
+    if (!/^[A-Za-z0-9_-]+$/.test(layerType)) return false;
+    if (this.isEditorOnlyLayerType(layerType) || this.isCoreTileLayerType(layerType)) return false;
+    if (!canAddLayer(this.tileLayers, layerType)) return false;
+
+    const oldType = layer.type;
+    const carry = <T,>(map: Map<string, T>): T | undefined => {
+      const value = map.get(oldType);
+      if (value !== undefined) {
+        map.delete(oldType);
+        map.set(layerType, value);
+      }
+      return value;
+    };
+    this.saveState();
+    layer.type = layerType;
+    layer.name = layerType;
+    carry(this.layerTabs);
+    carry(this.layerActiveTabId);
+    carry(this.layerTilesets);
+    carry(this.layerTileData);
+    carry(this.layerCellTilesetKey);
+    carry(this.layerActiveGid);
+    this.draw();
+    this.markAsChanged(true);
+    return true;
+  }
+
+  /** Move an engine tile layer one step in authored file order. */
+  public moveLayer(layerId: number, direction: -1 | 1): boolean {
+    const flareLayers = this.tileLayers.filter(layer => this.isFlareTileLayer(layer.type));
+    const current = flareLayers.findIndex(layer => layer.id === layerId);
+    if (current < 0) return false;
+    const neighbour = flareLayers[current + direction];
+    if (!neighbour) return false;
+    // Swap with the adjacent tile layer even when editor-only pseudo layers sit between them.
+    if (!moveMapLayer(flareLayers, layerId, direction)) return false;
+    const a = this.tileLayers.findIndex(layer => layer.id === layerId);
+    const b = this.tileLayers.findIndex(layer => layer.id === neighbour.id);
+    if (a < 0 || b < 0) return false;
+    this.saveState();
+    this.tileLayers = [...this.tileLayers];
+    [this.tileLayers[a], this.tileLayers[b]] = [this.tileLayers[b], this.tileLayers[a]];
+    this.draw();
+    this.markAsChanged(true);
+    return true;
+  }
+
+  private isCoreTileLayerType(type: string): boolean {
+    return isCoreTileLayer(type);
+  }
+
+  private isEditorOnlyLayerType(type: string): boolean {
+    return isEditorOnlyLayerType(type);
+  }
+
+  private ensureLayerRuntime(layerType: string): void {
+    const size = this.mapWidth * this.mapHeight;
+    const keys = this.layerCellTilesetKey.get(layerType);
+    if (!keys || keys.length !== size) {
+      this.layerCellTilesetKey.set(layerType, new Array(size).fill(null));
+    }
+    this.layerTileData.delete(layerType);
+    this.detectedTileData.clear();
   }
 
   private sortLayersByPriority(): void {
@@ -2143,11 +2262,19 @@ export class TileMapEditor {
   }
 
   public deleteLayer(layerId: number): boolean {
+    const layer = this.tileLayers.find(entry => entry.id === layerId);
+    if (!layer || this.isCoreTileLayerType(layer.type) || !this.isFlareTileLayer(layer.type)) return false;
     const removed = deleteMapLayer(this.tileLayers, layerId, this.activeLayerId);
     if (!removed) return false;
     this.saveState();
     this.tileLayers = removed.layers;
     this.activeLayerId = removed.activeLayerId;
+    this.layerTabs.delete(layer.type);
+    this.layerActiveTabId.delete(layer.type);
+    this.layerTilesets.delete(layer.type);
+    this.layerCellTilesetKey.delete(layer.type);
+    this.layerTileData.delete(layer.type);
+    this.layerActiveGid.delete(layer.type);
     this.draw();
     this.markAsChanged(true);
     return true;
@@ -2346,7 +2473,7 @@ export class TileMapEditor {
     }
   }
 
-  public changeLayerType(layerId: number, newType: 'background' | 'object' | 'collision' | 'event' | 'enemy' | 'npc', newName: string): boolean {
+  public changeLayerType(layerId: number, newType: string, newName: string): boolean {
     const layer = this.tileLayers.find(l => l.id === layerId);
     if (layer) {
       layer.type = newType;
@@ -2357,7 +2484,7 @@ export class TileMapEditor {
     return false;
   }
 
-  public setLayerType(layerId: number, newType: 'background' | 'object' | 'collision' | 'event' | 'enemy' | 'npc'): void {
+  public setLayerType(layerId: number, newType: string): void {
     const layer = this.tileLayers.find(l => l.id === layerId);
     if (layer) {
       layer.type = newType;
@@ -4169,6 +4296,7 @@ export class TileMapEditor {
       tileheight?: number | string;
       orientation?: string;
       layers?: Array<{ type?: string; rows?: number[][] }>;
+      tilesetImages?: Array<{ file?: string; tileWidth?: number; tileHeight?: number; spacing?: number; margin?: number }>;
       events?: Array<Record<string, string | string[]>>;
       enemies?: Array<Record<string, string>>;
       npcs?: Array<Record<string, string>>;
@@ -4194,22 +4322,25 @@ export class TileMapEditor {
       orientation: typeof map.orientation === 'string' ? map.orientation : undefined,
     });
     this.importedTileSnapshots.clear();
+    const pseudoLayers = this.tileLayers.filter(entry => !this.isFlareTileLayer(entry.type));
+    const importedLayers: TileLayer[] = [];
+    const importedByType = new Map<string, TileLayer>();
+    const collisionTileset = this.layerTilesets.get(COLLISION_LAYER_TYPE);
+    this.pendingImportedTilesets = Array.isArray(map.tilesetImages)
+      ? map.tilesetImages
+        .filter(entry => !!entry?.file)
+        .map(entry => ({
+          file: String(entry.file),
+          tileWidth: Number(entry.tileWidth) || undefined,
+          tileHeight: Number(entry.tileHeight) || undefined,
+          spacing: Number(entry.spacing) || 0,
+          margin: Number(entry.margin) || 0,
+        }))
+      : [];
 
     for (const layer of map.layers || []) {
       const type = layer.type || 'layer';
       if (!this.isFlareTileLayer(type)) continue;
-      let target = this.tileLayers.find(entry => entry.type === type);
-      if (!target) {
-        target = {
-          id: this.nextLayerId++,
-          name: type,
-          type,
-          data: new Array(this.mapWidth * this.mapHeight).fill(0),
-          visible: true,
-          transparency: 1,
-        };
-        this.tileLayers.push(target);
-      }
       const flat = new Array(this.mapWidth * this.mapHeight).fill(0);
       (layer.rows || []).forEach((row, y) => {
         if (y >= this.mapHeight) return;
@@ -4218,9 +4349,72 @@ export class TileMapEditor {
           flat[y * this.mapWidth + x] = cell;
         });
       });
-      target.data = flat.slice();
-      target.visible = true;
+      const duplicate = importedByType.get(type);
+      if (duplicate) {
+        duplicate.data = flat.slice();
+        this.importedTileSnapshots.set(type, flat.slice());
+        continue;
+      }
+      const target: TileLayer = {
+        id: this.nextLayerId++,
+        name: type,
+        type,
+        data: flat.slice(),
+        visible: true,
+        transparency: 1,
+      };
+      importedByType.set(type, target);
+      importedLayers.push(target);
       this.importedTileSnapshots.set(type, flat.slice());
+    }
+
+    // The engine appends an empty collision layer when a map has none.
+    if (!importedByType.has(COLLISION_LAYER_TYPE)) {
+      const target: TileLayer = {
+        id: this.nextLayerId++,
+        name: COLLISION_LAYER_TYPE,
+        type: COLLISION_LAYER_TYPE,
+        data: new Array(this.mapWidth * this.mapHeight).fill(0),
+        visible: true,
+        transparency: 1,
+      };
+      importedByType.set(COLLISION_LAYER_TYPE, target);
+      importedLayers.push(target);
+      this.importedTileSnapshots.set(COLLISION_LAYER_TYPE, target.data.slice());
+    }
+
+    // Keep the authored flare layer order verbatim. Editor-only layers stay around for the UI,
+    // but stale map layers from a previously open map must not leak into this one.
+    this.tileLayers = [...pseudoLayers, ...importedLayers];
+    this.layerTabs.clear();
+    this.layerActiveTabId.clear();
+    this.layerTilesets.clear();
+    this.layerTileData.clear();
+    this.layerActiveGid.clear();
+    this.layerCellTilesetKey.clear();
+    this.detectedTileData.clear();
+    if (collisionTileset) this.layerTilesets.set(COLLISION_LAYER_TYPE, collisionTileset);
+    else this.loadDefaultCollisionTileset();
+
+    for (const layer of importedLayers) {
+      this.layerCellTilesetKey.set(layer.type, new Array(this.mapWidth * this.mapHeight).fill(null));
+      if (layer.type === COLLISION_LAYER_TYPE) continue;
+      const sharesBackgroundSlot = layer.type === 'background' || layer.type === 'object';
+      const hasTabs = sharesBackgroundSlot ? this.layerTabs.has('background') : this.layerTabs.has(layer.type);
+      if (!hasTabs) {
+        const tabId = this.createLayerTab(layer.type);
+        if (tabId >= 0) this.setActiveLayerTab(layer.type, tabId);
+      }
+    }
+
+    const preferredActive = ['background', 'object', COLLISION_LAYER_TYPE]
+      .map(type => importedByType.get(type))
+      .find((layer): layer is TileLayer => !!layer)
+      || importedLayers[0]
+      || pseudoLayers[0];
+    this.activeLayerId = preferredActive ? preferredActive.id : null;
+    if (this.activeLayerId !== null) {
+      try { this.setActiveLayer(this.activeLayerId); } catch (_e) { void _e; }
     }
 
     this.objects = this.objects.filter(object => object.type !== 'event' && object.type !== 'enemy' && object.type !== 'npc');
@@ -4274,6 +4468,94 @@ export class TileMapEditor {
     this.draw();
   }
 
+  /**
+   * Raw map files only name their tilesets in `[tilesets]`; assign those images to the
+   * flare layers (including extra ground layers) so they can be painted after opening.
+   */
+  public async restoreImportedLayerTilesets(projectPath?: string | null): Promise<void> {
+    const pending = this.pendingImportedTilesets;
+    if (!pending || pending.length === 0) return;
+    const root = projectPath || this.currentProjectPath || '';
+    const flareLayers = this.tileLayers.filter(layer => this.isFlareTileLayer(layer.type) && layer.type !== COLLISION_LAYER_TYPE);
+    if (flareLayers.length === 0) return;
+
+    const loaded: Array<{ entry: LayerTilesetEntry; dataURL: string; groupKey: string }> = [];
+    for (const tileset of pending) {
+      const rawFile = String(tileset.file || '').replace(/\\/g, '/').replace(/^\/+/, '');
+      if (!rawFile) continue;
+      const fileName = rawFile.split('/').pop() || rawFile;
+      if (this.isInternalTilesetFile(fileName)) continue;
+      const sourcePath = root ? `${root.replace(/[\\/]+$/, '')}/${rawFile}` : rawFile;
+      let dataURL: string | null = null;
+      try {
+        dataURL = await window.electronAPI?.readFileAsDataURL?.(sourcePath) ?? null;
+      } catch (_e) { dataURL = null; }
+      if (!dataURL) continue;
+      const image = await new Promise<HTMLImageElement | null>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = dataURL as string;
+      });
+      if (!image) continue;
+      const tileWidth = Number(tileset.tileWidth) || this.tileSizeX;
+      const tileHeight = Number(tileset.tileHeight) || this.tileSizeY;
+      const spacing = Number(tileset.spacing) || 0;
+      const margin = Number(tileset.margin) || 0;
+      const columns = Math.max(1, Math.floor((image.width - margin + spacing) / (tileWidth + spacing)));
+      const rows = Math.max(1, Math.floor((image.height - margin + spacing) / (tileHeight + spacing)));
+      const entry: LayerTilesetEntry = {
+        image,
+        fileName,
+        columns,
+        rows,
+        count: Math.max(1, columns * rows),
+        tileWidth,
+        tileHeight,
+        spacing,
+        margin,
+        sourcePath,
+        tileSource: 'grid',
+      };
+      loaded.push({ entry, dataURL, groupKey: '' });
+    }
+    if (loaded.length === 0) return;
+
+    const groups = new Map<string, { repType: string; layerTypes: string[] }>();
+    for (const layer of flareLayers) {
+      const shared = layer.type === 'background' || layer.type === 'object';
+      const groupKey = shared ? 'background' : layer.type;
+      const group = groups.get(groupKey) || { repType: layer.type, layerTypes: [] };
+      group.layerTypes.push(layer.type);
+      groups.set(groupKey, group);
+    }
+
+    for (const [groupKey, group] of groups) {
+      let tabs = this.layerTabs.get(groupKey) || [];
+      while (tabs.length < loaded.length) {
+        this.createLayerTab(group.repType);
+        tabs = this.layerTabs.get(groupKey) || [];
+      }
+      tabs.forEach((tab, index) => {
+        const item = loaded[Math.min(index, loaded.length - 1)];
+        tab.tileset = { ...item.entry };
+        this.cacheTilesetImage(groupKey, tab.id, item.entry.image as HTMLImageElement, item.dataURL);
+      });
+      if (tabs.length > 0) this.layerActiveTabId.set(groupKey, tabs[0].id);
+      for (const layerType of group.layerTypes) {
+        this.layerTilesets.set(layerType, { ...loaded[0].entry });
+        this.projectTilesets.set(layerType, { ...loaded[0].entry });
+      }
+    }
+
+    this.pendingImportedTilesets = [];
+    const activeLayer = this.tileLayers.find(layer => layer.id === this.activeLayerId);
+    if (activeLayer && activeLayer.type !== COLLISION_LAYER_TYPE) {
+      try { this.updateCurrentTileset(activeLayer.type); } catch (_e) { void _e; }
+    }
+    this.draw();
+  }
+
   /** Align this map's preset ids with the project-wide registry. */
   public async applyPresetRegistry(projectPath: string): Promise<void> {
     if (!projectPath) return;
@@ -4303,6 +4585,18 @@ export class TileMapEditor {
         spacing: tileset.spacing,
         margin: tileset.margin,
       }));
+    const seenTilesetFiles = new Set(tilesetImages.map(tileset => tileset.file));
+    for (const pending of this.pendingImportedTilesets) {
+      if (!pending.file || seenTilesetFiles.has(pending.file)) continue;
+      tilesetImages.push({
+        file: pending.file,
+        tileWidth: pending.tileWidth ?? 64,
+        tileHeight: pending.tileHeight ?? 32,
+        spacing: pending.spacing ?? 0,
+        margin: pending.margin ?? 0,
+      });
+      seenTilesetFiles.add(pending.file);
+    }
     const layers = this.tileLayers
       .filter(layer => this.isFlareTileLayer(layer.type))
       .map(layer => ({
@@ -6775,6 +7069,7 @@ export class TileMapEditor {
 
   // Load project data from saved configuration
   public loadProjectData(projectData: EditorProjectData): void {
+    this.pendingImportedTilesets = [];
     try {
       this.setMapName(typeof projectData.name === 'string' ? projectData.name : 'Untitled Map');
 

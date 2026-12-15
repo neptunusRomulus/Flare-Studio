@@ -2,6 +2,7 @@ import type { TileLayer, Tool, MapObject } from '@/types';
 import { COLLISION_LAYER_TYPE } from './constants';
 import { drawEventBadge } from './renderDraw';
 import { MAP_TARGET_CURSOR } from '@/components/mapTargets';
+import { collisionOverlayStyle } from '@/editor/collisionValues';
 
 export interface RenderOverlaysHost {
   activeEventPreview: { x: number; y: number; width: number; height: number } | null;
@@ -83,15 +84,9 @@ export function draw(host: RenderOverlaysHost): void {
   
   // Draw selection
   host.drawSelection();
-  
-  // Draw hero position marker
-  host.drawHeroPosition();
 
-  // Draw NPC/enemy placeholders when no tile assigned
-  host.drawActorPlaceholders();
-
-  // Draw events when event layer is active
-  host.drawEvents();
+  // Hero, actors, and events are drawn by drawTiles inside the object layer
+  // depth pass so they sort with object tiles and stay below overlay layers.
 
   // Draw shape preview
   host.drawShapePreview();
@@ -145,37 +140,13 @@ export function drawCollisionOverlay(host: RenderOverlaysHost): void {
       host.ctx.closePath();
 
       host.ctx.lineWidth = 2;
-      host.ctx.setLineDash([]);
       host.ctx.globalAlpha = 1;
 
-      switch (gid) {
-        case 1:
-          // full bold white stroke + 30% white fill overlay
-          host.ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-          host.ctx.strokeStyle = 'rgba(255, 255, 255, 1)';
-          host.ctx.fill();
-          break;
-        case 2:
-          // full bold white dashed stroke + 30% white fill overlay
-          host.ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-          host.ctx.strokeStyle = 'rgba(255, 255, 255, 1)';
-          host.ctx.setLineDash([6, 4]);
-          host.ctx.fill();
-          break;
-        case 3:
-          // half opacity bold white stroke
-          host.ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-          break;
-        case 4:
-          // half opacity bold white dashed stroke
-          host.ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-          host.ctx.setLineDash([6, 4]);
-          break;
-        default:
-          host.ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-          break;
-      }
-
+      const style = collisionOverlayStyle(gid);
+      host.ctx.fillStyle = style.fill ?? 'rgba(0, 0, 0, 0)';
+      host.ctx.strokeStyle = style.stroke;
+      host.ctx.setLineDash(style.dash);
+      if (style.fill) host.ctx.fill();
       host.ctx.stroke();
     }
   }

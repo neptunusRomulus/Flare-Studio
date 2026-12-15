@@ -1,6 +1,7 @@
 import type { AssetRecord, MapObject, ObjectInstance, Stamp, TileLayer } from '@/types';
 import type { LayerTilesetEntry } from '../TileMapEditor';
 import { COLLISION_LAYER_TYPE } from './constants';
+import { collisionMinimapKind } from '@/editor/collisionValues';
 import { tileDrawTopLeft } from '../tilesetDef';
 import { drawSpriteLayers, type SpriteLayers } from './actorSprites';
 
@@ -61,231 +62,350 @@ export interface RenderDrawHost {
   zoom: number;
 }
 
-export function drawTiles(host: RenderDrawHost): void {
-  // Render layers in reverse priority order so higher priority layers appear on top
-  // Background (priority 6) renders first, collision (priority 4) renders later and appears on top
-  const layersReversed = [...host.tileLayers].reverse();
-  
-  // Collect ALL tall sprites and object layer items for Y-sorted rendering
-  // This includes tall sprites from ANY layer (including background)
-  const objectsToRender: Array<{
-    x: number;
-    y: number;
-    gid: number;
-    layerType: string;
-    tileset: { image: HTMLImageElement | null; fileName: string | null; columns: number; rows: number; count: number };
-    tileData: Map<number, { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number }>;
-    transparency: number;
-    sortKey: number; // For Y-sorting (isoX + isoY)
-  }> = [];
-  
-  for (const layer of layersReversed) {
-    if (!layer.visible) continue;
-    if (layer.type === COLLISION_LAYER_TYPE) continue;
-    
-    // Check if this is an explicit object layer
-    const isObjectLayer = host.objectLayerTypes.includes(layer.type);
-    
-    // Get the default tileset for this layer type (used as a fallback)
-    const layerTilesetFallback = host.getLayerTilesetOrFallback(layer.type) || { image: null, fileName: null, columns: 1, rows: 1, count: 1 };
+type TileRect = { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number };
+type TileTileset = { image: HTMLImageElement | null; fileName: string | null; columns: number; rows: number; count: number };
+type ObjectQueueEntry = { sortKey: number; draw: () => void };
 
-    // Get the active tab's detected tiles as a base source of tile data
-    const tabs = host.layerTabs.get(layer.type) || [];
-    const activeTabId = host.layerActiveTabId.get(layer.type);
-    let activeTabDetectedTiles: Map<number, { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number }> | null = null;
-    if (activeTabId) {
-      const activeTab = tabs.find(t => t.id === activeTabId);
-      if (activeTab && activeTab.detectedTiles) {
-        activeTabDetectedTiles = activeTab.detectedTiles as Map<number, { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number }>;
-      }
+/**
+ * Flare draws tile layers in file order and splits them at the last `object`
+ * layer. Earlier layers are flat ground layers; the object layer and later
+ * layers render above it. There are no special layer names besides `object`
+ * and `collision` (ordered here verbatim), so the editor preserves the order
+ * the user authored.
+ */
+export function engineLayerRenderOrder<T extends { type: string }>(layers: T[]): T[] {
+  return [...layers];
+}
+
+function forEachLayerTile(
+  host: RenderDrawHost,
+  layer: TileLayer,
+  callback: (x: number, y: number, gid: number, tileset: TileTileset, tileData: Map<number, TileRect>) => void,
+): void {
+  const layerTilesetFallback = host.getLayerTilesetOrFallback(layer.type) || { image: null, fileName: null, columns: 1, rows: 1, count: 1 };
+  const tabs = host.layerTabs.get(layer.type) || [];
+  const activeTabId = host.layerActiveTabId.get(layer.type);
+  let activeTabDetectedTiles: Map<number, TileRect> | null = null;
+  if (activeTabId) {
+    const activeTab = tabs.find(t => t.id === activeTabId);
+    if (activeTab && activeTab.detectedTiles) {
+      activeTabDetectedTiles = activeTab.detectedTiles as Map<number, TileRect>;
     }
+  }
 
-    // Set layer transparency
-    host.ctx.globalAlpha = layer.transparency || 1.0;
+  for (let y = 0; y < host.mapHeight; y++) {
+    for (let x = 0; x < host.mapWidth; x++) {
+      const index = y * host.mapWidth + x;
+      const gid = layer.data[index];
+      if (gid <= 0) continue;
 
-    for (let y = 0; y < host.mapHeight; y++) {
-      for (let x = 0; x < host.mapWidth; x++) {
-        const index = y * host.mapWidth + x;
-        const gid = layer.data[index];
-        if (gid <= 0) continue;
+      const keyArr = host.layerCellTilesetKey.get(layer.type);
+      const cellTilesetKey = keyArr ? keyArr[index] : null;
 
-        // Determine per-cell tileset key if any (fileName stored when painting)
-        const keyArr = host.layerCellTilesetKey.get(layer.type);
-        const cellTilesetKey = keyArr ? keyArr[index] : null;
+      let tilesetForCell = layerTilesetFallback;
+      let layerTileDataForCell = host.layerTileData.get(layer.type) || activeTabDetectedTiles || new Map();
 
-        // Resolve tileset info for this specific cell
-        let tilesetForCell = layerTilesetFallback;
-        // Default to layer tile data, then active tab's detected tiles
-        let layerTileDataForCell = host.layerTileData.get(layer.type) || activeTabDetectedTiles || new Map();
-
-        if (cellTilesetKey) {
-          const tab = host.findTabForCellKey(tabs, cellTilesetKey);
-          if (tab && tab.tileset) {
-            tilesetForCell = {
-              image: tab.tileset.image ?? null,
-              fileName: tab.tileset.fileName ?? null,
-              columns: (typeof tab.tileset.columns === 'number' && tab.tileset.columns > 0)
-                ? tab.tileset.columns
-                : Math.max(1, Math.floor((tab.tileset.image ? tab.tileset.image.width : host.tileSizeX) / host.tileSizeX)),
-              rows: (typeof tab.tileset.rows === 'number' && tab.tileset.rows > 0)
-                ? tab.tileset.rows
-                : Math.max(1, Math.floor((tab.tileset.image ? tab.tileset.image.height : host.tileSizeY) / host.tileSizeY)),
-              count: (typeof tab.tileset.count === 'number' && tab.tileset.count > 0)
-                ? tab.tileset.count
-                : Math.max(1,
-                  ((typeof tab.tileset.columns === 'number' && tab.tileset.columns > 0)
-                    ? tab.tileset.columns
-                    : 1) *
-                  ((typeof tab.tileset.rows === 'number' && tab.tileset.rows > 0)
-                    ? tab.tileset.rows
-                    : 1))
-            };
-            if (tab.detectedTiles) {
-              layerTileDataForCell = tab.detectedTiles as Map<number, { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number }>;
-            }
-          } else {
-            // If we can't find tab metadata, fall back to layer fallback or active tab
-            layerTileDataForCell = host.layerTileData.get(layer.type) || activeTabDetectedTiles || new Map();
-          }
-        }
-
-        // Determine sprite dimensions to decide if it's a ground tile or tall object
-        const tileData = layerTileDataForCell.get(gid) || host.detectedTileData.get(gid);
-        let spriteWidth = host.tileSizeX;
-        let spriteHeight = host.tileSizeY;
-        
-        if (tileData) {
-          spriteWidth = tileData.width;
-          spriteHeight = tileData.height;
-        }
-        
-        // Determine rendering mode:
-        // 1. Explicit object layers -> always render as object
-        // 2. Tall sprites (height > threshold) -> render as object even if on background layer
-        // 3. Ground-sized sprites on non-object layers -> render as tile
-        const shouldRenderAsObject = isObjectLayer || host.isTallSprite(spriteWidth, spriteHeight);
-
-        if (shouldRenderAsObject) {
-          // Collect for Y-sorted object rendering
-          // Sort key: x + y gives depth order in isometric view (further = rendered first)
-          objectsToRender.push({
-            x,
-            y,
-            gid,
-            layerType: layer.type,
-            tileset: tilesetForCell,
-            tileData: layerTileDataForCell,
-            transparency: layer.transparency || 1.0,
-            sortKey: x + y
-          });
-        } else {
-          // Draw as ground tile (64x32 or smaller, clipped to tile rect)
-          host.drawGroundTile(x, y, gid, tilesetForCell, layerTileDataForCell);
-        }
-      }
-    }
-    
-    // Also render sprite objects for this layer from placedSpriteObjects
-    const spriteObjects = host.placedSpriteObjects.get(layer.type);
-    if (spriteObjects && spriteObjects.length > 0) {
-      const hasInstanceOnLayer = host.getObjectInstancesByLayer(layer.id.toString()).length > 0;
-      if (!hasInstanceOnLayer) {
-        for (const spriteObj of spriteObjects) {
-          // Resolve tileset for this sprite object
-          let tilesetForSprite = layerTilesetFallback;
-          if (spriteObj.tilesetKey) {
-            const tab = tabs.find(t => t.tileset && t.tileset.fileName === spriteObj.tilesetKey);
-            if (tab && tab.tileset) {
-              tilesetForSprite = {
-                image: tab.tileset.image ?? null,
-                fileName: tab.tileset.fileName ?? null,
-                columns: (typeof tab.tileset.columns === 'number' && tab.tileset.columns > 0) ? tab.tileset.columns : 1,
-                rows: (typeof tab.tileset.rows === 'number' && tab.tileset.rows > 0) ? tab.tileset.rows : 1,
-                count: (typeof tab.tileset.count === 'number' && tab.tileset.count > 0) ? tab.tileset.count : 1
-              };
-            }
-          }
-          
-          // Add to objects array for Y-sorted rendering
-          objectsToRender.push({
-            x: spriteObj.anchorX,
-            y: spriteObj.anchorY,
-            gid: spriteObj.gid,
-            layerType: layer.type,
-            tileset: tilesetForSprite,
-            tileData: new Map([[spriteObj.gid, {
-              sourceX: spriteObj.sourceX,
-              sourceY: spriteObj.sourceY,
-              width: spriteObj.width,
-              height: spriteObj.height
-            }]]),
-            transparency: layer.transparency || 1.0,
-            sortKey: spriteObj.anchorX + spriteObj.anchorY
-          });
-        }
-      }
-    }
-
-    // Phase 5: Render ObjectInstances for this layer
-    if (host.objectInstances.size > 0) {
-      for (const instance of host.objectInstances.values()) {
-        // Only render instances on this layer
-        if (instance.layerId !== layer.id.toString()) continue;
-
-        const asset = host.assetRecords.get(instance.assetRecordId);
-        if (!asset) {
-          continue;
-        }
-
-        // Resolve the tileset of the slot this asset was painted from.
-        let tilesetForInstance = layerTilesetFallback;
-        const assetTilesetKey = asset.tilesetKey
-          ?? (asset.profileId?.startsWith('profile_') ? asset.profileId.slice('profile_'.length) : null)
-          ?? (asset.profileId?.startsWith('legacy_') ? asset.profileId.slice('legacy_'.length) : null);
-        const tab = assetTilesetKey ? host.findTabForCellKey(tabs, assetTilesetKey) : undefined;
+      if (cellTilesetKey) {
+        const tab = host.findTabForCellKey(tabs, cellTilesetKey);
         if (tab && tab.tileset) {
-          tilesetForInstance = {
+          tilesetForCell = {
             image: tab.tileset.image ?? null,
             fileName: tab.tileset.fileName ?? null,
-            columns: (typeof tab.tileset.columns === 'number' && tab.tileset.columns > 0) ? tab.tileset.columns : 1,
-            rows: (typeof tab.tileset.rows === 'number' && tab.tileset.rows > 0) ? tab.tileset.rows : 1,
-            count: (typeof tab.tileset.count === 'number' && tab.tileset.count > 0) ? tab.tileset.count : 1
+            columns: (typeof tab.tileset.columns === 'number' && tab.tileset.columns > 0)
+              ? tab.tileset.columns
+              : Math.max(1, Math.floor((tab.tileset.image ? tab.tileset.image.width : host.tileSizeX) / host.tileSizeX)),
+            rows: (typeof tab.tileset.rows === 'number' && tab.tileset.rows > 0)
+              ? tab.tileset.rows
+              : Math.max(1, Math.floor((tab.tileset.image ? tab.tileset.image.height : host.tileSizeY) / host.tileSizeY)),
+            count: (typeof tab.tileset.count === 'number' && tab.tileset.count > 0)
+              ? tab.tileset.count
+              : Math.max(1,
+                ((typeof tab.tileset.columns === 'number' && tab.tileset.columns > 0) ? tab.tileset.columns : 1) *
+                ((typeof tab.tileset.rows === 'number' && tab.tileset.rows > 0) ? tab.tileset.rows : 1)),
           };
+          if (tab.detectedTiles) {
+            layerTileDataForCell = tab.detectedTiles as Map<number, TileRect>;
+          }
+        } else {
+          layerTileDataForCell = host.layerTileData.get(layer.type) || activeTabDetectedTiles || new Map();
         }
+      }
 
-        // Add instance to render queue with Y-sort key
-        objectsToRender.push({
-          x: instance.gridX,
-          y: instance.gridY,
-          gid: 1, // Use GID 1 as placeholder (will use asset source rect directly)
-          layerType: layer.type,
-          tileset: tilesetForInstance,
-          tileData: new Map([[1, {
-            sourceX: asset.sourceX,
-            sourceY: asset.sourceY,
-            width: asset.width,
-            height: asset.height,
-            originX: asset.originX,
-            originY: asset.originY
+      callback(x, y, gid, tilesetForCell, layerTileDataForCell);
+    }
+  }
+}
+
+function queueObjectTile(
+  host: RenderDrawHost,
+  queue: ObjectQueueEntry[],
+  x: number,
+  y: number,
+  gid: number,
+  tileset: TileTileset,
+  tileData: Map<number, TileRect>,
+  transparency: number,
+): void {
+  queue.push({
+    sortKey: x + y,
+    draw: () => {
+      host.ctx.globalAlpha = transparency;
+      host.drawObjectSprite(x, y, gid, tileset, tileData);
+    },
+  });
+}
+
+function collectPlacedObjectsIntoQueue(
+  host: RenderDrawHost,
+  layer: TileLayer,
+  layerTilesetFallback: TileTileset,
+  tabs: Array<{ id: number; name: string; tileset?: TileTileset; detectedTiles?: Map<number, TileRect> }>,
+  queue: ObjectQueueEntry[],
+): void {
+  const transparency = layer.transparency || 1.0;
+
+  const spriteObjects = host.placedSpriteObjects.get(layer.type);
+  if (spriteObjects && spriteObjects.length > 0) {
+    const hasInstanceOnLayer = host.getObjectInstancesByLayer(layer.id.toString()).length > 0;
+    if (!hasInstanceOnLayer) {
+      for (const spriteObj of spriteObjects) {
+        let tilesetForSprite = layerTilesetFallback;
+        if (spriteObj.tilesetKey) {
+          const tab = tabs.find(t => t.tileset && t.tileset.fileName === spriteObj.tilesetKey);
+          if (tab && tab.tileset) {
+            tilesetForSprite = {
+              image: tab.tileset.image ?? null,
+              fileName: tab.tileset.fileName ?? null,
+              columns: (typeof tab.tileset.columns === 'number' && tab.tileset.columns > 0) ? tab.tileset.columns : 1,
+              rows: (typeof tab.tileset.rows === 'number' && tab.tileset.rows > 0) ? tab.tileset.rows : 1,
+              count: (typeof tab.tileset.count === 'number' && tab.tileset.count > 0) ? tab.tileset.count : 1,
+            };
+          }
+        }
+        queueObjectTile(
+          host, queue, spriteObj.anchorX, spriteObj.anchorY, spriteObj.gid, tilesetForSprite,
+          new Map([[spriteObj.gid, {
+            sourceX: spriteObj.sourceX,
+            sourceY: spriteObj.sourceY,
+            width: spriteObj.width,
+            height: spriteObj.height,
           }]]),
-          transparency: layer.transparency || 1.0,
-          sortKey: instance.gridX + instance.gridY
+          transparency,
+        );
+      }
+    }
+  }
+
+  if (host.objectInstances.size > 0) {
+    for (const instance of host.objectInstances.values()) {
+      if (instance.layerId !== layer.id.toString()) continue;
+      const asset = host.assetRecords.get(instance.assetRecordId);
+      if (!asset) continue;
+
+      let tilesetForInstance = layerTilesetFallback;
+      const assetTilesetKey = asset.tilesetKey
+        ?? (asset.profileId?.startsWith('profile_') ? asset.profileId.slice('profile_'.length) : null)
+        ?? (asset.profileId?.startsWith('legacy_') ? asset.profileId.slice('legacy_'.length) : null);
+      const tab = assetTilesetKey ? host.findTabForCellKey(tabs, assetTilesetKey) : undefined;
+      if (tab && tab.tileset) {
+        tilesetForInstance = {
+          image: tab.tileset.image ?? null,
+          fileName: tab.tileset.fileName ?? null,
+          columns: (typeof tab.tileset.columns === 'number' && tab.tileset.columns > 0) ? tab.tileset.columns : 1,
+          rows: (typeof tab.tileset.rows === 'number' && tab.tileset.rows > 0) ? tab.tileset.rows : 1,
+          count: (typeof tab.tileset.count === 'number' && tab.tileset.count > 0) ? tab.tileset.count : 1,
+        };
+      }
+
+      queueObjectTile(
+        host, queue, instance.gridX, instance.gridY, 1, tilesetForInstance,
+        new Map([[1, {
+          sourceX: asset.sourceX,
+          sourceY: asset.sourceY,
+          width: asset.width,
+          height: asset.height,
+          originX: asset.originX,
+          originY: asset.originY,
+        }]]),
+        transparency,
+      );
+    }
+  }
+}
+
+function drawFlatLayer(host: RenderDrawHost, layer: TileLayer): void {
+  const layerTilesetFallback = host.getLayerTilesetOrFallback(layer.type) || { image: null, fileName: null, columns: 1, rows: 1, count: 1 };
+  const tabs = host.layerTabs.get(layer.type) || [];
+  host.ctx.globalAlpha = layer.transparency || 1.0;
+
+  forEachLayerTile(host, layer, (x, y, gid, tileset, tileData) => {
+    host.drawGroundTile(x, y, gid, tileset, tileData);
+  });
+
+  const localQueue: ObjectQueueEntry[] = [];
+  collectPlacedObjectsIntoQueue(host, layer, layerTilesetFallback, tabs, localQueue);
+  localQueue.sort((a, b) => a.sortKey - b.sortKey);
+  for (const entry of localQueue) {
+    host.ctx.globalAlpha = 1.0;
+    entry.draw();
+  }
+  host.ctx.globalAlpha = 1.0;
+}
+
+function collectObjectLayer(host: RenderDrawHost, layer: TileLayer, queue: ObjectQueueEntry[]): void {
+  const layerTilesetFallback = host.getLayerTilesetOrFallback(layer.type) || { image: null, fileName: null, columns: 1, rows: 1, count: 1 };
+  const tabs = host.layerTabs.get(layer.type) || [];
+  const transparency = layer.transparency || 1.0;
+
+  forEachLayerTile(host, layer, (x, y, gid, tileset, tileData) => {
+    queueObjectTile(host, queue, x, y, gid, tileset, tileData, transparency);
+  });
+  collectPlacedObjectsIntoQueue(host, layer, layerTilesetFallback, tabs, queue);
+}
+
+export function drawTiles(host: RenderDrawHost): void {
+  const orderedLayers = engineLayerRenderOrder(host.tileLayers);
+  let objectIndex = -1;
+  for (let i = 0; i < orderedLayers.length; i++) {
+    if (orderedLayers[i].type === 'object') objectIndex = i;
+  }
+  // Flare falls back to layer index 0 when no object layer exists.
+  if (objectIndex < 0 && orderedLayers.length > 0) objectIndex = 0;
+
+  const objectQueue: ObjectQueueEntry[] = [];
+  const isPseudoObjectLayer = (layer: TileLayer) =>
+    layer.type !== 'object' && host.objectLayerTypes.includes(layer.type);
+
+  // Editor-only actor layers (npc/enemy/event) carry actor sprite tiles. They
+  // always belong to the object depth pass, never to the ground layer.
+  for (const layer of orderedLayers) {
+    if (!layer.visible) continue;
+    if (layer.type === COLLISION_LAYER_TYPE) continue;
+    if (isPseudoObjectLayer(layer)) collectObjectLayer(host, layer, objectQueue);
+  }
+
+  let entitiesQueued = false;
+  const queueEntities = () => {
+    if (entitiesQueued) return;
+    entitiesQueued = true;
+
+    for (const object of host.objects) {
+      if (!host.actorUsesPlaceholder(object)) continue;
+      const actorLayerType = host.getActorLayerType(object);
+      if (!actorLayerType) continue;
+      objectQueue.push({
+        sortKey: object.x + object.y,
+        draw: () => {
+          host.ctx.globalAlpha = 1.0;
+          host.drawActorPlaceholder(object, actorLayerType);
+        },
+      });
+    }
+
+    const eventLayer = host.tileLayers.find(l => l.type === 'event');
+    if (!eventLayer || eventLayer.visible) {
+      const events = host.objects.filter(obj => obj.type === 'event' && obj.x >= 0 && obj.y >= 0);
+      for (const event of events) {
+        objectQueue.push({
+          sortKey: event.x + event.y,
+          draw: () => {
+            host.ctx.save();
+            host.ctx.globalAlpha = eventLayer && eventLayer.transparency != null ? eventLayer.transparency : 1.0;
+            host.drawEventPlaceholder(event);
+            host.ctx.restore();
+          },
         });
       }
     }
+
+    objectQueue.push({
+      sortKey: host.heroX + host.heroY,
+      draw: () => {
+        host.ctx.globalAlpha = 1.0;
+        drawHeroPosition(host);
+      },
+    });
+  };
+
+  for (let i = 0; i < orderedLayers.length; i++) {
+    const layer = orderedLayers[i];
+    if (layer.type === COLLISION_LAYER_TYPE) continue;
+    if (isPseudoObjectLayer(layer)) continue;
+
+    if (i === objectIndex) {
+      if (layer.visible) collectObjectLayer(host, layer, objectQueue);
+      queueEntities();
+      objectQueue.sort((a, b) => a.sortKey - b.sortKey);
+      for (const entry of objectQueue) {
+        host.ctx.globalAlpha = 1.0;
+        entry.draw();
+      }
+      host.ctx.globalAlpha = 1.0;
+      drawEventCountBadges(host);
+      continue;
+    }
+
+    if (layer.visible) drawFlatLayer(host, layer);
   }
-  
-  // Sort objects by depth (Y-sort: lower sortKey = further from camera = render first)
-  objectsToRender.sort((a, b) => a.sortKey - b.sortKey);
-  
-  // Render all objects with Y-sorting and bottom-center anchor (no clipping)
-  for (const obj of objectsToRender) {
-    host.ctx.globalAlpha = obj.transparency;
-    host.drawObjectSprite(obj.x, obj.y, obj.gid, obj.tileset, obj.tileData);
+
+  if (!entitiesQueued) {
+    queueEntities();
+    objectQueue.sort((a, b) => a.sortKey - b.sortKey);
+    for (const entry of objectQueue) {
+      host.ctx.globalAlpha = 1.0;
+      entry.draw();
+    }
+    host.ctx.globalAlpha = 1.0;
+    drawEventCountBadges(host);
   }
-  
-  // Reset alpha for other drawing operations
+
   host.ctx.globalAlpha = 1.0;
+}
+
+export function drawEventCountBadges(host: RenderDrawHost): void {
+  const eventLayer = host.tileLayers.find(l => l.type === 'event');
+  if (eventLayer && !eventLayer.visible) return;
+
+  const events = host.objects.filter(obj => obj.type === 'event' && obj.x >= 0 && obj.y >= 0);
+  if (events.length === 0) return;
+
+  host.ctx.save();
+  host.ctx.globalAlpha = eventLayer && eventLayer.transparency != null ? eventLayer.transparency : 1.0;
+
+  const eventsByCell = new Map<string, MapObject[]>();
+  for (const event of events) {
+    const key = `${event.x},${event.y}`;
+    if (!eventsByCell.has(key)) eventsByCell.set(key, []);
+    eventsByCell.get(key)!.push(event);
+  }
+
+  for (const [, cellEvents] of eventsByCell) {
+    if (cellEvents.length <= 1) continue;
+    const first = cellEvents[0];
+    const screenPos = host.mapToScreen(first.x, first.y);
+    const halfTileX = (host.tileSizeX / 2) * host.zoom;
+    const halfTileY = (host.tileSizeY / 2) * host.zoom;
+
+    const badgeR = Math.max(6, Math.min(12, 9 * host.zoom));
+    const bx = screenPos.x + halfTileX - badgeR * 0.3;
+    const by = screenPos.y - halfTileY + badgeR * 0.3;
+
+    host.ctx.save();
+    host.ctx.fillStyle = '#ffffff';
+    host.ctx.beginPath();
+    host.ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
+    host.ctx.fill();
+
+    host.ctx.fillStyle = '#000000';
+    const fontSize = Math.max(8, Math.min(14, 10 * host.zoom));
+    host.ctx.font = `bold ${fontSize}px "Segoe UI", sans-serif`;
+    host.ctx.textAlign = 'center';
+    host.ctx.textBaseline = 'middle';
+    host.ctx.fillText(String(cellEvents.length), bx, by);
+    host.ctx.restore();
+  }
+
+  host.ctx.restore();
 }
 
 export function drawGroundTile(host: RenderDrawHost, x: number,
@@ -1017,18 +1137,8 @@ host.ctx.clip();
 // Disable smoothing for pixel-perfect minimap (modern engines)
 host.ctx.imageSmoothingEnabled = false;
 
-  // Priority order for minimap rendering
-  // Collision will be drawn last to appear on top of everything
-  const layerPriority = (layer: TileLayer) => {
-    const type = (layer.type || '').toLowerCase();
-    const name = (layer.name || '').toLowerCase();
-    if (type === 'collision' || name.includes('collision')) return 5; // Highest, drawn last
-    if (type === 'object' || name.includes('object')) return 3;
-    if (type === 'background' || name.includes('background')) return 1;
-    return 2; // Others in between background and foreground
-  };
-
-  // Separate collision layer from other layers
+  // Engines draw tile layers in authored file order. Keep that order here; collision
+  // is a separate data layer and is rendered last as a map overlay.
   const allVisibleLayers = [...host.tileLayers].filter(l => l.visible);
   const nonCollisionLayers = allVisibleLayers.filter(l => {
     const type = (l.type || '').toLowerCase();
@@ -1041,8 +1151,7 @@ host.ctx.imageSmoothingEnabled = false;
     return (type === 'collision' || name.includes('collision'));
   });
 
-  // Sort non-collision layers for back-to-front rendering
-  const renderLayers = nonCollisionLayers.sort((a, b) => layerPriority(a) - layerPriority(b));
+  const renderLayers = nonCollisionLayers;
 
   // Draw non-collision tiles in selected view (top-down or isometric)
   for (let tileY = 0; tileY < host.mapHeight; tileY++) {
@@ -1057,11 +1166,6 @@ host.ctx.imageSmoothingEnabled = false;
         if (gid > 0) {
           const lType = (layer.type || '').toLowerCase();
           const lName = (layer.name || '').toLowerCase();
-
-          // Check collision constraint
-          if ((lType === 'collision' || lName.includes('collision')) && gid !== 1 && gid !== 2) {
-            continue;
-          }
 
           let pixelX: number;
           let pixelY: number;
@@ -1084,15 +1188,6 @@ host.ctx.imageSmoothingEnabled = false;
           } else if (lType === 'object' || lName.includes('object')) {
             fillColor = `rgba(30, 144, 255, 0.8)`; // Blue
             strokeColor = `rgba(30, 144, 255, 1)`;
-          } else if (lType === 'collision' || lName.includes('collision')) {
-            if (gid === 1) {
-              fillColor = `rgba(255, 255, 255, 0.8)`; // White overlay
-              strokeColor = `rgba(255, 255, 255, 1)`;
-            } else if (gid === 2) {
-              fillColor = `rgba(255, 255, 255, 0.2)`;
-              strokeColor = `rgba(255, 255, 255, 0.8)`;
-              isDashed = true;
-            }
           } else {
             const hue = (gid * 137.5) % 360;
             const layerIndex = host.tileLayers.indexOf(layer);
@@ -1122,7 +1217,7 @@ host.ctx.imageSmoothingEnabled = false;
             host.ctx.stroke();
           } else {
             host.ctx.fillRect(pixelX, pixelY, tilePixel, tilePixel);
-            if (isDashed || layer.type === 'collision') {
+            if (isDashed) {
               host.ctx.strokeStyle = strokeColor;
               host.ctx.lineWidth = 0.5;
               host.ctx.strokeRect(pixelX, pixelY, tilePixel, tilePixel);
@@ -1227,6 +1322,9 @@ host.ctx.imageSmoothingEnabled = false;
         const gid = collisionLayer.data[index];
 
         if (gid > 0) {
+          const kind = collisionMinimapKind(gid);
+          if (!kind) continue;
+
           let pixelX: number;
           let pixelY: number;
 
@@ -1238,18 +1336,10 @@ host.ctx.imageSmoothingEnabled = false;
             pixelY = offsetY + tileY * tilePixel;
           }
 
-          let fillColor = '';
-          let strokeColor = '';
-          let isDashed = false;
-
-          if (gid === 1) {
-            fillColor = `rgba(255, 255, 255, 0.8)`; // White overlay
-            strokeColor = `rgba(255, 255, 255, 1)`;
-          } else if (gid === 2) {
-            fillColor = `rgba(255, 255, 255, 0.2)`;
-            strokeColor = `rgba(255, 255, 255, 0.8)`;
-            isDashed = true;
-          }
+          const isWall = kind === 'wall';
+          const fillColor = isWall ? `rgba(255, 255, 255, 0.8)` : `rgba(255, 255, 255, 0.2)`;
+          const strokeColor = isWall ? `rgba(255, 255, 255, 1)` : `rgba(255, 255, 255, 0.8)`;
+          const isDashed = !isWall;
 
           host.ctx.fillStyle = fillColor;
 

@@ -68,6 +68,10 @@ export type AppMainSidebarDepsInput = {
   handleSetActiveLayer: LayerHandlers['handleSetActiveLayer'];
   handleToggleLayerVisibility: LayerHandlers['handleToggleLayerVisibility'];
   handleLayerTransparencyChange: LayerHandlers['handleLayerTransparencyChange'];
+  handleAddLayer: LayerHandlers['handleAddLayer'];
+  handleDeleteLayer: LayerHandlers['handleDeleteLayer'];
+  handleRenameLayer: LayerHandlers['handleRenameLayer'];
+  handleMoveLayer: LayerHandlers['handleMoveLayer'];
   showTooltipWithDelay: TooltipState['showTooltipWithDelay'];
   hideTooltip: TooltipState['hideTooltip'];
   uiHelpers: { tooltip: unknown; toolbarRef: unknown; canvasRef: unknown };
@@ -126,6 +130,10 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
     handleSetActiveLayer,
     handleToggleLayerVisibility,
     handleLayerTransparencyChange,
+    handleAddLayer,
+    handleDeleteLayer,
+    handleRenameLayer,
+    handleMoveLayer,
     showTooltipWithDelay,
     hideTooltip,
     uiHelpers,
@@ -260,6 +268,10 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
         handleSetActiveLayer,
         handleToggleLayerVisibility,
         handleLayerTransparencyChange,
+        handleAddLayer,
+        handleDeleteLayer,
+        handleRenameLayer,
+        handleMoveLayer,
         showTooltipWithDelay,
         hideTooltip,
         uiHelpers,
@@ -350,6 +362,10 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
     handleSetActiveLayer,
     handleToggleLayerVisibility,
     handleLayerTransparencyChange,
+    handleAddLayer,
+    handleDeleteLayer,
+    handleRenameLayer,
+    handleMoveLayer,
     showTooltipWithDelay,
     hideTooltip,
     uiHelpers,

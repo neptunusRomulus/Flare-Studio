@@ -6,6 +6,7 @@ import { Check, X, FlipHorizontal2, FlipVertical2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { fitZoom } from '@/components/paletteLayout';
 import { classifyWheel } from '@/editor/wheelNav';
+import { collisionPaletteDescription } from '@/editor/collisionValues';
 
 type TilesetPaletteProps = {
   editor: TileMapEditor | null;
@@ -86,14 +87,6 @@ const TilesetPalette = ({
   
   const prefs = usePreferences();
   
-  // Collision tile descriptions
-  const COLLISION_TILE_DESCRIPTIONS = useMemo(() => ({
-    1: 'Full Collision: Nothing will able to pass from this cell.',
-    2: 'Ground Collision: Only flying units will pass from this cell',
-    3: 'Hidden Full Collision: Same as "Full Collision" but not visible on map.',
-    4: 'Hidden Ground Collision: Same as "Ground Collision" but not visible on map.'
-  }), []);
-
   // Clear the tile selection when the active tab changes (tab picker lives in BrushToolbar).
   const lastTabRef = useRef<string | null>(null);
   useEffect(() => {
@@ -631,7 +624,7 @@ const TilesetPalette = ({
       if (isCollisionLayer) {
         setSelectedTileInfo({
           gid,
-          description: COLLISION_TILE_DESCRIPTIONS[gid as keyof typeof COLLISION_TILE_DESCRIPTIONS]
+          description: collisionPaletteDescription(gid)
         });
       } else {
         setSelectedTileInfo({ gid });
@@ -669,7 +662,7 @@ const TilesetPalette = ({
       endCol: pos.col,
       endRow: pos.row
     });
-  }, [getGridPosition, isSpacePressed, isPanning, detectedTiles, editor, getCanvasPixelPosition, getDetectedGidAtPosition, activeLayer?.type, COLLISION_TILE_DESCRIPTIONS]);
+  }, [getGridPosition, isSpacePressed, isPanning, detectedTiles, editor, getCanvasPixelPosition, getDetectedGidAtPosition, activeLayer?.type]);
 
   const handleCanvasMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (detectedTiles.length > 0) return;
@@ -709,7 +702,7 @@ const TilesetPalette = ({
       if (isCollisionLayer) {
         setSelectedTileInfo({
           gid,
-          description: COLLISION_TILE_DESCRIPTIONS[gid as keyof typeof COLLISION_TILE_DESCRIPTIONS]
+          description: collisionPaletteDescription(gid)
         });
       }
       
@@ -784,7 +777,7 @@ const TilesetPalette = ({
     isPanningRef.current = false;
     // Keep selection visible - don't clear it
     // The selection will persist until the user makes a new selection or clears it
-  }, [isSelecting, selection, editor, imageSize.width, tileSize.width, tileSize.height, activeLayer?.type, COLLISION_TILE_DESCRIPTIONS, detectedTiles]);
+  }, [isSelecting, selection, editor, imageSize.width, tileSize.width, tileSize.height, activeLayer?.type, detectedTiles]);
 
   // Panning handlers
   const handleMouseDownPan = useCallback((e: React.MouseEvent<HTMLDivElement>) => {

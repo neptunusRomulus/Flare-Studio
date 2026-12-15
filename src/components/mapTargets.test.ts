@@ -38,6 +38,8 @@ describe('map targets', () => {
     expect(tip).toContain('2 Ground · BLOCKS_MOVEMENT');
     expect(tip).toContain('3 Hidden full · BLOCKS_ALL_HIDDEN');
     expect(tip).toContain('4 Hidden ground · BLOCKS_MOVEMENT_HIDDEN');
+    expect(tip).toContain('5 Map-only wall · MAP_ONLY');
+    expect(tip).toContain('6 Map-only obstacle · MAP_ONLY_ALT');
     expect(tip).toBe(`Collision · visible · opacity 100% (wheel)\n${COLLISION_LAYER_VALUES}`);
   });
 });

@@ -44,40 +44,17 @@ function pushKey(lines, key, value) {
   }
 }
 
-function isBackgroundLayerType(type) {
-  const name = String(type || "").toLowerCase();
-  return name === "background" || name.startsWith("background");
-}
-
 /**
- * Flare draws layers in file order. Entities are interleaved with the layer
- * named "object": everything before it is below the hero, everything after it
- * is above. Collision is stripped from the render list after load. Studio
- * sometimes stored background after object (and leaked editor-only layers
- * such as books); move misplaced background* layers to just before object
- * and omit editor-only types. Overlay layers such as snowtop stay after object.
+ * Flare draws layers in file order. Entities are interleaved with the last
+ * layer named "object": everything before it is below the hero, everything
+ * after it is above. Collision is stripped from the render list after load but
+ * is always present in a saved map (Map.cpp appends it when missing). Studio
+ * keeps the authored order verbatim and only appends a missing collision layer.
  */
-function ensureObjectAndCollision(layers) {
+function ensureCollisionLayer(layers) {
   const list = (layers || []).filter((layer) => layer && layer.type && !isEditorOnlyLayerType(layer.type));
-  const types = new Set(list.map((layer) => layer.type));
-  if (!types.has("object")) {
-    const collisionAt = list.findIndex((layer) => layer.type === "collision");
-    const objectLayer = { type: "object", rows: [] };
-    if (collisionAt >= 0) list.splice(collisionAt, 0, objectLayer);
-    else list.push(objectLayer);
-  }
-  if (!types.has("collision")) list.push({ type: "collision", rows: [] });
-
-  const objectAt = list.findIndex((layer) => layer.type === "object");
-  if (objectAt < 0) return list;
-  const misplaced = [];
-  const kept = [];
-  list.slice(objectAt + 1).forEach((layer) => {
-    if (isBackgroundLayerType(layer.type)) misplaced.push(layer);
-    else kept.push(layer);
-  });
-  if (misplaced.length === 0) return list;
-  return [...list.slice(0, objectAt), ...misplaced, list[objectAt], ...kept];
+  if (!list.some((layer) => layer.type === "collision")) list.push({ type: "collision", rows: [] });
+  return list;
 }
 
 function blankRows(width, height) {
@@ -134,7 +111,7 @@ function exportMapText(map) {
   }
 
   const errors = [];
-  for (const layer of ensureObjectAndCollision(map.layers)) {
+  for (const layer of ensureCollisionLayer(map.layers)) {
     if (Array.isArray(layer.rows) && layer.rows.length > 0) {
       errors.push(...validateLayerRows(width, height, layer.rows).map((message) => `${layer.type}: ${message}`));
     }

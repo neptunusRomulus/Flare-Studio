@@ -277,6 +277,61 @@ describe('content editor exports', () => {
     expect(again.layers.map((layer) => layer.type)).toEqual(['background', 'object', 'snowtop', 'collision']);
   });
 
+  it('preserves background-like layers after object and only appends a missing collision layer', () => {
+    const text = `[header]
+width=2
+height=2
+hero_pos=0,0
+title=Order test
+
+[layer]
+type=background
+data=
+1,1
+1,1
+
+[layer]
+type=object
+data=
+2,0
+0,2
+
+[layer]
+type=background_fringe
+data=
+0,3
+3,0
+`;
+    const imported = importMapText(text) as { layers: Array<{ type: string }> };
+    const exported = exportMapText(imported);
+    const again = importMapText(exported.text) as { layers: Array<{ type: string }> };
+    expect(again.layers.map((layer) => layer.type)).toEqual([
+      'background',
+      'object',
+      'background_fringe',
+      'collision',
+    ]);
+  });
+
+  it('does not invent an object layer when exporting a map without one', () => {
+    const text = `[header]
+width=2
+height=2
+hero_pos=0,0
+title=No object
+
+[layer]
+type=background
+data=
+1,1
+1,1
+`;
+    const imported = importMapText(text) as { layers: Array<{ type: string }> };
+    const exported = exportMapText(imported);
+    const again = importMapText(exported.text) as { layers: Array<{ type: string }> };
+    expect(again.layers.map((layer) => layer.type)).toEqual(['background', 'collision']);
+  });
+
   it('preserves indented enemy comments when normalizing', () => {
     const text = readFileSync(new URL('../../../tests/fixtures/flare-enemies/indented_comments.txt', import.meta.url), 'utf8');
     const normalized = normalizeEnemyText(text);

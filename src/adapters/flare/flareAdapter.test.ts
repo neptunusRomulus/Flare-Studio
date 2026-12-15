@@ -77,7 +77,7 @@ describe('FlareAdapter golden files', () => {
     expect(again.text).toBe(exported.text);
   });
 
-  it('writes background before object so the hero is not covered, and omits studio-only layers', () => {
+  it('preserves authored layer order and omits studio-only layers', () => {
     const exported = exportMapText({
       width: 1,
       height: 1,
@@ -94,8 +94,8 @@ describe('FlareAdapter golden files', () => {
     });
     expect(exported.errors).toEqual([]);
     const types = [...exported.text.matchAll(/^type=(.*)$/gm)].map((match) => match[1]);
-    expect(types).toEqual(['collision', 'background', 'object']);
-    expect(types.indexOf('background')).toBeLessThan(types.indexOf('object'));
+    expect(types).toEqual(['collision', 'object', 'background']);
+    expect(types.indexOf('object')).toBeLessThan(types.indexOf('background'));
     expect(exported.text).toMatch(/type=background\nformat=dec\ndata=\n3\n/);
     expect(exported.text).toMatch(/type=object\nformat=dec\ndata=\n2\n/);
     expect(exported.text).toMatch(/type=collision\nformat=dec\ndata=\n1\n/);

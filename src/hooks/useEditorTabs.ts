@@ -220,6 +220,8 @@ const useEditorTabs = ({
               const text = await window.electronAPI?.readMapFile?.(nextTab.projectPath, filename);
               if (text && typeof (editor as { loadFlareMapTxt?: (s: string) => void }).loadFlareMapTxt === 'function') {
                 (editor as { loadFlareMapTxt: (s: string) => void }).loadFlareMapTxt(text);
+                await (editor as { restoreImportedLayerTilesets?: (projectPath?: string | null) => Promise<void> })
+                  .restoreImportedLayerTilesets?.(nextTab.projectPath);
                 await editor.applyPresetRegistry?.(nextTab.projectPath);
                 if (typeof editor.setMapName === 'function') editor.setMapName(nextTab.name);
                 const width = typeof (editor as { getMapWidth?: () => number }).getMapWidth === 'function'

@@ -2,6 +2,7 @@ import React from 'react';
 import type { LayerVisibilityControls } from '@/components/MapTargetSwitch';
 import TilesetPalette from '@/components/TilesetPalette';
 import BrushToolbar from '@/components/BrushToolbar';
+import MapLayersControl from '@/components/MapLayersControl';
 import type { TileLayer } from '@/types';
 import type { TileMapEditor } from '@/editor/TileMapEditor';
 
@@ -18,6 +19,10 @@ type Props = {
   mapLayers?: TileLayer[];
   layerVisibility?: LayerVisibilityControls;
   onSelectLayer?: (id: number) => void;
+  onAddLayer?: (type: string) => boolean | void;
+  onDeleteLayer?: (id: number) => boolean | void;
+  onRenameLayer?: (id: number, newType: string) => boolean | void;
+  onMoveLayer?: (id: number, direction: -1 | 1) => boolean | void;
   _brushToolbarExpanded?: boolean;
   _showBrushToolbarTemporarily?: () => void;
   _setBrushToolbarNode?: (n: HTMLDivElement | null) => void;
@@ -52,6 +57,10 @@ const TilesetPanel: React.FC<Props> = ({
   mapLayers,
   layerVisibility,
   onSelectLayer,
+  onAddLayer,
+  onDeleteLayer,
+  onRenameLayer,
+  onMoveLayer,
   _brushToolbarExpanded,
   _showBrushToolbarTemporarily,
   _setBrushToolbarNode,
@@ -71,6 +80,17 @@ const TilesetPanel: React.FC<Props> = ({
 
   return (
     <>
+      <MapLayersControl
+        layers={mapLayers ?? []}
+        activeLayerId={activeLayer?.id ?? null}
+        onSelectLayer={onSelectLayer}
+        onAddLayer={onAddLayer}
+        onDeleteLayer={onDeleteLayer}
+        onRenameLayer={onRenameLayer}
+        onMoveLayer={onMoveLayer}
+        onToggleVisibility={layerVisibility?.onToggleVisibility}
+      />
+
       <TilesetPalette editor={editor} activeLayer={activeLayer} tabTick={tabTick} setTabTick={setTabTick} brushTool={brushTool} stampsState={stampsState} fitToWidth={fitToWidth} />
 
       <BrushToolbar

@@ -1,20 +1,23 @@
+import { collisionLegend } from '@/editor/collisionValues';
+import {
+  CORE_TILE_LAYER_CURSOR,
+  CORE_TILE_LAYER_LABELS,
+  CORE_TILE_LAYER_TYPES,
+  type CoreTileLayerType,
+} from '@/editor/layerTypes';
+
 /** "Map" sidebar entry = Ground (background), Object and Collision drawing targets. UI-only merge. */
-export type MapTarget = 'background' | 'object' | 'collision';
-export const MAP_TARGETS: MapTarget[] = ['background', 'object', 'collision'];
-export const MAP_TARGET_LABEL: Record<MapTarget, string> = { background: 'Ground', object: 'Object', collision: 'Collision' };
+export type MapTarget = CoreTileLayerType;
+export const MAP_TARGETS: MapTarget[] = [...CORE_TILE_LAYER_TYPES];
+export const MAP_TARGET_LABEL: Record<MapTarget, string> = CORE_TILE_LAYER_LABELS;
 
 /** Brush / hover outline colour per target (one place to swap). Object = --primary orange. */
-export const MAP_TARGET_CURSOR: Record<MapTarget, string> = {
-  background: '#000000',
-  object: 'hsl(25, 95%, 53%)',
-  collision: '#ffffff',
-};
+export const MAP_TARGET_CURSOR: Record<MapTarget, string> = CORE_TILE_LAYER_CURSOR;
 
 export const MAP_TAB_HELP = 'Tab: switch Ground, Object and Collision. Shift+Tab: switch main layers.';
 
 /** Collision-layer tile values the palette can paint. Labels plus raw engine keys (MapCollision.h). */
-export const COLLISION_LAYER_VALUES =
-  '1 Full · BLOCKS_ALL\n2 Ground · BLOCKS_MOVEMENT\n3 Hidden full · BLOCKS_ALL_HIDDEN\n4 Hidden ground · BLOCKS_MOVEMENT_HIDDEN';
+export const COLLISION_LAYER_VALUES = collisionLegend();
 
 /** Append the collision value legend to the Collision layer tooltip only. */
 export function mapTargetTooltip(type: string, base: string): string {

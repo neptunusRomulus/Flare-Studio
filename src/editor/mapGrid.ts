@@ -4,19 +4,18 @@
  * Kept free of canvas and DOM so the behaviour can be unit-tested.
  */
 
-export const LAYER_TYPE_PRIORITY: Record<string, number> = {
-  rules: 0,
-  actions: 1,
-  items: 2,
-  npc: 3,
-  enemy: 4,
-  event: 5,
-  collision: 6,
-  object: 7,
-  background: 8,
-};
+import { LAYER_TYPE_PRIORITY } from './layerTypes';
 
-export type MapLayerType = 'background' | 'object' | 'collision' | 'event' | 'enemy' | 'npc';
+export { LAYER_TYPE_PRIORITY };
+
+/**
+ * Authoring order for newly created or sorted layers: tile layers draw in file
+ * order, so ground precedes the object split and collision sits after it
+ * (the engine strips collision from rendering and re-appends it if missing).
+ */
+
+/** Engine tile layers are arbitrary named strings; the editor keeps no closed union. */
+export type MapLayerType = string;
 
 export type MapLayer = {
   id: number;
@@ -123,6 +122,21 @@ export function addMapLayer(
     layer,
     nextId: nextId + 1,
   };
+}
+
+/** Move a layer one step in the authored order; returns null at the ends. */
+export function moveMapLayer<T extends { id: number }>(
+  layers: T[],
+  layerId: number,
+  direction: -1 | 1,
+): T[] | null {
+  const index = layers.findIndex((layer) => layer.id === layerId);
+  if (index < 0) return null;
+  const target = index + direction;
+  if (target < 0 || target >= layers.length) return null;
+  const next = [...layers];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
 }
 
 /** Returns null when the layer is missing or it is the last remaining layer. */

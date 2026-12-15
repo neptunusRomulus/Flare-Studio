@@ -93,6 +93,32 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   picks the saved active map (`src/hooks/useProjectSession.ts`, `src/hooks/useProjectLoader.ts`). Unsaved edits
   still come back through the crash-backup recovery dialog, not the session file.
 
+## Map layers
+
+- Flare loads every `[layer]` in file order, and that order is semantic: layers before the last `object` layer
+  draw flat, the object layer splits the map for Y-sorted entities, and layers after it draw over entities.
+  `background` and `object` have no engine-special behavior; `collision` is the special data layer the engine
+  strips from rendering and appends empty when a map omits it. The track of this contract is
+  `flare-engine/src/Map.cpp:541-597` and `flare-engine/src/MapRenderer.cpp:828-859,1069-1099`.
+- Studio keeps the three core drawing targets (Ground = `background`, Object, Collision) in
+  `src/editor/layerTypes.ts` and also supports arbitrary extra Flare layers. The Layers control in
+  `TilesetPanel` adds a named extra layer just below the object split, renames/reorders/deletes extra layers,
+  and protects the core layers. Imports preserve authored order verbatim; exports only append a missing
+  `collision` layer and never invent an `object` layer.
+- Collision values are documented once in `src/editor/collisionValues.ts` with the engine `MapCollision.h`
+  names. Studio's palette paints 1-6, including `5 MAP_ONLY` and `6 MAP_ONLY_ALT`; values 0 is the eraser and
+  7-8 are runtime-only. The canvas overlay and legend distinguish all six, and the minimap uses the engine
+  mapping (1/5 walls, 2/6 obstacles, 3/4 hidden).
+- The renderer mirrors the engine order: each tile layer draws in its authored position, and placed actors,
+  events and the hero enter at the object split rather than above every layer. Tall tiles are Y-sorted only
+  inside the object pass; pre-object and post-object layers stay flat.
+- Opening a raw map text restores its `[tilesets]` images onto the shared Background/Object slots and onto
+  each extra layer's tabs (`restoreImportedLayerTilesets` in `src/editor/TileMapEditor.ts`), so extra layers
+  such as `snowtop` or `bridge` are paintable. A save before the images finish loading still keeps the
+  original `[tilesets]` header.
+- Background and Object still share their palette slots as a Studio convenience (see Tileset slots); that is
+  UI-only and not an engine requirement.
+
 ## Entities
 
 - "+" in the list header opens an inline, name-first draft card (NPCs, enemies, events): type a name, then

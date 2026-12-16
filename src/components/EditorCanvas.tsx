@@ -83,10 +83,12 @@ type Props = {
   isDarkMode: boolean;
   /** Floating logo menu; sits just left of the map-tab strip when the strip is showing. */
   appMenu?: React.ReactNode;
+  /** Green play control, parked beside the logo menu. */
+  play?: React.ReactNode;
 };
 
 export default function EditorCanvas(props: Props) {
-  const { ctx, bottomToolbarProps, isDarkMode, appMenu } = props;
+  const { ctx, bottomToolbarProps, isDarkMode, appMenu, play } = props;
   const canvasAreaRef = React.useRef<HTMLDivElement | null>(null);
   const [instanceMenu, setInstanceMenu] = React.useState<{ objectId: number; screenX: number; screenY: number } | null>(null);
 
@@ -567,6 +569,7 @@ export default function EditorCanvas(props: Props) {
           onCloseTab={mapTabs.onCloseTab}
           onCreateNewMap={mapTabs.onCreateNewMap}
           appMenu={appMenu}
+          play={play}
         />
       ) : null}
 

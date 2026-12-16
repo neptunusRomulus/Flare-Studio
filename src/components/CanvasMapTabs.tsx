@@ -20,6 +20,8 @@ type Props = {
   onCreateNewMap: () => void;
   /** Floating logo menu; parks just left of the strip and follows it as the strip grows. */
   appMenu?: ReactNode;
+  /** Green play control shown beside the logo menu. */
+  play?: ReactNode;
 };
 
 /** Orange map-tab strip, flush under the mapCanvas inner stroke. Square top, rounded bottom. */
@@ -31,15 +33,17 @@ export default function CanvasMapTabs({
   onCloseTab,
   onCreateNewMap,
   appMenu,
+  play,
 }: Props) {
   if (tabs.length === 0) return null;
 
   return (
     <div className="floats-below-window-bar pointer-events-none absolute top-px left-1/2 z-20 flex -translate-x-1/2 justify-center">
       <div className="pointer-events-auto relative flex h-8 max-w-[min(100%,42rem)] items-center gap-0.5 rounded-none rounded-b-lg bg-orange-600 px-1.5 pb-0.5 shadow-sm">
-        {appMenu ? (
-          <div className="absolute right-full top-2 mr-2">
+        {appMenu || play ? (
+          <div className="absolute right-full top-2 mr-2 flex items-center gap-2">
             {appMenu}
+            {play}
           </div>
         ) : null}
         <ToggleGroup

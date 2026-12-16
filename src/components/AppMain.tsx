@@ -279,10 +279,6 @@ export default function AppMain() {
     [showPanels, controls, enhancedControls, titleBarProps, sessionDirty],
   );
 
-  const enhancedTopBarProps = useMemo(() => ({
-    ...topBarProps,
-    play: playProps,
-  }), [topBarProps, playProps]);
 
   if (showWelcome) {
     return (
@@ -348,7 +344,7 @@ export default function AppMain() {
         >
           {(overlay) => (
             <div className="relative flex flex-1 min-w-0 min-h-0">
-              <EditorArea topBarProps={enhancedTopBarProps} canvasCtx={canvasCtx} bottomToolbarProps={bottomToolbarProps} isDarkMode={isDarkMode} overlay={overlay} appMenu={appMenu} />
+              <EditorArea topBarProps={topBarProps} canvasCtx={canvasCtx} bottomToolbarProps={bottomToolbarProps} isDarkMode={isDarkMode} overlay={overlay} appMenu={appMenu} play={playProps} />
               {showQuestMap && (
                 <QuestMapContainer
                   editor={editor}

@@ -1,7 +1,7 @@
 import React from 'react';
 import TopBar from '@/components/TopBar';
 import { BRAND_MARK_INSET_CLASS } from '@/components/brand/BrandMark';
-import type { PlayButtonProps } from '@/components/PlayButton';
+import PlayButton, { type PlayButtonProps } from '@/components/PlayButton';
 import EditorCanvas from '@/components/EditorCanvas';
 import type { MapObject } from '@/types';
 
@@ -21,7 +21,6 @@ type TopBarProps = {
   setTipsMinimized: (v: boolean) => void;
   setShowHelp: (v: boolean) => void;
   isEnemyTabActive: boolean;
-  play?: PlayButtonProps;
 };
 
 type Props = {
@@ -32,17 +31,20 @@ type Props = {
   overlay?: React.ReactNode;
   /** Floating rounded-square logo menu, inset from the top-left of the canvas (replaces the old title bar). */
   appMenu?: React.ReactNode;
+  /** Green play control, parked beside the app icon. */
+  play?: PlayButtonProps;
 };
 
-const EditorArea: React.FC<Props> = ({ topBarProps, canvasCtx, bottomToolbarProps, isDarkMode, overlay, appMenu }) => {
+const EditorArea: React.FC<Props> = ({ topBarProps, canvasCtx, bottomToolbarProps, isDarkMode, overlay, appMenu, play }) => {
   // With map tabs showing, the logo parks next to the tab strip instead of the canvas corner.
   const logoInTabStrip = Boolean(canvasCtx.mapInitialized && canvasCtx.mapTabs && canvasCtx.mapTabs.tabs.length > 0);
 
   return (
     <section className="flex-1 min-w-0 flex flex-col relative">
-      {appMenu && !logoInTabStrip ? (
-        <div className={`floats-below-window-bar absolute ${BRAND_MARK_INSET_CLASS} z-10`}>
+      {(appMenu || play) && !logoInTabStrip ? (
+        <div className={`floats-below-window-bar absolute ${BRAND_MARK_INSET_CLASS} z-10 flex items-center gap-2`}>
           {appMenu}
+          {play ? <PlayButton {...play} /> : null}
         </div>
       ) : null}
 
@@ -62,11 +64,10 @@ const EditorArea: React.FC<Props> = ({ topBarProps, canvasCtx, bottomToolbarProp
         setTipsMinimized={topBarProps.setTipsMinimized}
         setShowHelp={topBarProps.setShowHelp}
         isEnemyTabActive={topBarProps.isEnemyTabActive}
-        play={topBarProps.play}
       />
 
       {overlay}
-      <EditorCanvas ctx={canvasCtx} bottomToolbarProps={bottomToolbarProps} isDarkMode={isDarkMode} appMenu={logoInTabStrip ? appMenu : undefined} />
+      <EditorCanvas ctx={canvasCtx} bottomToolbarProps={bottomToolbarProps} isDarkMode={isDarkMode} appMenu={logoInTabStrip ? appMenu : undefined} play={logoInTabStrip && play ? <PlayButton {...play} /> : undefined} />
     </section>
   );
 };

@@ -47,11 +47,13 @@ implementation detail. Verify against `src/` before trusting a line here — the
   (`src/components/CanvasMapTabs.tsx`, follows the strip as it widens) or top-left of the canvas when no strip
   shows = app menu (incl. Engine Settings; `src/components/AppControls.tsx`, `MainMenuDialog.tsx`). Save feedback
   (Saving… / Save failed) lives in that button's tooltip. A red unsaved-changes dot appears on the mark and on
-  the menu's Save item; there is no green saved dot.
+  the menu's Save item; there is no green saved dot. The green Play control (Play Current Map + New Game menu)
+  sits immediately right of that logo, both beside the map-tab strip and in the top-left fallback; the zoom group
+  stays at the top-right.
 - Window buttons (minimize/maximize/close) are hidden: `src/components/WindowControlBar.tsx` slides a compact
   floating pill (the buttons only) down at the top-right when the pointer touches the top 6px edge, and hides it
   ~600ms after leaving (`WINDOW_BAR_HOT_ZONE`, `WINDOW_BAR_HIDE_MS`). The rest of that slim strip is an invisible
-  drag region for moving the window. While the bar is visible, the logo, map-tab strip, Play/zoom group and the
+  drag region for moving the window. While the bar is visible, the logo, Play control, map-tab strip, zoom group and the
   palette card's top edge shift down by the strip height (`--window-controls-offset`) so nothing is covered.
   Same IPC (`minimize` / `maximize` / `close`).
 - Brand: sources in `assets/brand/` (regenerate with `scripts/brand/`), app icons in `build/icons/`, runtime

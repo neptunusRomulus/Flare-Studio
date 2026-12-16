@@ -3,7 +3,6 @@ import { Button } from '@/components/ui/button';
 import Tooltip from '@/components/ui/tooltip';
 import { Undo2, Redo2, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import { CanvasTipsButton, CanvasTipsPanel } from '@/components/CanvasTips';
-import PlayButton, { type PlayButtonProps } from '@/components/PlayButton';
 
 type Props = {
   toolbarExpanded: boolean;
@@ -21,7 +20,6 @@ type Props = {
   setTipsMinimized: (v: boolean) => void;
   setShowHelp: (v: boolean) => void;
   isEnemyTabActive: boolean;
-  play?: PlayButtonProps;
 };
 
 const TopBar: React.FC<Props> = ({
@@ -40,7 +38,6 @@ const TopBar: React.FC<Props> = ({
   setTipsMinimized,
   setShowHelp,
   isEnemyTabActive,
-  play,
 }) => (
   <div
     ref={containerRef}
@@ -52,7 +49,6 @@ const TopBar: React.FC<Props> = ({
     tabIndex={toolbarExpanded ? -1 : 0}
     aria-label="Map controls"
   >
-    {play ? <PlayButton {...play} /> : null}
     <div className="relative">
       <div
         className={`flex items-center bg-white/90 dark:bg-neutral-900/90 border border-border rounded-full shadow-lg transition-all duration-300 ease-in-out ${toolbarExpanded ? 'px-2 py-1 gap-1' : 'px-1 py-1 gap-0'}`}

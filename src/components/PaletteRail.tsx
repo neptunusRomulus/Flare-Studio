@@ -6,7 +6,7 @@ import Tooltip from '@/components/ui/tooltip';
 import type { TileLayer } from '@/types';
 import type { LayerVisibilityControls } from '@/components/MapTargetSwitch';
 import { GROUP_ICON, TARGET_ICON } from '@/components/targetIcons';
-import { groupOfType, railGroups, railHelpFor, railTypeOf, rememberGroupTarget, visibilityTargets } from '@/components/targetGroups';
+import { groupOfType, mainLayerOf, railGroups, railHelpFor, railSelectionType, rememberGroupTarget, visibilityTargets } from '@/components/targetGroups';
 import { isMapTarget, rememberTarget } from '@/components/mapTargets';
 import { SIDEBAR_RAIL_WIDTH } from '@/components/paletteLayout';
 
@@ -21,8 +21,8 @@ type Props = {
   animMs: number;
 };
 
-function railIconTooltip(label: string, selected: boolean, cardOpen: boolean, layer: TileLayer | undefined, hasVisibility: boolean): string {
-  const base = selected && cardOpen ? `${label} · click to close` : label;
+function railIconTooltip(label: string, selected: boolean, cardOpen: boolean, layer: TileLayer | undefined, hasVisibility: boolean, closable = selected && cardOpen): string {
+  const base = closable ? `${label} · click to close` : label;
   if (!hasVisibility || !layer) return base;
   const parts = [base];
   if (!layer.visible) parts.push('hidden');
@@ -44,15 +44,24 @@ const PaletteRail: React.FC<Props> = ({
   const groups = railGroups(layers);
   const visTypes = new Set(visibility ? visibilityTargets(layers).map((item) => item.type) : []);
   const activeType = activeLayer?.type ?? '';
-  const railActiveType = railTypeOf(activeType) ?? '';
+  const railActiveType = railSelectionType(activeType);
   const activeHelp = railHelpFor(activeType);
+  const activeIsMap = mainLayerOf(activeType) === 'map';
+  const mapLayers = layers.filter((item) => mainLayerOf(item.type) === 'map');
+  const groundLayer = layers.find((item) => item.type === 'background') ?? mapLayers[0];
+  const gestureLayer = activeIsMap && activeLayer
+    ? layers.find((item) => item.id === activeLayer.id) ?? activeLayer
+    : groundLayer;
 
   const selectTarget = (type: string) => {
-    const layer = layers.find((item) => item.type === type);
+    const wanted = type === 'map' ? 'background' : type;
+    const layer = layers.find((item) => item.type === wanted)
+      ?? (type === 'map' ? mapLayers[0] : undefined);
     if (!layer) return;
-    const group = groupOfType(type);
-    if (group) rememberGroupTarget(group, type);
-    if (isMapTarget(type)) rememberTarget(type);
+    const actualType = layer.type;
+    const group = groupOfType(actualType);
+    if (group) rememberGroupTarget(group, actualType);
+    if (isMapTarget(actualType)) rememberTarget(actualType);
     onSelectLayer(layer.id);
     onCardOpenChange(true);
   };
@@ -82,6 +91,10 @@ const PaletteRail: React.FC<Props> = ({
                     selectTarget('gameSettings');
                     return;
                   }
+                  if (railActiveType === 'map' && activeType !== 'background') {
+                    selectTarget('map');
+                    return;
+                  }
                   onCardOpenChange(!cardOpen);
                   return;
                 }
@@ -93,10 +106,12 @@ const PaletteRail: React.FC<Props> = ({
               {group.targets.map((target) => {
                 const Icon = TARGET_ICON[target.type] ?? GROUP_ICON[target.type] ?? GROUP_ICON[group.id];
                 const selected = target.type === railActiveType;
-                const layer = layers.find((item) => item.type === target.type);
-                const hasVisibility = visTypes.has(target.type);
+                const isMapRail = target.type === 'map';
+                const layer = isMapRail ? gestureLayer : layers.find((item) => item.type === target.type);
+                const hasVisibility = isMapRail ? Boolean(visibility && layer) : visTypes.has(target.type);
                 const hidden = Boolean(hasVisibility && layer && !layer.visible);
-                const tip = railIconTooltip(target.label, selected, cardOpen, layer, hasVisibility);
+                const closable = selected && cardOpen && (!isMapRail || activeType === 'background');
+                const tip = railIconTooltip(target.label, selected, cardOpen, layer, hasVisibility, closable);
                 return (
                   <Tooltip key={target.type} content={tip} side="left">
                     <ToggleGroupItem

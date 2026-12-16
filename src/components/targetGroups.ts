@@ -148,7 +148,14 @@ export function mainLayerTargetId(main: string, layers: Array<{ id: number; type
   return l ? l.id : null;
 }
 
-/** Leaf tabs shown on the vertical right-sidebar rail, grouped as they are today. */
+/** Rail value for a real layer type: every map layer shares the single "map" icon. */
+export function railSelectionType(type: string | null | undefined): string {
+  const t = railTypeOf(type);
+  if (!t) return '';
+  return mainLayerOf(t) === 'map' ? 'map' : t;
+}
+
+/** Tabs shown on the vertical right-sidebar rail; the Map group is one merged "Map" icon. */
 export function railGroups(layers: Array<{ type: string }>): Array<{
   id: string;
   label: string;
@@ -157,6 +164,12 @@ export function railGroups(layers: Array<{ type: string }>): Array<{
 }> {
   const out: Array<{ id: string; label: string; help: string; targets: Array<{ type: string; label: string }> }> = [];
   for (const g of TARGET_GROUPS) {
+    if (g.id === 'map') {
+      if (layers.some((l) => mainLayerOf(l.type) === 'map')) {
+        out.push({ id: g.id, label: g.label, help: g.help, targets: [{ type: 'map', label: g.label }] });
+      }
+      continue;
+    }
     const targets = g.targets
       .filter((t) => layers.some((l) => l.type === t))
       .map((t) => ({ type: t, label: g.labels[t] }));
@@ -184,7 +197,9 @@ export const VISIBILITY_HELP_LINES = [
 
 /** Bottom ? tip: the active group's Tab/Shift+Tab help, plus the Map/Entities visibility gestures. */
 export function railHelpFor(activeType: string | null | undefined): string {
-  const groupHelp = groupOfType(railTypeOf(activeType))?.help
-    ?? 'Tab: switch targets. Shift+Tab: switch main layers.';
+  const groupHelp = mainLayerOf(activeType) === 'map'
+    ? MAP_GROUP.help
+    : groupOfType(railTypeOf(activeType))?.help
+      ?? 'Tab: switch targets. Shift+Tab: switch main layers.';
   return [groupHelp, ...VISIBILITY_HELP_LINES].join('\n');
 }

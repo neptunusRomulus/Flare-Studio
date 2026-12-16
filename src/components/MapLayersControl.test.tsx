@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import MapLayersControl from './MapLayersControl';
 import type { TileLayer } from '@/types';
+import { isEditorOnlyLayerType } from '@/adapters/flare/flareAdapter.cjs';
 
 afterEach(cleanup);
 
@@ -15,6 +16,20 @@ const layers = [
 ] as unknown as TileLayer[];
 
 describe('MapLayersControl', () => {
+  it('treats Power Tree as an editor-only pseudo layer, not a map tile layer', () => {
+    expect(isEditorOnlyLayerType('powerTree')).toBe(true);
+    render(
+      <MapLayersControl
+        layers={[
+          ...layers,
+          { id: 5, name: 'Power Tree', type: 'powerTree', data: [], visible: true, transparency: 1 } as TileLayer,
+        ]}
+        activeLayerId={4}
+      />,
+    );
+    expect(screen.queryByText('Power Tree')).toBeNull();
+  });
+
   it('labels crafted prototype-like layer types safely and keeps every tile layer selectable', () => {
     const onSelectLayer = vi.fn();
     render(

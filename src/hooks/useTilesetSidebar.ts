@@ -14,6 +14,14 @@ export type TilesetSidebarParams = {
   handleFileUpload: (e: React.ChangeEvent<HTMLInputElement>, type: 'tileset' | 'layerTileset') => void;
   handleToggleBrushTool: (tool: 'move' | 'merge' | 'separate' | 'remove') => void;
   handleDeleteActiveTab: () => void;
+  onAddLayer?: (type: string) => boolean | void;
+  onDeleteLayer?: (id: number) => boolean | void;
+  onRenameLayer?: (id: number, newType: string) => boolean | void;
+  onMoveLayer?: (id: number, direction: -1 | 1) => boolean | void;
+  handleAddLayer?: (type: string) => boolean | void;
+  handleDeleteLayer?: (id: number) => boolean | void;
+  handleRenameLayer?: (id: number, newType: string) => boolean | void;
+  handleMoveLayer?: (id: number, direction: -1 | 1) => boolean | void;
   toast: typeof import('../hooks/use-toast').toast;
   handleOpenActorDialogForTileset?: (type: 'npc' | 'enemy') => void;
   stampsState?: {
@@ -39,6 +47,10 @@ export default function useTilesetSidebar(params?: Partial<TilesetSidebarParams>
     handleFileUpload: noopFileUpload,
     handleToggleBrushTool: noopToggleBrush,
     handleDeleteActiveTab: noopDeleteTab,
+    onAddLayer: undefined,
+    onDeleteLayer: undefined,
+    onRenameLayer: undefined,
+    onMoveLayer: undefined,
     toast: noopToast,
     handleOpenActorDialogForTileset: undefined,
     stampsState: null
@@ -57,6 +69,10 @@ export default function useTilesetSidebar(params?: Partial<TilesetSidebarParams>
     handleFileUpload: p.handleFileUpload,
     handleToggleBrushTool: p.handleToggleBrushTool,
     handleDeleteActiveTab: p.handleDeleteActiveTab,
+    onAddLayer: p.onAddLayer ?? p.handleAddLayer,
+    onDeleteLayer: p.onDeleteLayer ?? p.handleDeleteLayer,
+    onRenameLayer: p.onRenameLayer ?? p.handleRenameLayer,
+    onMoveLayer: p.onMoveLayer ?? p.handleMoveLayer,
     toast: p.toast,
     handleOpenActorDialog: p.handleOpenActorDialogForTileset,
     stampsState: p.stampsState

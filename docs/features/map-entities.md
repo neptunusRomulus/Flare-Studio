@@ -105,6 +105,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   `TilesetPanel` adds a named extra layer just below the object split, renames/reorders/deletes extra layers,
   and protects the core layers. Imports preserve authored order verbatim; exports only append a missing
   `collision` layer and never invent an `object` layer.
+  Editor-only pseudo layers (including `powerTree`) are not map tile layers: they are hidden from the Layers
+  control and never exported in `[layer]` blocks.
 - Collision values are documented once in `src/editor/collisionValues.ts` with the engine `MapCollision.h`
   names. Studio's palette paints 1-6, including `5 MAP_ONLY` and `6 MAP_ONLY_ALT`; values 0 is the eraser and
   7-8 are runtime-only. The canvas overlay and legend distinguish all six, and the minimap uses the engine

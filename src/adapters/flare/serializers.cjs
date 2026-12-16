@@ -26,6 +26,7 @@ const EDITOR_LAYER_TYPES = new Set([
   "strings",
   "titles",
   "stats",
+  "powertree",
 ]);
 
 function isEditorOnlyLayerType(type) {

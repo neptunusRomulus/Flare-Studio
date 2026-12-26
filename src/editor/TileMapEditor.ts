@@ -6880,6 +6880,19 @@ export class TileMapEditor {
     return activeLayer.type;
   }
 
+  /**
+   * Drop everything that places sprites on the object layer so none of it can
+   * bleed from a previous map into a fresh one (rendering, export and saving).
+   */
+  private clearObjectInstancesAndAssets(): void {
+    this.objectInstances.clear();
+    this.assetRecords.clear();
+    this.objectInstanceCellIndex.clear();
+    this.objectInstanceIndexCells.clear();
+    this.nextAssetRecordId = 1;
+    this.nextObjectInstanceId = 1;
+  }
+
   // Reset editor for a new project - clears all data and crash backup file
   /**
    * The project's last map was deleted: drop all map content (cells, objects, hero, history, crash backup)
@@ -6895,6 +6908,7 @@ export class TileMapEditor {
     this.selectedObjectId = null;
     this.notifyObjectsChanged();
     this.placedSpriteObjects.clear();
+    this.clearObjectInstancesAndAssets();
     this.heroX = 0;
     this.heroY = 0;
     this.isDraggingHero = false;
@@ -6970,6 +6984,8 @@ export class TileMapEditor {
 
     // Clear placed sprite objects so they don't bleed into the new map visually
     this.placedSpriteObjects.clear();
+    // Object-layer instances and their asset records belong to the old map too.
+    this.clearObjectInstancesAndAssets();
 
     // Clear per-layer tile data (gid→sprite-rect mapping) to prevent stale
     // tile lookups from the previous map rendering on the new map

@@ -22,7 +22,8 @@ describe('target groups', () => {
     expect(tabTargetFor({ key: 'Tab' }, 'stats', div)).toBe('powerTree');
     expect(tabTargetFor({ key: 'Tab' }, 'powerTree', div)).toBe('titles');
     expect(tabTargetFor({ key: 'Tab' }, 'rules', div)).toBe('items');
-    expect(tabTargetFor({ key: 'Tab' }, 'items', div)).toBe('books');
+    expect(tabTargetFor({ key: 'Tab' }, 'items', div)).toBe('skills');
+    expect(tabTargetFor({ key: 'Tab' }, 'skills', div)).toBe('books');
     expect(tabTargetFor({ key: 'Tab' }, 'npc', { tagName: 'TEXTAREA' })).toBeNull();
     expect(tabTargetFor({ key: 'Tab' }, 'npc', { tagName: 'DIV', closest: () => ({}) })).toBeNull();
   });
@@ -54,8 +55,9 @@ describe('target groups', () => {
     expect(groupOfType('event')).toBe(ENTITY_GROUP);
     expect(groupOfType('collision')).toBe(MAP_GROUP);
   });
-  it('content cycling Items -> Books -> Statuses -> Quests -> Items, no visibility', () => {
-    expect(cycleInGroup(CONTENT_GROUP, 'items')).toBe('books');
+  it('content cycling Items -> Skills -> Books -> Statuses -> Quests -> Items, no visibility', () => {
+    expect(cycleInGroup(CONTENT_GROUP, 'items')).toBe('skills');
+    expect(cycleInGroup(CONTENT_GROUP, 'skills')).toBe('books');
     expect(cycleInGroup(CONTENT_GROUP, 'books')).toBe('status');
     expect(cycleInGroup(CONTENT_GROUP, 'status')).toBe('rules');
     expect(cycleInGroup(CONTENT_GROUP, 'rules')).toBe('items');

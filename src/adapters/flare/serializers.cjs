@@ -17,6 +17,7 @@ const EDITOR_LAYER_TYPES = new Set([
   "status",
   "actions",
   "items",
+  "skills",
   "books",
   "npc",
   "enemy",

@@ -2,7 +2,7 @@
 const GROUPS: string[][] = [
   ['collision', 'object', 'background'],
   ['npc', 'enemy', 'event'],
-  ['items', 'books', 'status', 'rules'],
+  ['items', 'skills', 'books', 'status', 'rules'],
   ['gameSettings', 'worldSettings', 'strings'],
   ['titles', 'stats', 'powerTree'],
 ];

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Search, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Search, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -102,7 +102,7 @@ const UsedByList = ({ items, extra }: { items: Array<UsedBy & { detail?: string 
   )
 );
 
-type Props = { target: PowerTarget; data: PowerProjectFiles; onClose: () => void; onOpen: (t: PowerTarget) => void };
+type Props = { target: PowerTarget; data: PowerProjectFiles; onClose: () => void; onOpen: (t: PowerTarget) => void; kinds?: ContentKind[] };
 
 function includeChain(data: PowerProjectFiles, includes: string[] = []) {
   const values: Record<string, string[]> = {};
@@ -122,6 +122,7 @@ const PowerEditor = ({ target, data, onClose, onOpen }: Props) => {
   const power = project.powers.find((p) => p.id === target.id);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [added, setAdded] = useState<string[]>([]);
+  const [moreOpen, setMoreOpen] = useState(false);
   if (!power) return <div className="p-4 text-xs text-muted-foreground">This power no longer exists.</div>;
   const text = textOf(power.path);
   const own = blockRecord(parseSectionFile(text, 'power').blocks[power.blockIndex] || { entries: [] } as never);
@@ -156,12 +157,11 @@ const PowerEditor = ({ target, data, onClose, onOpen }: Props) => {
     writeFile(power.path, addChainLink(textOf(power.path), power.blockIndex, { effectId: id, magnitude: template.magnitude, duration: template.duration, chance: '' }));
   };
 
-  const ownKeys = [...Object.keys(own), ...added.filter((k) => !own[k])].filter((k) => !POWER_SECTION_KEYS.has(k));
+  const engineKeys = [...new Set(keysFor('powers', 'power') || [])];
+  const ownKeys = Object.keys(own).filter((k) => !POWER_SECTION_KEYS.has(k) && !added.includes(k));
   const properties: EditorProperty[] = ownKeys.map((k) => ({ key: k, label: keyLabel(k), value: (own[k] || [])[0] || '', tooltip: k, kind: TOGGLE_KEYS.test(k) ? 'toggle' : 'text' }));
-  const catalog: SearchablePaletteEntry[] = [...(keysFor('powers', 'power') || [])]
-    .filter((k) => !POWER_SECTION_KEYS.has(k) && !own[k] && !added.includes(k))
-    .sort()
-    .map((k) => ({ id: k, label: keyLabel(k), tooltip: k, searchText: k }));
+  const moreKeys = engineKeys.filter((k) => !POWER_SECTION_KEYS.has(k) && (!own[k] || added.includes(k))).sort();
+  const moreProperties: EditorProperty[] = moreKeys.map((k) => ({ key: k, label: keyLabel(k), value: (own[k] || [])[0] || '', tooltip: k, kind: 'text' }));
 
   return (
     <div className="space-y-5">
@@ -342,10 +342,21 @@ const PowerEditor = ({ target, data, onClose, onOpen }: Props) => {
         <Field label="Caster animation" flareKey="new_state"><DraftInput className="h-7 text-xs" value={v('new_state')} placeholder="cast, swing, shoot, instant" onChange={(e) => set('new_state', e.target.value || null)} /></Field>
       </Section>
 
-      <EditorPropertyList properties={properties} catalog={catalog}
+      <EditorPropertyList title="Properties" properties={properties} catalog={[]}
         onChange={(k, value) => set(k, value)}
-        onAdd={(k) => (TOGGLE_KEYS.test(k) ? set(k, 'true') : setAdded((a) => [...a, k]))}
-        onRemove={(k) => { setAdded((a) => a.filter((x) => x !== k)); writeFile(power.path, setBlockValue(textOf(power.path), 'power', power.blockIndex, k, null)); }} />
+        onAdd={() => {}}
+        onRemove={(k) => { setAdded((a) => a.filter((x) => x !== k)); set(k, null); }} />
+      <div>
+        <Button type="button" variant="ghost" size="sm" className="h-7 text-xs text-muted-foreground" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>
+          <ChevronDown className={`w-3.5 h-3.5 mr-1 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />{moreOpen ? 'Show less' : 'More'}
+        </Button>
+      </div>
+      {moreOpen && (
+        <EditorPropertyList title="More properties" properties={moreProperties} catalog={[]}
+          onChange={(k, value) => { if (!added.includes(k)) setAdded((a) => [...a, k]); set(k, value || null); }}
+          onAdd={() => {}}
+          onRemove={(k) => { setAdded((a) => a.filter((x) => x !== k)); set(k, null); }} />
+      )}
     </div>
   );
 };
@@ -495,10 +506,10 @@ const FlagView = ({ target, data, onOpen }: Props) => {
   );
 };
 
-const NewView = ({ target, data, onOpen }: Props) => {
+const NewView = ({ target, data, onOpen, kinds }: Props) => {
   const kind = (target.id || 'skill') as ContentKind;
   return (
-    <TemplatePicker kind={kind} onKind={(k) => onOpen({ type: 'new', id: k })}
+    <TemplatePicker kind={kind} kinds={kinds} onKind={(k) => onOpen({ type: 'new', id: k })}
       onPick={({ kind: k, templateId }) => {
         if (k === 'flag') return;
         const result = createFromTemplate(data.project, data.textOf, k, templateId);

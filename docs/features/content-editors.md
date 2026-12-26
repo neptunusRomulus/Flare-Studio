@@ -24,16 +24,18 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   `book`, `cutscene`, `requires_status`, …). Empty keys are omitted; comments, INCLUDE and unknown keys are kept.
   Header keys missing from INCLUDE files are not invented on save.
 
-## Statuses (powers, effects, campaign statuses)
+## Skills and Statuses (powers, effects, campaign statuses)
 
-- Statuses layer = powers, effects and campaign statuses under Studio names (`src/components/powers/`, pure
-  logic in `src/editor/powers/`): Skill / Monster Attack / Item Use / Trap from where a power is used, Buff /
-  Debuff for effects, Story Flag for statuses. Files are edited line by line (`sectionFile.ts`); slider bands
-  come from `scripts/power-tiers.mjs` (flare-game p33/p66). Status fields use the shared
+- Content rail order: Items, Skills, Books, Statuses, Quests. The Skills layer holds every power grouped by
+  usage (`src/components/powers/`, pure logic in `src/editor/powers/`): Skill / Monster Attack / Item Use /
+  Trap, with an icon-only `+` that opens the power template picker. The Statuses library holds Buffs, Debuffs
+  (effects) and Story Flags (campaign statuses). Files are edited line by line (`sectionFile.ts`); slider
+  bands come from `scripts/power-tiers.mjs` (flare-game p33/p66). Status fields use the shared
   `story-flag-suggestions` datalist.
 - Power editor `script=` is `trigger,filename` (`on_cast`, `on_hit`, or `on_wall` plus a `scripts/*.txt` path).
   It uses the shared `event-script-suggestions` list; animation and sound values pick from `animations/` and
-  `soundfx/` with a searchable card list (`src/editor/projectReferences.ts`).
+  `soundfx/` with a searchable card list (`src/editor/projectReferences.ts`). Common properties stay grouped
+  in Properties; `More` reveals every remaining engine-supported power key.
 
 ## Items, animations, cutscenes
 

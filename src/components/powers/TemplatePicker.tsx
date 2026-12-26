@@ -16,7 +16,8 @@ const toRecord = (keys: Array<[string, string]>) => {
 const KINDS: ContentKind[] = [...POWER_KIND_ORDER, 'buff', 'debuff'];
 
 /** "New Skill / Monster Attack / …": pick a kind, then a ready template (or blank). */
-const TemplatePicker = ({ kind, onKind, onPick }: { kind: ContentKind; onKind: (k: ContentKind) => void; onPick: (c: TemplateChoice) => void }) => {
+const TemplatePicker = ({ kind, onKind, onPick, kinds }: { kind: ContentKind; onKind: (k: ContentKind) => void; onPick: (c: TemplateChoice) => void; kinds?: ContentKind[] }) => {
+  const availableKinds = kinds && kinds.length > 0 ? kinds : KINDS;
   const isEffect = kind === 'buff' || kind === 'debuff';
   const cards = isEffect
     ? EFFECT_TEMPLATES.filter((t) => t.kind === kind).map((t) => ({ id: t.id, label: t.label, source: t.source, summary: summarizeEffect(toRecord(t.keys), KIND_META[kind].label) }))
@@ -29,7 +30,7 @@ const TemplatePicker = ({ kind, onKind, onPick }: { kind: ContentKind; onKind: (
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-1">
-        {KINDS.map((k) => (
+        {availableKinds.map((k) => (
           <Tooltip key={k} content={KIND_META[k].tooltip}>
             <Button type="button" variant="ghost" aria-pressed={kind === k} onClick={() => onKind(k)}
               className={`h-7 px-2.5 rounded-full text-xs inline-flex items-center gap-1.5 ${kind === k ? 'bg-foreground text-background hover:bg-foreground hover:text-background' : 'bg-muted hover:bg-muted/70'}`}>

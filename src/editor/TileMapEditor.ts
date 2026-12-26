@@ -1149,7 +1149,7 @@ export class TileMapEditor {
 
   private createDefaultLayers(): void {
 
-      // Create default layers (Rules -> Statuses -> Actions -> Items -> NPC -> Enemy -> Event -> Collision -> Object -> Background -> UI Settings -> World Settings -> Localization -> Titles -> Stats -> Power Tree)
+      // Create default layers (Rules -> Statuses -> Actions -> Items -> Skills -> Books -> NPC -> Enemy -> Event -> Collision -> Object -> Background -> UI Settings -> World Settings -> Localization -> Titles -> Stats -> Power Tree)
       this.tileLayers = [
         {
           id: 1,
@@ -1179,6 +1179,14 @@ export class TileMapEditor {
           id: 2,
           name: 'Items',
           type: 'items',
+          data: new Array(this.mapWidth * this.mapHeight).fill(0),
+          visible: true,
+          transparency: 1.0
+        },
+        {
+          id: 18,
+          name: 'Skills',
+          type: 'skills',
           data: new Array(this.mapWidth * this.mapHeight).fill(0),
           visible: true,
           transparency: 1.0
@@ -1291,7 +1299,7 @@ export class TileMapEditor {
 
       // Set the background layer as active by default
       this.activeLayerId = 8;
-      this.nextLayerId = 18;
+      this.nextLayerId = 19;
       this.sortLayersByPriority();
     // Initialize layer tabs for background and object with one tab each
     try {
@@ -7606,6 +7614,22 @@ export class TileMapEditor {
           if (itemsIndex >= 0) this.tileLayers.splice(itemsIndex + 1, 0, booksLayer);
           else this.tileLayers.unshift(booksLayer);
           this.nextLayerId = Math.max(this.nextLayerId, booksLayer.id + 1);
+        }
+
+        if (!this.tileLayers.some(l => l.type === 'skills')) {
+          const maxId = this.tileLayers.reduce((max, l) => Math.max(max, l.id), 0);
+          const skillsLayer: TileLayer = {
+            id: maxId + 1,
+            name: 'Skills',
+            type: 'skills',
+            data: new Array(this.mapWidth * this.mapHeight).fill(0),
+            visible: true,
+            transparency: 1.0
+          };
+          const itemsIndex = this.tileLayers.findIndex(l => l.type === 'items');
+          if (itemsIndex >= 0) this.tileLayers.splice(itemsIndex + 1, 0, skillsLayer);
+          else this.tileLayers.unshift(skillsLayer);
+          this.nextLayerId = Math.max(this.nextLayerId, skillsLayer.id + 1);
         }
       } else {
         this.createDefaultLayers();

@@ -6,7 +6,7 @@ type Props = {
   projectPath?: string | null;
 };
 
-/** Statuses layer: Skills, Monster Attacks, Item Uses, Traps, Buffs, Debuffs and Story Flags. */
-const SidebarStatusesArea: React.FC<Props> = ({ projectPath }) => <PowersPanel projectPath={projectPath} />;
+/** Statuses layer: Buffs, Debuffs and Story Flags. */
+const SidebarStatusesArea: React.FC<Props> = ({ projectPath }) => <PowersPanel projectPath={projectPath} mode="statuses" />;
 
 export default SidebarStatusesArea;

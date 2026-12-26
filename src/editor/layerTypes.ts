@@ -26,6 +26,7 @@ export const LAYER_TYPE_PRIORITY: Record<string, number> = {
   rules: 0,
   actions: 1,
   items: 2,
+  skills: 2,
   npc: 3,
   enemy: 4,
   event: 5,

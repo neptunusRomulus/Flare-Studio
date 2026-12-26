@@ -371,6 +371,7 @@ export default function AppMain() {
               activeLayer={tileset.activeLayer}
               onSelectLayer={layersObj?.handleSetActiveLayer ?? (() => {})}
               items={items}
+              skills={{ projectPath: controls?.currentProjectPath ?? null }}
               statuses={{ handleOpenStatusDialog: statuses?.handleOpenStatusDialog ?? (() => {}), projectPath: controls?.currentProjectPath ?? null }}
               rules={{ rulesList: rules.rulesList, handleAddRule: rules.handleAddRule, handleEditRule: rules.handleEditRule, questMapOpen, onToggleQuestMap: toggleQuestMap }}
               projectPath={controls?.currentProjectPath}

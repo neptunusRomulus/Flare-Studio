@@ -5,7 +5,7 @@
  */
 
 /** Where a card's "Go there" button leads. Layer types are real editor layer types. */
-export type HelpTarget = 'background' | 'npc' | 'enemy' | 'event' | 'items' | 'status' | 'rules' | 'quest-map' | 'display';
+export type HelpTarget = 'background' | 'npc' | 'enemy' | 'event' | 'items' | 'skills' | 'status' | 'rules' | 'quest-map' | 'display';
 
 export type HelpTopic = {
   id: string;
@@ -99,10 +99,18 @@ export const HELP_TOPICS: HelpTopic[] = [
     where: 'Entities › Event',
   },
   {
+    id: 'skills',
+    title: 'Skills',
+    text: 'Skills groups every power by how it is used: Skills, Monster Attacks, Item Uses and Traps. Pick a template when you add one.',
+    keywords: 'skill power monster attack item use trap template animation',
+    target: 'skills',
+    where: 'Content › Skills',
+  },
+  {
     id: 'statuses',
     title: 'Statuses & Story Flags',
-    text: 'This list groups Skills, Monster Attacks, Item Uses, Traps, Buffs and Debuffs. Story Flags are on/off marks, like "met the guard", that quests and dialogue check.',
-    keywords: 'status power effect buff debuff skill monster attack item use trap story flag campaign requires_status set_status',
+    text: 'This list holds Buffs, Debuffs and Story Flags. Story Flags are on/off marks, like "met the guard", that quests and dialogue check.',
+    keywords: 'status effect buff debuff story flag campaign requires_status set_status',
     target: 'status',
     where: 'Content › Statuses',
   },

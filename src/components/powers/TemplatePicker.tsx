@@ -41,17 +41,17 @@ const TemplatePicker = ({ kind, onKind, onPick, kinds }: { kind: ContentKind; on
       </div>
       <div className="grid grid-cols-2 gap-2">
         {cards.map((c) => (
-          <Tooltip key={c.id} content={`From flare-game: ${c.source}`}>
+          <Tooltip key={c.id} content={`From flare-game: ${c.source}`} className="w-full min-w-0">
             <Button type="button" variant="ghost" onClick={() => onPick({ kind, templateId: c.id })}
-              className="w-full h-auto text-left rounded-lg bg-muted/60 hover:bg-muted p-3 space-y-1 font-normal">
-              <div className="flex items-center gap-1.5 text-sm font-medium"><KindIcon kind={kind} />{c.label}</div>
-              <div className="text-[11px] text-muted-foreground leading-snug">{c.summary}</div>
+              className="w-full min-w-0 h-auto flex flex-col items-stretch justify-start text-left whitespace-normal rounded-lg bg-muted/60 hover:bg-muted p-3 gap-1 font-normal">
+              <div className="flex items-center gap-1.5 min-w-0 text-sm font-medium"><KindIcon kind={kind} /><span className="break-words text-left">{c.label}</span></div>
+              <div className="break-words text-left text-[11px] text-muted-foreground leading-snug">{c.summary}</div>
             </Button>
           </Tooltip>
         ))}
         <Button type="button" variant="ghost" onClick={() => onPick({ kind, templateId: null })}
-          className="h-auto text-left rounded-lg border border-dashed border-border hover:bg-muted/40 p-3 text-sm text-muted-foreground font-normal">
-          Blank {KIND_META[kind].label}
+          className="w-full min-w-0 h-auto flex flex-col items-stretch justify-start text-left whitespace-normal rounded-lg border border-dashed border-border hover:bg-muted/40 p-3 text-sm text-muted-foreground font-normal">
+          <span className="break-words text-left">Blank {KIND_META[kind].label}</span>
         </Button>
       </div>
     </div>

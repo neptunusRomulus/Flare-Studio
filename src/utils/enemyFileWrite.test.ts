@@ -74,10 +74,12 @@ describe('enemyFileTextFromObject', () => {
     }
   });
 
-  it('never writes placement level and keeps an existing definition level', () => {
+  it('gives a new definition a level and keeps an existing definition level', () => {
     const newFile = enemyFileTextFromObject(enemy({ loot: '1,fixed' }, { level: 12, number: 4 })).text;
     expect(newFile).toContain('loot=1,fixed');
-    expect(newFile).not.toContain('level=');
+    expect(newFile).toContain('level=1');
+    expect(newFile).not.toContain('level=12');
+    expect(newFile).not.toContain('number=');
 
     const existing = 'name=Old\nlevel=5\nloot=2,50\n';
     const { text } = enemyFileTextFromObject(enemy({ loot: '1,fixed' }, { level: 12, number: 4 }), existing);

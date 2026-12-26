@@ -9,6 +9,7 @@ import { writeProjectFiles, projectRoot } from '@/editor/projectFiles';
 import { SPAWN_CONDITION_KEYS } from '@/editor/enemySpawnConditions';
 import { propertyRecord, propertyText } from '@/editor/propertyText';
 import { enemyFilePath } from '@/utils/enemyFileHydrate';
+import { enemyCategoryForObject } from '@/editor/enemyReadiness';
 
 const STUDIO_ONLY_KEYS = new Set([
   'enemyFilename', 'sourcePath', 'tilesetPath', 'portraitPath',
@@ -28,13 +29,46 @@ export function enemyRelPath(object: Pick<MapObject, 'name' | 'properties'>): st
   return enemyFilePath('', object).replace(/\\/g, '/').replace(/^\//, '');
 }
 
+function powerLinesFromValue(raw: string): string[] {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed) as Array<{ id?: string; state?: string; chance?: string | number }>;
+      return parsed
+        .filter((entry) => entry?.id)
+        .map((entry) => `${entry.state || 'melee'},${entry.id},${entry.chance ?? 100}`);
+    } catch {
+      return [];
+    }
+  }
+  const lines: string[] = [];
+  for (const line of trimmed.split(/\r?\n/)) {
+    let text = line.trim();
+    if (!text) continue;
+    if (text.startsWith('power=')) text = text.slice('power='.length).trim();
+    const parts = text.split(',').map((part) => part.trim());
+    if (parts.length < 2 || !parts[1]) continue;
+    lines.push(`${parts[0] || 'melee'},${parts[1]},${parts[2] || '100'}`);
+  }
+  return lines;
+}
+
 export function enemyFileTextFromObject(object: Pick<MapObject, 'name' | 'category' | 'properties'>, existingText = ''): { text: string; warnings: string[] } {
   const props = propertyRecord(object.properties as Record<string, string | string[]> | undefined);
   const includes = propertyText(props.include).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
   const fields: Record<string, string> = {};
   if (object.name) fields.name = object.name;
-  const categories = object.category || props.categories || props.category;
+  const categories = propertyText(props.categories) || propertyText(props.category) || object.category || enemyCategoryForObject(object);
   if (categories) fields.categories = categories;
+  // The engine uses the enemy definition's level to pick spawn candidates;
+  // a file without one is silently omitted for exact-level map spawns.
+  // Honor an explicit form value; otherwise preserve the existing definition's
+  // level, and default a new or legacy file to 1.
+  const explicitLevel = propertyText(props.level).trim();
+  const hasExistingLevel = /^\s*level\s*=/m.test(existingText);
+  if (explicitLevel) fields.level = explicitLevel;
+  else if (!hasExistingLevel) fields.level = '1';
 
   const listFields: Record<string, string[]> = {};
   for (const key of LIST_KEYS) {
@@ -43,24 +77,15 @@ export function enemyFileTextFromObject(object: Pick<MapObject, 'name' | 'catego
     listFields[key] = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
   }
 
+  const hasPowerSource = Object.prototype.hasOwnProperty.call(props, 'powers') || Object.prototype.hasOwnProperty.call(props, 'power');
+  if (hasPowerSource) {
+    const raw = propertyText(props.powers) || propertyText(props.power);
+    // Empty Studio JSON ('[]') deliberately clears existing power= lines.
+    listFields.power = powerLinesFromValue(raw);
+  }
+
   for (const [key, value] of Object.entries(props)) {
-    if (!value || STUDIO_ONLY_KEYS.has(key) || LIST_KEYS.has(key) || MAP_ONLY_KEYS.has(key) || key === 'categories' || key === 'category' || key === 'name' || key === 'level') continue;
-    if (key === 'powers') {
-      // Studio sometimes stores a JSON array; Flare wants power=state,id,chance lines.
-      const trimmed = value.trim();
-      if (trimmed.startsWith('[')) {
-        try {
-          const parsed = JSON.parse(trimmed) as Array<{ id?: string; state?: string; chance?: string | number }>;
-          const lines = parsed
-            .filter((entry) => entry?.id)
-            .map((entry) => `${entry.state || 'melee'},${entry.id},${entry.chance ?? 100}`);
-          if (lines.length) listFields.power = lines;
-        } catch {
-          /* leave unparsed JSON out of the file */
-        }
-        continue;
-      }
-    }
+    if (!value || STUDIO_ONLY_KEYS.has(key) || LIST_KEYS.has(key) || MAP_ONLY_KEYS.has(key) || key === 'categories' || key === 'category' || key === 'name' || key === 'level' || key === 'powers' || key === 'power') continue;
     fields[key] = value;
   }
 

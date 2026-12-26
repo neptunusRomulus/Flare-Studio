@@ -1093,6 +1093,7 @@ export default function useAppMainBuilder() {
         flareIconUrl: `${import.meta.env.BASE_URL}brand/flare-studio-icon-small.svg`
       },
       actors: sb['actors'] ?? defaultActors,
+      mapObjects: appState.mapObjects,
       rules: sb['rules'] ?? defaultRules,
       statuses: sb['statuses'] ?? defaultStatuses,
       items: sb['items'] ?? defaultItems,

@@ -4,6 +4,7 @@ import type { TileMapEditor as TileMapEditorType } from '../editor/TileMapEditor
 import type { MapObject } from '@/types';
 import { deleteMapNpcInstanceAction, nearestFreeTile, npcOccupiedTiles, resolveNpcDropTile } from '@/editor/mapNpcActions';
 import { presetDefaultsForNewInstance } from '@/editor/actorInstanceDefaults';
+import { enemyCategoryForObject } from '@/editor/enemyReadiness';
 import { toast } from '@/hooks/use-toast';
 
 export type HeroEditData = {
@@ -139,6 +140,10 @@ export function useEditorState(optsRef: React.RefObject<Partial<UseEditorStateOp
       spawnY = resolved.y;
     }
 
+    const enemyCategory = source.type === 'enemy'
+      ? enemyCategoryForObject(source)
+      : undefined;
+
     if (shouldDuplicate) {
       const newObject = editor.addMapObject(
         source.type as 'enemy' | 'npc',
@@ -150,12 +155,17 @@ export function useEditorState(optsRef: React.RefObject<Partial<UseEditorStateOp
       if (newObject) {
         editor.updateMapObject(newObject.id, {
           ...presetDefaultsForNewInstance(source),
+          ...(enemyCategory ? { category: enemyCategory } : {}),
           x: spawnX,
           y: spawnY,
         });
       }
     } else {
-      editor.updateMapObject(objectId, { x: spawnX, y: spawnY });
+      editor.updateMapObject(objectId, {
+        x: spawnX,
+        y: spawnY,
+        ...(enemyCategory ? { category: enemyCategory } : {}),
+      });
     }
 
     syncMapObjectsWrapper();

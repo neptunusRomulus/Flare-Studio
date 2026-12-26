@@ -22,6 +22,7 @@ import {
 } from './studioInstanceIds';
 import { placedOfType } from './entityPlacementRules';
 import { applyExportLocation, updatesWithSyncedLocation } from './actorLocation';
+import { enemyCategoryForObject } from '@/editor/enemyReadiness';
 import { MAP_TARGET_CURSOR } from '@/components/mapTargets';
 import { SharedSlotMap, SHARED_SLOT_LAYERS, slotGroup, mergeSharedSlotLists } from './sharedSlots';
 import { classifyWheel, pinchFactor, panForZoomAt } from './wheelNav'
@@ -4220,9 +4221,10 @@ export class TileMapEditor {
     delete record.map_level;
     delete record.level;
     applyExportLocation(record, enemy);
-    const groupCategory =
-      (record.category != null && String(record.category).trim() !== '' ? String(record.category).trim() : '') ||
-      (enemy.category ? String(enemy.category) : '');
+    const rawCategory = (record.category != null && String(record.category).trim() !== ''
+      ? String(record.category)
+      : String(enemy.category || '')).split(/[,\n]/)[0].trim();
+    const groupCategory = rawCategory || enemyCategoryForObject(enemy);
     if (groupCategory) record.category = groupCategory;
     else delete record.category;
     const groupLevel =
@@ -5588,7 +5590,7 @@ export class TileMapEditor {
     if (object.type === 'enemy') {
       const props = (object.properties || {}) as Record<string, unknown>;
       const raw = String(props.enemyFilename || props.sourcePath || '').replace(/\\/g, '/');
-      return raw || `enemies/${object.category || object.name || 'enemy'}.txt`;
+      return raw || `enemies/${object.category || enemyCategoryForObject(object)}.txt`;
     }
     const props = (object.properties || {}) as Record<string, unknown>;
     return normalizeEventScriptPath(String(props.script || '')) || `event/${object.name || 'event'}`;
@@ -6395,8 +6397,6 @@ export class TileMapEditor {
       object.activate = 'on_trigger';
       object.hotspot = 'location';
     } else if (type === 'enemy') {
-      const known = this.getEnemyCategories();
-      if (known.length > 0) object.category = known[0];
       object.level = 1;
       object.number = 1;
       object.wander_radius = 4;

@@ -6,6 +6,7 @@
 import { includesFromEnemyText } from '@/adapters/flare/flareAdapter.cjs';
 import { propertyText } from '@/editor/propertyText';
 import type { MapObject } from '@/types';
+import { enemyCategoryForObject } from '@/editor/enemyReadiness';
 
 const text = (v: unknown): string => (Array.isArray(v) ? String(v[0] ?? '') : v == null ? '' : String(v));
 
@@ -141,7 +142,15 @@ export function hydrateEnemyObject(object: MapObject, fileText: string): MapObje
   const fileName = text(fromFile.name);
   const name = object.name && object.name.trim() && !/^enemy_/i.test(object.name) ? object.name : (fileName || object.name);
   const level = object.level != null ? object.level : (fromFile.level ? Number(fromFile.level) || object.level : object.level);
-  return { ...object, name, ...(level != null ? { level } : {}), properties: current as MapObject['properties'] };
+  const fileCategory = text(fromFile.categories).split(',')[0].trim();
+  const category = fileCategory || enemyCategoryForObject({ ...object, category: '' });
+  return {
+    ...object,
+    name,
+    ...(category ? { category } : {}),
+    ...(level != null ? { level } : {}),
+    properties: current as MapObject['properties'],
+  };
 }
 
 export function enemyFilePath(projectPath: string, object: Pick<MapObject, 'name' | 'properties'>): string {

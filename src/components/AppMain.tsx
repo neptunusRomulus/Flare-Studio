@@ -52,6 +52,9 @@ import usePreMapSetup from '@/hooks/usePreMapSetup';
 import useHelpNavigation from '@/hooks/useHelpNavigation';
 import { toast } from '@/hooks/use-toast';
 import type { HelpTarget } from '@/help/helpTopics';
+import type { MapObject } from '@/types';
+import { enemyCategoryForObject, enemyRequiredIssues, enemyRequiredMessage, enemyRequiredSummary } from '@/editor/enemyReadiness';
+import { enemyFilePath, propertiesFromEnemyFile } from '@/utils/enemyFileHydrate';
 
 export default function AppMain() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -65,6 +68,7 @@ export default function AppMain() {
     isDarkMode,
     titleBarProps,
     actors,
+    mapObjects = [],
     statuses = { isStatusesLayer: false, handleOpenStatusDialog: () => {} },
     rules,
     items,
@@ -259,13 +263,56 @@ export default function AppMain() {
     }, []),
   });
 
+  const [playWarnings, setPlayWarnings] = useState<string[]>([]);
+  useEffect(() => {
+    const projectPath = controls?.currentProjectPath as string | undefined;
+    const enemies = ((mapObjects ?? []) as MapObject[]).filter((object) => object?.type === 'enemy');
+    if (!enemies.length || !projectPath || !window.electronAPI?.readFile) {
+      setPlayWarnings([]);
+      return;
+    }
+    const readFile = window.electronAPI.readFile;
+    let cancelled = false;
+    void (async () => {
+      const warnings: string[] = [];
+      const seenPaths = new Set<string>();
+      const seenWarnings = new Set<string>();
+      for (const object of enemies) {
+        const path = enemyFilePath(projectPath, object);
+        if (seenPaths.has(path)) continue;
+        seenPaths.add(path);
+        let source = object;
+        try {
+          const text = await readFile(path);
+          if (text) {
+            const fileProps = propertiesFromEnemyFile(text);
+            source = { ...object, properties: { ...(object.properties || {}), ...fileProps } };
+          }
+        } catch {
+          /* keep the in-memory props when the definition cannot be read */
+        }
+        const issues = enemyRequiredIssues(source);
+        if (!issues.length) continue;
+        const name = String(source.name || '').trim() || enemyCategoryForObject(source);
+        const warning = `${name} cannot spawn or display correctly. ${enemyRequiredMessage(issues)}`;
+        const key = `${name}:${enemyRequiredSummary(issues)}`;
+        if (seenWarnings.has(key)) continue;
+        seenWarnings.add(key);
+        warnings.push(warning);
+      }
+      if (!cancelled) setPlayWarnings(warnings);
+    })();
+    return () => { cancelled = true; };
+  }, [mapObjects, controls?.currentProjectPath]);
+
   const playProps = useMemo(() => ({
     isRunning: flareEngine.isRunning,
     lastError: flareEngine.lastError,
     hasProject: !!controls?.currentProjectPath,
     hasMap,
+    warnings: playWarnings,
     onLaunch: flareEngine.launch,
-  }), [flareEngine.isRunning, flareEngine.lastError, flareEngine.launch, controls?.currentProjectPath, hasMap]);
+  }), [flareEngine.isRunning, flareEngine.lastError, flareEngine.launch, controls?.currentProjectPath, hasMap, playWarnings]);
 
   // The old title bar is gone: the logo menu floats next to the map-tab strip (top-left when there is none).
   const appMenu = useMemo(

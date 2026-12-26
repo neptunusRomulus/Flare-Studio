@@ -1,4 +1,5 @@
 import type { MapObject } from '@/types';
+import { enemyCategoryForObject } from '@/editor/enemyReadiness';
 
 /** Map-level keys that make one placement different from another. */
 const NPC_INSTANCE_PROPERTY_KEYS = [
@@ -69,6 +70,7 @@ export function presetDefaultsForNewInstance(source: MapObject): Partial<MapObje
     // A single-enemy placement, not a copy of a legacy group.
     return {
       ...rest,
+      category: enemyCategoryForObject(source),
       properties,
       number: 1,
       width: 1,

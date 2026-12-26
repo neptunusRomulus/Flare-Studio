@@ -6,12 +6,24 @@ Feature detail for the enemy preset editor and the enemy placement inspector. Ru
 ## Acceptance criteria
 
 - [x] An enemy preset save writes `enemies/<name>.txt` and never leaks map-placement keys
-  (`level`, `number`, `location`, `chance`, `direction`, `waypoints`, `wander_radius`, `map_level` or spawn
-  conditions) into the definition file. Studio-only flags and preview paths are dropped too. Saving a preset
-  keeps an existing definition `level` line instead of copying the placement level into it. Enforced by
-  `src/utils/enemyFileWrite.test.ts`.
+  (`number`, `location`, `chance`, `direction`, `waypoints`, `wander_radius`, `map_level` or spawn
+  conditions) into the definition file. Studio-only flags and preview paths are dropped too. The definition
+  `level` is editable as **Enemy level** and written when set; when an older caller supplies no level the
+  writer preserves an existing file `level` line, and a new or legacy file with no `level` gets `level=1`
+  (the engine skips enemies whose definition level cannot match a map spawn level). The placement level is
+  never copied into the definition. Enforced by `src/utils/enemyFileWrite.test.ts`.
 - [x] The preset editor does not show or save placement-only Level and Spawn number controls; those fields
-  belong to each instance. Enforced by `src/components/EditEnemyWindow.placementFields.test.tsx`.
+  belong to each instance. **Enemy level** is the definition-level field and is required, not the placement
+  level. Enforced by `src/components/EditEnemyWindow.placementFields.test.tsx`.
+- [x] Enemy placement is gated by every definition field needed to spawn and display correctly: appearance
+  (`animations`/legacy `gfx`, or an `INCLUDE`), positive health (`stat=hp`, or an `INCLUDE`), at least one
+  category, an attack power (`power=` lines or Studio's JSON `powers`, or an `INCLUDE`), a rarity the engine
+  accepts (`common`/`uncommon`/`rare`), and a positive definition level. Save, the play-warning preflight, and
+  sidebar drag-to-place list the missing fields; incomplete preset rows are not draggable. Required labels and
+  controls use an orange accent glow so the required fields stand out. All required fields live together in
+  the **Essentials** card, which shows the enemy appearance preview, category chips, and a sticky readiness
+  strip naming what is still missing. `src/editor/enemyReadiness.ts`,
+  `src/components/enemies/EnemyEssentialsSection.tsx`.
 - [x] A map enemy instance edits its own `level` and group size (`number`) as a single value or `min,max`, its
   initial spawn `chance` (0-100) and an optional `category` override. Saving another placement or the shared
   preset never rewrites the placement's range; raw ranges survive import and export. Enforced by
@@ -34,8 +46,16 @@ Feature detail for the enemy preset editor and the enemy placement inspector. Ru
   resistance and combat keys use dedicated sections or the extra-property cards.
 - `categories` and `rarity` are **enemy definition** metadata read from `enemies/*.txt`. A map enemy group has
   only one `category` override; it has no map-level rarity field.
-- Level and spawn number belong to the placement: the preset editor no longer shows or saves them, and saving a
-  preset never turns the placement's level into the definition's `level`.
+- Level and spawn number belong to the placement, while the definition has its own required **Enemy level**
+  (positive integer). The preset editor shows and saves the definition level, not the placement controls, and
+  saving a preset never turns the placement's level into the definition's `level`.
+- Required-field readiness is shared by the preset save, the play preflight and the rail drag gate
+  (`src/editor/enemyReadiness.ts`). `INCLUDE` counts as satisfying inherited appearance, health and attacks so
+  base-driven enemy files are not falsely blocked. A rarity outside `common`/`uncommon`/`rare` is rejected; the
+  former Studio-only `unique` option is gone. New enemies start from the first category only: placements and
+  map export carry a single category, while every category stays in the enemy definition's `categories` line.
+  Editing categories updates the placement category from the first chip instead of keeping a stale legacy
+  category, and the form reads both `power=` lines and Studio's JSON `powers` list without dropping either.
 - Saving the preset writes the definition through `src/utils/enemyFileWrite.ts`; saving the instance writes the
   map through `src/editor/TileMapEditor.ts` and cloning through `src/editor/mapInstanceClone.ts`.
 - Placement ranges stay strings. `level` and `number` may be `min,max`; only single values are numbers.
@@ -51,6 +71,7 @@ Feature detail for the enemy preset editor and the enemy placement inspector. Ru
 | Definition hydration/write and map-only key filtering | `src/utils/enemyFileHydrate.ts`, `src/utils/enemyFileWrite.ts` |
 | Instance inspector | `src/components/ObjectManagementDialog.tsx` |
 | Map record and clone round-trip | `src/editor/TileMapEditor.ts`, `src/editor/mapInstanceClone.ts` |
+| Required enemy fields and messages | `src/editor/enemyReadiness.ts` |
 
 ## Known traps
 

@@ -1,15 +1,8 @@
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { enemyPropertyTooltips } from './enemyModel';
-import EnemyAppearancePicker from '@/components/enemies/EnemyAppearancePicker';
 import { Flag, LabelWithTooltip, MoreToggle, EditorSection, enemyInputCls } from './enemyFormPrimitives';
-import { HintIcon } from '@/components/ui/field-hint';
 
 export type EnemyLookSectionProps = {
-  /** Project root, for the project's own animations/enemies and images/portraits. */
-  projectPath: string;
-  animations: string; setAnimations: (v: string) => void;
-  spriteSheet?: string;
   sfxAttack: string; setSfxAttack: (v: string) => void;
   sfxHit: string; setSfxHit: (v: string) => void;
   sfxDie: string; setSfxDie: (v: string) => void;
@@ -27,17 +20,9 @@ export type EnemyLookSectionProps = {
   corpseHasTimeout: boolean; setCorpseHasTimeout: (v: boolean) => void;
   corpseRenderBelow: boolean; setCorpseRenderBelow: (v: boolean) => void;
   lookMore: boolean; setLookMore: React.Dispatch<React.SetStateAction<boolean>>;
-  onImportSpriteSheet: () => void;
-  onImportPortrait: () => void;
-  combat: boolean;
-  onCombatChange: (combat: boolean) => void;
-  onClearSpriteSheet: () => void;
 };
 
 const EnemyLookSection = ({
-  projectPath,
-  animations, setAnimations,
-  spriteSheet,
   sfxAttack, setSfxAttack,
   sfxHit, setSfxHit,
   sfxDie, setSfxDie,
@@ -55,42 +40,10 @@ const EnemyLookSection = ({
   corpseHasTimeout, setCorpseHasTimeout,
   corpseRenderBelow, setCorpseRenderBelow,
   lookMore, setLookMore,
-  onImportSpriteSheet, onImportPortrait, onClearSpriteSheet,
-  combat, onCombatChange,
 }: EnemyLookSectionProps) => {
-  const applyLook = (props: Record<string, string | null>) => {
-    onClearSpriteSheet();
-    if ('animations' in props) setAnimations(props.animations || '');
-    if ('tilesetPath' in props) setTilesetPath(props.tilesetPath || '');
-    if ('gfx' in props) setGfx(props.gfx || '');
-  };
-  const applyPortrait = (props: Record<string, string | null>) => {
-    if ('portraitPath' in props) setPortraitPath(props.portraitPath || '');
-  };
-
   return (
-    <EditorSection title="Look">
-      <div className="mb-2 flex items-center gap-2">
-        <Switch id="enemy-combat-set" checked={combat} onCheckedChange={onCombatChange} />
-        <label htmlFor="enemy-combat-set" className="text-xs">Fighter</label>
-        <HintIcon hint="Includes attack, hit, die and spawn animations when importing a sprite sheet. Off imports idle and walking only." />
-      </div>
-      <EnemyAppearancePicker
-        projectPath={projectPath}
-        animations={animations}
-        tilesetPath={tilesetPath}
-        spriteSheet={spriteSheet}
-        portraitPath={portraitPath}
-        onSelectLook={applyLook}
-        onSelectPortrait={applyPortrait}
-        onImportSpriteSheet={onImportSpriteSheet}
-        onImportPortrait={onImportPortrait}
-      />
+    <EditorSection title="Look & sounds">
       <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <LabelWithTooltip field="animations">Animations</LabelWithTooltip>
-          <Input value={animations} onChange={(e) => setAnimations(e.target.value)} placeholder="animations/enemies/goblin.txt" className={`${enemyInputCls} font-mono`} />
-        </div>
         <div className="space-y-1">
           <LabelWithTooltip field="sfxAttack">Attack sound</LabelWithTooltip>
           <Input value={sfxAttack} onChange={(e) => setSfxAttack(e.target.value)} placeholder="soundfx/enemies/hit.ogg" className={`${enemyInputCls} font-mono`} />

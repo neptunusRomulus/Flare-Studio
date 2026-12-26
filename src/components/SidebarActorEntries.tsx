@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import Tooltip from '@/components/ui/tooltip';
 import { entityPlacement } from '@/components/entityPlacement';
-import { GripVertical, Skull, User } from 'lucide-react';
+import { AlertTriangle, GripVertical, Skull, User } from 'lucide-react';
 import ListAddButton from '@/components/ListAddButton';
 import type { MapObject } from '@/types';
 import { propertyRecord, propertyText } from '@/editor/propertyText';
@@ -20,6 +20,8 @@ import NpcInstancesDialog from '@/components/NpcInstancesDialog';
 import useListReorder from '@/hooks/useListReorder';
 import useNpcInstances from '@/hooks/useNpcInstances';
 import SidebarDraftCard from '@/components/SidebarDraftCard';
+import { enemyRequiredIssues, enemyRequiredMessage, enemyRequiredSummary, type EnemyRequirementIssue } from '@/editor/enemyReadiness';
+import { enemyFilePath, propertiesFromEnemyFile } from '@/utils/enemyFileHydrate';
 
 type ActorEntriesPanelProps = {
   isNpcLayer: boolean;
@@ -102,6 +104,39 @@ const SidebarActorEntries = ({
     () => (instancesNpc ? npcInstancesForFile(instances, npcFileForActor(instancesNpc)) : []),
     [instancesNpc, instances],
   );
+
+  // A placed enemy's map record does not carry its definition's appearance or
+  // stats. Read each preset's definition file so a valid shared enemy is not
+  // blocked just because its placement has not been hydrated into the editor.
+  const [definitionIssues, setDefinitionIssues] = useState<Record<number, EnemyRequirementIssue[]>>({});
+  useEffect(() => {
+    if (!isEnemyLayer || !projectPath || !window.electronAPI?.readFile) {
+      setDefinitionIssues({});
+      return;
+    }
+    const readFile = window.electronAPI.readFile;
+    let cancelled = false;
+    void (async () => {
+      const next: Record<number, EnemyRequirementIssue[]> = {};
+      await Promise.all(actorEntries.map(async (actor) => {
+        if (actor.type !== 'enemy') return;
+        try {
+          const text = await readFile(`${projectPath.replace(/\\/g, '/')}/${enemyFilePath('', actor).replace(/\\/g, '/').replace(/^\/+/, '')}`);
+          if (text) {
+            const fileProps = propertiesFromEnemyFile(text);
+            next[actor.id] = enemyRequiredIssues({
+              ...actor,
+              properties: { ...(actor.properties || {}), ...fileProps },
+            });
+          }
+        } catch {
+          /* fall back to the in-memory props below */
+        }
+      }));
+      if (!cancelled) setDefinitionIssues(next);
+    })();
+    return () => { cancelled = true; };
+  }, [actorEntries, isEnemyLayer, projectPath]);
 
   // "+" opens a draft row instead of a dialog: name first, roles later in the editor.
   const [draftName, setDraftName] = React.useState<string | null>(null);
@@ -215,6 +250,8 @@ const SidebarActorEntries = ({
               const isPlacedOnMap = actor.x >= 0 && actor.y >= 0;
               const instanceCount = instanceCounts.get(npcFileForActor(actor)) ?? 0;
               const label = displayActorName(actor);
+              const enemyIssues = isEnemyLayer ? (definitionIssues[actor.id] ?? enemyRequiredIssues(actor)) : [];
+              const missingEnemyRequirements = enemyIssues.length > 0;
 
               return (
                 <ListItemTooltip key={actor.id} item={{ id: actor.id, name: label }}>
@@ -225,8 +262,12 @@ const SidebarActorEntries = ({
                   onDelete={() => onDeleteObject(actor.id)}
                 >
                 <div
-                  draggable
+                  draggable={!missingEnemyRequirements}
                   onDragStart={(event: React.DragEvent<HTMLDivElement>) => {
+                    if (missingEnemyRequirements) {
+                      event.preventDefault();
+                      return;
+                    }
                     event.dataTransfer.effectAllowed = 'move';
                     onDragStart(event, actor.id);
                   }}
@@ -247,8 +288,15 @@ const SidebarActorEntries = ({
                       </div>
                     </div>
                     <div className="space-y-1 text-sm flex-1 min-w-0">
-                      <div className="font-medium text-foreground truncate">
+                      <div className="font-medium text-foreground truncate flex items-center gap-1">
                         <span>{label}</span>
+                        {missingEnemyRequirements && (
+                          <Tooltip content={`Cannot place this enemy yet. Missing: ${enemyRequiredSummary(enemyIssues)}. ${enemyRequiredMessage(enemyIssues)}`}>
+                            <span className="inline-flex shrink-0 text-amber-500" aria-label="Missing required enemy fields">
+                              <AlertTriangle className="w-3.5 h-3.5" />
+                            </span>
+                          </Tooltip>
+                        )}
                       </div>
                       {isNpcLayer && (
                         <div className="flex flex-wrap gap-1 mt-1">
@@ -349,7 +397,7 @@ const SidebarActorEntries = ({
                       </Tooltip>
                     )}
                     {(isNpcLayer || isEnemyLayer) && (
-                      <Tooltip content="Drag to reorder. Click to arm placement, then click the map.">
+                      <Tooltip content={missingEnemyRequirements ? `Fill in ${enemyRequiredSummary(enemyIssues)} before placing this enemy. Drag to reorder.` : 'Drag to reorder. Click to arm placement, then click the map.'}>
                         <div
                           draggable
                           onDragStart={(event) => {
@@ -362,7 +410,11 @@ const SidebarActorEntries = ({
                             endReorder();
                           }}
                           className={`w-8 h-8 flex items-center justify-center cursor-grab active:cursor-grabbing transition-colors flex-shrink-0 rounded ${armed != null && armed.type !== 'event' && armed.id === actor.id ? 'text-primary ring-1 ring-primary' : 'text-muted-foreground hover:text-foreground'}`}
-                          onClick={(event) => { event.stopPropagation(); entityPlacement.toggle({ id: actor.id, type: (isNpcLayer ? 'npc' : 'enemy') }); }}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            if (missingEnemyRequirements) return;
+                            entityPlacement.toggle({ id: actor.id, type: (isNpcLayer ? 'npc' : 'enemy') });
+                          }}
                           data-armed={armed != null && armed.type !== 'event' && armed.id === actor.id ? 'true' : undefined}
                         >
                           <GripVertical className="w-5 h-5" />

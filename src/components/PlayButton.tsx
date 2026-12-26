@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import Tooltip from '@/components/ui/tooltip';
 import type { FlareLaunchMode } from '@/hooks/useFlareEngine';
-import { ChevronDown, Play } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Play } from 'lucide-react';
 import { FieldHint } from '@/components/ui/field-hint';
 
 export type PlayButtonProps = {
@@ -11,12 +11,14 @@ export type PlayButtonProps = {
   lastError: string | null;
   hasProject: boolean;
   hasMap: boolean;
+  warnings?: string[];
   onLaunch: (mode: FlareLaunchMode) => void;
 };
 
 /** Round green play control. Main click launches the current map; the chevron opens New Game. */
-export default function PlayButton({ isRunning, lastError, hasProject, hasMap, onLaunch }: PlayButtonProps) {
+export default function PlayButton({ isRunning, lastError, hasProject, hasMap, warnings = [], onLaunch }: PlayButtonProps) {
   const [open, setOpen] = useState(false);
+  const [warningOpen, setWarningOpen] = useState(false);
   const canPlayMap = hasProject && hasMap && !isRunning;
   const canNewGame = hasProject && !isRunning;
   const playClass = isRunning
@@ -25,7 +27,16 @@ export default function PlayButton({ isRunning, lastError, hasProject, hasMap, o
 
   const launch = (mode: FlareLaunchMode) => {
     setOpen(false);
+    if (mode === 'current-map' && warnings.length > 0) {
+      setWarningOpen(true);
+      return;
+    }
     onLaunch(mode);
+  };
+
+  const playAnyway = () => {
+    setWarningOpen(false);
+    onLaunch('current-map');
   };
 
   return (
@@ -86,6 +97,31 @@ export default function PlayButton({ isRunning, lastError, hasProject, hasMap, o
           ) : null}
         </PopoverContent>
       </Popover>
+      {warnings.length > 0 && !isRunning ? (
+        <Popover open={warningOpen} onOpenChange={setWarningOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="Play warnings"
+              className="h-8 w-7 rounded-full text-amber-500 hover:text-amber-600"
+            >
+              <AlertTriangle className="h-4 w-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" side="bottom" className="w-80 p-2">
+            <div className="px-1 pb-1 text-xs font-medium">Enemy setup issues in this map</div>
+            <ul className="space-y-1 px-1 pb-2 text-xs text-muted-foreground">
+              {warnings.map((warning) => <li key={warning}>{warning}</li>)}
+            </ul>
+            <div className="flex justify-end gap-1.5">
+              <Button type="button" size="sm" variant="ghost" onClick={() => setWarningOpen(false)}>Cancel</Button>
+              <Button type="button" size="sm" onClick={playAnyway}>Play anyway</Button>
+            </div>
+          </PopoverContent>
+        </Popover>
+      ) : null}
     </div>
   );
 }

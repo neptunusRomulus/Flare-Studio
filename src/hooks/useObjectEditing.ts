@@ -7,6 +7,7 @@ import { propertyText } from '@/editor/propertyText';
 import { askConfirm } from '@/components/ui/inline-confirm';
 import { resolveDefaultNpcAppearance } from '@/flare/npcAppearance';
 import { hydrateEnemyObject, enemyFilePath } from '@/utils/enemyFileHydrate';
+import { enemyCategoryForObject } from '@/editor/enemyReadiness';
 import { writeEnemyDefinition } from '@/utils/enemyFileWrite';
 import { hydrateNpcObject, npcFilePath } from '@/utils/npcFileHydrate';
 import { writeNpcDefinitionsForObjects, sanitizeNpcFileName } from '@/flare/manualSaveExport';
@@ -197,6 +198,9 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
 
     const presetRel = `${actorDialogState.type === 'npc' ? 'npcs' : 'enemies'}/${sanitizeNpcFileName(name)}.txt`;
     const presetProperty: Record<string, string> = actorDialogState.type === 'npc' ? { npcFilename: presetRel } : { enemyFilename: presetRel };
+    const actorCategory = actorDialogState.type === 'npc'
+      ? 'npc'
+      : enemyCategoryForObject({ name, category: '', properties: presetProperty });
 
     let newObject: MapObject | null = null;
     try {
@@ -208,7 +212,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
             x: actorX,
             y: actorY,
             type: actorDialogState.type,
-            category: actorDialogState.type === 'npc' ? 'npc' : '',
+            category: actorCategory,
             wander_radius: 0,
             properties: {
               ...(newObject.properties || {}),
@@ -229,6 +233,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
           y: actorY,
           width: 1,
           height: 1,
+          category: actorCategory,
           properties: {
             ...roleProperties,
             ...appearanceProps,
@@ -301,6 +306,9 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
     const appearance: Record<string, string> = type === 'npc' ? await resolveDefaultNpcAppearance() : {};
     const presetRel = `${type === 'npc' ? 'npcs' : 'enemies'}/${sanitizeNpcFileName(trimmed)}.txt`;
     const presetProperty: Record<string, string> = type === 'npc' ? { npcFilename: presetRel } : { enemyFilename: presetRel };
+    const actorCategory = type === 'npc'
+      ? 'npc'
+      : enemyCategoryForObject({ name: trimmed, category: '', properties: presetProperty });
     let newObject: MapObject | null = null;
     try {
       newObject = editor.addMapObject(type, -1, -1, 1, 1);
@@ -310,7 +318,7 @@ const useObjectEditing = (opts?: UseObjectEditingOptions) => {
           x: -1,
           y: -1,
           type,
-          category: type === 'npc' ? 'npc' : '',
+          category: actorCategory,
           wander_radius: 0,
           properties: { ...(newObject.properties || {}), ...appearance, ...presetProperty },
         });

@@ -11,7 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import * as SliderPrimitive from '@radix-ui/react-slider';
-import { AlertTriangle, Sword, X, Save, Plus, FolderOpen, Shield, Footprints, Swords, Feather, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Sword, X, Save, Plus, FolderOpen, Shield, Footprints, Swords, Feather, Search, Trash2 } from 'lucide-react';
 import NameField from '@/components/NameField';
 import NpcAssetThumb from '@/components/NpcAssetThumb';
 import { statsFromStrength, strengthFromStats, strengthLabel, STRENGTH_TIERS, type StrengthTier } from '@/editor/enemyStrength';
@@ -20,7 +20,8 @@ import { dropFromLootRows, summarizeEnemy } from '@/editor/enemySummary';
 import type { MapObject } from '@/types';
 import { includesFromEnemyText } from '@/adapters/flare/flareAdapter.cjs';
 import { propertyRecord, propertyText } from '@/editor/propertyText';
-import { ENEMY_STAT_IDS, enemyFilePath, formatStatProperty, statsFromProperties } from '@/utils/enemyFileHydrate';
+import { ENEMY_STAT_IDS, enemyFilePath, formatStatProperty, propertiesFromEnemyFile, statsFromProperties } from '@/utils/enemyFileHydrate';
+import { enemyDefinitionCategories, enemyPowerEntries, enemyRequiredIssues, enemyRequiredMessage, enemyRequiredSummary, normalizeEnemyRarity, type EnemyPowerEntry, type EnemyRarity } from '@/editor/enemyReadiness';
 import { enemyFileTextFromObject, writeEnemyDefinition } from '@/utils/enemyFileWrite';
 import { canonicalIdentity } from '@/editor/identityRename';
 import { findPresetPlacements, presetImpactMessage } from '@/editor/presetUsage';
@@ -36,13 +37,14 @@ import { useDraggableResizable } from '@/hooks/useDraggableResizable';
 import ResizeHandle from '@/components/ResizeHandle';
 import LootRowsEditor from '@/components/LootRowsEditor';
 import EnemyLookSection from '@/components/enemies/EnemyLookSection';
+import EnemyEssentialsSection from '@/components/enemies/EnemyEssentialsSection';
 import EnemyBehaviorSection from '@/components/enemies/EnemyBehaviorSection';
 import EnemyLootSection from '@/components/enemies/EnemyLootSection';
 import EnemyStorySection from '@/components/enemies/EnemyStorySection';
 import EnemySpawnConditionsSection from '@/components/enemies/EnemySpawnConditionsSection';
 import { SPAWN_CONDITION_KEYS } from '@/editor/enemySpawnConditions';
 import { BEHAVIOR_ICONS, enemyPropertyTooltips } from '@/components/enemies/enemyModel';
-import { EditorSection, Flag, LabelWithTooltip, MoreToggle, enemyInputCls } from '@/components/enemies/enemyFormPrimitives';
+import { EditorSection, Flag, LabelWithTooltip, MoreToggle, enemyInputCls, enemyRequiredAreaCls, enemyRequiredControlCls } from '@/components/enemies/enemyFormPrimitives';
 import { HintIcon } from '@/components/ui/field-hint';
 import ChoicePopover from '@/components/ui/choice-popover';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
@@ -82,9 +84,9 @@ const ENEMY_FORM_KEYS: string[] = [
   'tilesetPath', 'portraitPath', 'gfx', 'render_layers', 'animation_slots', 'animations', 'suppress_hp',
   'attack', 'defense', 'speed', 'xp', 'gold',
   'melee', 'ranged', 'caster', 'summoner', 'boss', 'passive', 'stationary', 'humanoid', 'lifeform',
-  'powers', 'passive_powers', 'cooldown', 'cooldown_hit', 'cooldown_los', 'power_filter', 'script',
+  'powers', 'power', 'passive_powers', 'cooldown', 'cooldown_hit', 'cooldown_los', 'power_filter', 'script',
   'loot', 'loot_count', 'first_defeat_loot', 'quest_loot', 'defeat_status', 'convert_status',
-  'categories', 'rarity', 'include',
+  'categories', 'rarity', 'level', 'include',
   ...SPAWN_CONDITION_KEYS,
   'sfx_attack', 'sfx_hit', 'sfx_die', 'sfx_critdie', 'sfx_block', 'sfx_levelup', 'sfx_lowhp',
   'melee_range', 'combat_style', 'threat_range', 'flee_range', 'flee_duration', 'flee_cooldown',
@@ -137,8 +139,9 @@ export default function EditEnemyWindow({ open, onOpenChange, enemy, onSave, pro
   } = useDraggableResizable({ id: 'edit_enemy', initialWidth: 820, initialHeight: 680, minWidth: 600, minHeight: 500 });
 
 const [name, setName] = useState(() => enemy?.name || '');
-  const [rarity, setRarity] = useState<'common'|'uncommon'|'rare'|'unique'>(() => (enemy?.properties?.rarity as 'common'|'uncommon'|'rare'|'unique') || 'common');
-  const [category, setCategory] = useState(() => enemy?.category || '');
+  const [rarity, setRarity] = useState<EnemyRarity>(() => normalizeEnemyRarity(enemy?.properties?.rarity) || 'common');
+  const [level, setLevel] = useState(() => propertyText(enemy?.properties?.level));
+  const [category, setCategory] = useState(() => (enemy ? enemyDefinitionCategories(enemy).join(',') : ''));
   const [includes, setIncludes] = useState<string[]>(() => includeListFromProp(propertyText(enemy?.properties?.include)));
   const [isHumanoid, setIsHumanoid] = useState<boolean>(() => (enemy?.properties?.humanoid === 'true'));
   const [isLifeform, setIsLifeform] = useState<boolean>(() => (enemy?.properties?.lifeform === 'false' ? false : true));
@@ -153,8 +156,12 @@ const [name, setName] = useState(() => enemy?.name || '');
     const path = `${projectPath.replace(/\\/g, '/')}/${rel.replace(/\\/g, '/').replace(/^\//, '')}`;
     window.electronAPI.readFile(path).then((text) => {
       if (cancelled || !text) return;
+      const fileProps = propertiesFromEnemyFile(text);
       const fromFile = includesFromEnemyText(text);
       if (fromFile.length) setIncludes(fromFile);
+      if (fileProps.level) setLevel(String(fileProps.level));
+      const fileRarity = normalizeEnemyRarity(fileProps.rarity);
+      if (fileRarity) setRarity(fileRarity);
     }).catch(() => { /* keep property includes */ });
     return () => { cancelled = true; };
   }, [open, projectPath, enemy]);
@@ -249,18 +256,7 @@ const [name, setName] = useState(() => enemy?.name || '');
   const [dmgRangedMax, setDmgRangedMax] = useState<string>(() => loadedStats.dmg_ranged_max || '');
   const [animations, setAnimations] = useState<string>(() => propertyText(enemy?.properties?.animations));
 
-  const [powers, setPowers] = useState<Array<{ state: string; id: string; chance: number }>>(() => {
-    try {
-      const p = propertyText(enemy?.properties?.powers);
-      if (!p) return [];
-      // If it's a string from old version, try to parse it or keep as is?
-      // For Flare, powers can be multiple lines. In our MapObject properties,
-      // we might have stored it as JSON or a raw string.
-      return JSON.parse(p);
-    } catch {
-      return [];
-    }
-  });
+  const [powers, setPowers] = useState<EnemyPowerEntry[]>(() => (enemy ? enemyPowerEntries(enemy) : []));
   const [script, setScript] = useState<string>(() => propertyText(enemy?.properties?.script));
   const [spawnConditions, setSpawnConditions] = useState<Record<string, string>>(() => Object.fromEntries(SPAWN_CONDITION_KEYS.map((key) => [key, propertyText(enemy?.properties?.[key])])));
 
@@ -393,9 +389,10 @@ const [name, setName] = useState(() => enemy?.name || '');
     if (!open) return;
     const t = setTimeout(() => {
       setName(enemy?.name || '');
-      setRarity((enemy?.properties?.rarity as 'common'|'uncommon'|'rare'|'unique') || 'common');
+      setRarity(normalizeEnemyRarity(enemy?.properties?.rarity) || 'common');
+      setLevel(propertyText(enemy?.properties?.level));
 
-      setCategory(enemy?.category || '');
+      setCategory(enemy ? enemyDefinitionCategories(enemy).join(',') : '');
       setIsHumanoid(enemy?.properties?.humanoid === 'true');
       setIsLifeform(enemy?.properties?.lifeform === 'false' ? false : true);
       setIncludes(includeListFromProp(propertyText(enemy?.properties?.include)));
@@ -494,12 +491,7 @@ const [name, setName] = useState(() => enemy?.name || '');
       setDmgRangedMax(stats.dmg_ranged_max || '');
       setAnimations(propertyText(enemy?.properties?.animations));
 
-      try {
-        const p = propertyText(enemy?.properties?.powers);
-        setPowers(p ? JSON.parse(p) : []);
-      } catch {
-        setPowers([]);
-      }
+      setPowers(enemy ? enemyPowerEntries(enemy) : []);
 
       setPassivePowers(propertyText(enemy?.properties?.passive_powers));
       setCooldown(propertyText(enemy?.properties?.cooldown));
@@ -533,7 +525,7 @@ const [name, setName] = useState(() => enemy?.name || '');
         typeof value === 'boolean' ? value : String(value || '').trim() !== ''
       ));
       const props = enemy?.properties || {};
-      setHeaderMore(filled(enemy?.category, propertyText(props.include), props.humanoid === 'true', props.lifeform === 'false', props.rarity && props.rarity !== 'common'));
+      setHeaderMore(filled(propertyText(props.include), props.humanoid === 'true', props.lifeform === 'false'));
       setLookMore(filled(propertyText(props.tilesetPath), propertyText(props.render_layers), propertyText(props.animation_slots), props.suppress_hp === 'true', propertyText(props.sfx_critdie), propertyText(props.sfx_block), propertyText(props.sfx_levelup), propertyText(props.sfx_lowhp), propertyText(props.gfx), propertyText(props.portraitPath), props.corpse_has_collision === 'true', props.corpse_has_timeout === 'true', props.corpse_render_below === 'true'));
       setCombatMore(filled(stats.mp, stats.accuracy, stats.avoidance, stats.crit, stats.poise, stats.stealth, stats.absorb_min, stats.hp_regen, stats.mp_regen, stats.hp_steal, stats.mp_steal, stats.reflect_chance, stats.return_damage, stats.resist_damage_over_time, stats.resist_slow, stats.resist_stun, stats.resist_knockback, stats.resist_stat_debuff, stats.resist_damage_reflect, stats.resist_hp_steal, stats.resist_mp_steal, stats.dmg_ment_min, stats.xp_gain, propertyText(props.cooldown_hit), propertyText(props.cooldown_los), propertyText(props.power_filter), propertyText(props.passive_powers), propertyText(props.stat_per_level), propertyText(props.stat_per_primary), propertyText(props.xp_scaling), propertyText(props.vulnerable), propertyText(props.stat_points_per_level), propertyText(props.power_points_per_level), propertyText(props.max_points_per_stat), propertyText(props.sfx_step), props.levelup_restore_hp === 'false', props.levelup_restore_mp === 'false', propertyText(props.resting_hp_regen_time), props.caster === 'true', props.summoner === 'true', props.boss === 'true', props.passive === 'true'));
       setBehaviorMore(filled(propertyText(props.flee_duration), propertyText(props.flee_cooldown), propertyText(props.turn_delay), propertyText(props.waypoints), propertyText(props.waypoint_pause), props.facing === 'true', props.flying === 'true', props.intangible === 'true'));
@@ -547,7 +539,7 @@ const [name, setName] = useState(() => enemy?.name || '');
         return pairs.map(([k,v]) => `${k}=${v}`).join('\n');
       });
 
-      setCategory(enemy?.category || '');
+      setCategory(enemy ? enemyDefinitionCategories(enemy).join(',') : '');
       setIncludes(includeListFromProp(propertyText(enemy?.properties?.include)));
 
     }, 0);
@@ -564,6 +556,7 @@ const [name, setName] = useState(() => enemy?.name || '');
     const knownKeys = ENEMY_FORM_KEYS;
 
     if (rarity) newProps.rarity = rarity; else delete newProps.rarity;
+    if (level.trim()) newProps.level = level.trim(); else delete newProps.level;
     const savedIncludes = includes.map((s) => s.trim()).filter(Boolean);
     if (savedIncludes.length) newProps.include = savedIncludes.join('\n'); else delete newProps.include;
 
@@ -648,12 +641,23 @@ const [name, setName] = useState(() => enemy?.name || '');
 
     if (animations) newProps.animations = animations; else delete newProps.animations;
 
+    const categoryList = selectedCategories;
+    if (categoryList.length > 0) {
+      newProps.categories = categoryList.join(',');
+      newProps.category = categoryList[0];
+    } else {
+      delete newProps.categories;
+      delete newProps.category;
+    }
     if (powersList) {
       newProps.powers = powersList;
+      delete newProps.power;
     } else if (powers && powers.length > 0) {
       newProps.powers = JSON.stringify(powers);
+      delete newProps.power;
     } else {
       delete newProps.powers;
+      delete newProps.power;
     }
     if (passivePowers) newProps.passive_powers = passivePowers; else delete newProps.passive_powers;
     if (cooldown) newProps.cooldown = cooldown; else delete newProps.cooldown;
@@ -701,7 +705,7 @@ const [name, setName] = useState(() => enemy?.name || '');
     return {
       ...enemy,
       name,
-      category: category,
+      category: categoryList[0] || '',
       properties: newProps,
     };
   };
@@ -791,6 +795,19 @@ const [name, setName] = useState(() => enemy?.name || '');
     }
     const newProps: Record<string, string> = { ...propertyRecord(updatedBase.properties) };
 
+    if (projectPath) {
+      // A sprite sheet import becomes animations when saved; count it now so
+      // the completeness check does not block the very save that creates it.
+      const validationObject = spriteSheet && tilesetSourcePath && !animations.trim() && !gfx.trim()
+        ? { ...updatedBase, properties: { ...newProps, animations: 'pending' } }
+        : updatedBase;
+      const issues = enemyRequiredIssues(validationObject);
+      if (issues.length > 0) {
+        toast({ title: 'Enemy is incomplete', description: enemyRequiredMessage(issues), variant: 'destructive' });
+        return;
+      }
+    }
+
     const previousPath = propertyText(enemy.properties?.enemyFilename) || propertyText(enemy.properties?.sourcePath);
     if (projectPath && name.trim()) {
       try {
@@ -816,7 +833,6 @@ const [name, setName] = useState(() => enemy?.name || '');
       ...updatedBase,
       properties: newProps,
     };
-
     if (projectPath) {
       if (portraitSourcePath) {
         const portraitRel = await savePortraitAsset(projectPath, portraitSourcePath);
@@ -842,7 +858,7 @@ const [name, setName] = useState(() => enemy?.name || '');
         }
       }
       updated.properties = { ...newProps };
-      const presetIdentity = String(enemy.category || enemy.name || '').trim();
+      const presetIdentity = String(updated.category || enemy.name || '').trim();
       const placements = presetIdentity
         ? await findPresetPlacements(projectPath, 'enemy', presetIdentity)
         : [];
@@ -863,7 +879,7 @@ const [name, setName] = useState(() => enemy?.name || '');
   };
 
   const enemyFormSnapshot = JSON.stringify({
-    name, rarity, category, includes, isHumanoid, isLifeform,
+    name, rarity, level, category, includes, isHumanoid, isLifeform,
     tilesetPath, portraitPath, gfx, renderLayers, animationSlots, suppressHp,
     sfxAttack, sfxHit, sfxDie, sfxCritDie, hp, mp, attack, defense, speed, xp, gold,
     meleeRange, statPerLevel, xpScaling, vulnerable, statPointsPerLevel, powerPointsPerLevel,
@@ -981,6 +997,11 @@ const [name, setName] = useState(() => enemy?.name || '');
   if (!open && !inline) return null;
 
   const inputCls = enemyInputCls;
+  const liveUpdated = buildUpdatedEnemy();
+  const liveValidation = liveUpdated && spriteSheet && tilesetSourcePath && !animations.trim() && !gfx.trim()
+    ? { ...liveUpdated, properties: { ...propertyRecord(liveUpdated.properties), animations: 'pending' } }
+    : liveUpdated;
+  const liveIssues = liveValidation ? enemyRequiredIssues(liveValidation) : [];
   const portraitSrc = portraitPath || null;
 
   const panel = (
@@ -1033,46 +1054,6 @@ const [name, setName] = useState(() => enemy?.name || '');
         </div>
         <p className="text-[11px] leading-snug text-muted-foreground">{summary}</p>
         <MoreToggle open={headerMore} onToggle={() => setHeaderMore((v) => !v)}>
-          <div>
-            <div className="space-y-1">
-              <LabelWithTooltip field="rarity">Rarity</LabelWithTooltip>
-              <Select value={rarity} onValueChange={(v: 'common' | 'uncommon' | 'rare' | 'unique') => setRarity(v)}>
-                <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="common">Common</SelectItem>
-                  <SelectItem value="uncommon">Uncommon</SelectItem>
-                  <SelectItem value="rare">Rare</SelectItem>
-                  <SelectItem value="unique">Unique</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground font-normal flex items-center gap-1">
-              Categories
-            </Label>
-            <div className="flex flex-wrap gap-1.5">
-              {selectedCategories.map((cat) => (
-                <Badge key={cat} variant="secondary" className="pl-2 pr-1 h-6 gap-1 bg-background border-border/50">
-                  {cat}
-                  <Button type="button" variant="ghost" size="icon" onClick={() => toggleCategory(cat)} className="h-auto w-auto p-0 hover:bg-transparent hover:text-red-500 transition-colors" aria-label={`Remove ${cat}`}>
-                    <X className="w-3 h-3" />
-                  </Button>
-                </Badge>
-              ))}
-              {isAddingCategory ? (
-                <div className="flex gap-1.5">
-                  <Input autoFocus value={newCatInput} onChange={(e) => setNewCatInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCategory()} placeholder="Category name" className="h-7 text-xs w-32" />
-                  <Button type="button" size="sm" onClick={addCategory} className="h-7 px-2">Add</Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setIsAddingCategory(false)} className="h-7 px-2"><X className="w-3 h-3" /></Button>
-                </div>
-              ) : (
-                <Button type="button" variant="outline" size="sm" onClick={() => setIsAddingCategory(true)} className="h-7 text-[10px] border-dashed">
-                  <Plus className="w-3 h-3 mr-1" /> Add category
-                </Button>
-              )}
-            </div>
-          </div>
           <div className="space-y-1">
             <Label className="text-xs text-muted-foreground font-normal flex items-center gap-1">
               Shared file
@@ -1124,17 +1105,69 @@ const [name, setName] = useState(() => enemy?.name || '');
         </MoreToggle>
       </section>
 
+      <div
+        role="status"
+        aria-live="polite"
+        className={`sticky top-0 z-10 shrink-0 flex items-start gap-2 border-b px-4 py-2 text-[11px] ${
+          liveIssues.length === 0
+            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+            : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+        }`}
+      >
+        {liveIssues.length === 0 ? (
+          <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+        ) : (
+          <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+        )}
+        <span>
+          {liveIssues.length === 0
+            ? 'Ready to place — all required fields are filled.'
+            : <>Missing: <strong>{enemyRequiredSummary(liveIssues)}</strong></>}
+        </span>
+      </div>
+
       <div className="flex items-start gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-[11px] text-amber-700 dark:text-amber-300">
         <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
         <span>This is the shared enemy preset. Changes here affect every map placement that uses it. Use <strong>Make unique</strong> on a placement to diverge without touching the others.</span>
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 min-h-0 custom-scrollbar">
+        <EnemyEssentialsSection
+          projectPath={projectPath}
+          hasInclude={includes.some((value) => value.trim().length > 0)}
+          rarity={rarity}
+          setRarity={setRarity}
+          level={level}
+          setLevel={setLevel}
+          categories={selectedCategories}
+          toggleCategory={toggleCategory}
+          addCategory={(next) => {
+            if (next && !selectedCategories.includes(next)) setCategory([...selectedCategories, next].join(','));
+          }}
+          placementCategory={selectedCategories[0] || ''}
+          hp={hp}
+          setHp={setHp}
+          powers={powers}
+          setPowers={setPowers}
+          powersList={powersList}
+          setPowersList={setPowersList}
+          combat={isCombat}
+          onCombatChange={(combat) => setCombatFlag(combat ? 'true' : 'false')}
+          animations={animations}
+          setAnimations={setAnimations}
+          tilesetPath={tilesetPath}
+          setTilesetPath={setTilesetPath}
+          gfx={gfx}
+          setGfx={setGfx}
+          portraitPath={portraitPath}
+          setPortraitPath={setPortraitPath}
+          spriteSheet={spriteSheet}
+          onImportSpriteSheet={() => { void openSpriteSheetImport(); }}
+          onImportPortrait={() => { void openPortraitImport(); }}
+          onClearSpriteSheet={() => { setSpriteSheet(''); setTilesetSourcePath(''); }}
+        />
+
         <EnemyLookSection
-    projectPath={projectPath}
-    animations={animations}
-    setAnimations={setAnimations}
-    spriteSheet={spriteSheet}
     sfxAttack={sfxAttack}
     setSfxAttack={setSfxAttack}
     sfxHit={sfxHit}
@@ -1169,11 +1202,6 @@ const [name, setName] = useState(() => enemy?.name || '');
     setCorpseRenderBelow={setCorpseRenderBelow}
     lookMore={lookMore}
     setLookMore={setLookMore}
-    onImportSpriteSheet={() => { void openSpriteSheetImport(); }}
-    combat={isCombat}
-    onCombatChange={(combat) => setCombatFlag(combat ? 'true' : 'false')}
-    onImportPortrait={() => { void openPortraitImport(); }}
-    onClearSpriteSheet={() => { setSpriteSheet(''); setTilesetSourcePath(''); }}
         />
 
         <EditorSection title="Combat">
@@ -1196,10 +1224,6 @@ const [name, setName] = useState(() => enemy?.name || '');
             ))}
           </div>
           <div className="grid grid-cols-4 gap-2">
-            <div className="space-y-1">
-              <LabelWithTooltip field="hp">Health</LabelWithTooltip>
-              <Input type="number" value={hp} onChange={(e) => setHp(e.target.value)} className={inputCls} />
-            </div>
             <div className="space-y-1">
               <LabelWithTooltip field="dmgMeleeMin">Melee min</LabelWithTooltip>
               <Input type="number" value={dmgMeleeMin} onChange={(e) => setDmgMeleeMin(e.target.value)} className={inputCls} />
@@ -1231,76 +1255,6 @@ const [name, setName] = useState(() => enemy?.name || '');
             <div className="space-y-1">
               <LabelWithTooltip field="cooldown">Cooldown</LabelWithTooltip>
               <Input value={cooldown} onChange={(e) => setCooldown(e.target.value)} placeholder="e.g. 1500ms" className={inputCls} />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <LabelWithTooltip field="power" className="text-xs">Powers</LabelWithTooltip>
-              <Button type="button" size="sm" variant="outline" onClick={() => { setPowersList(''); setPowers((prev) => [...prev, { state: 'melee', id: '', chance: 100 }]); }} className="h-7 text-[10px]">
-                <Plus className="w-3 h-3 mr-1" /> Add power
-              </Button>
-            </div>
-            {powersList && powers.length === 0 && (
-              <Input value={powersList} onChange={(e) => setPowersList(e.target.value)} placeholder="power=melee,fireball,100" className={`${inputCls} font-mono`} />
-            )}
-            <div className="space-y-1.5">
-              {powers.map((pow, index) => (
-                <div key={index} className="flex items-center gap-1.5">
-                  <Select value={pow.state} onValueChange={(v) => {
-                    const next = [...powers];
-                    next[index] = { ...next[index], state: v };
-                    setPowersList('');
-                    setPowers(next);
-                  }}>
-                    <SelectTrigger className="h-7 w-28 text-[11px]"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="melee">Melee</SelectItem>
-                      <SelectItem value="ranged">Ranged</SelectItem>
-                      <SelectItem value="beacon">Beacon</SelectItem>
-                      <SelectItem value="on_hit">On hit</SelectItem>
-                      <SelectItem value="on_death">On death</SelectItem>
-                      <SelectItem value="on_half_dead">On half dead</SelectItem>
-                      <SelectItem value="on_join_combat">On join combat</SelectItem>
-                      <SelectItem value="on_debuff">On debuff</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Input placeholder="Power ID" value={pow.id} onChange={(e) => {
-                    const next = [...powers];
-                    next[index] = { ...next[index], id: e.target.value };
-                    setPowersList('');
-                    setPowers(next);
-                  }} className={`${inputCls} flex-1`} />
-                  {powerOptions.length > 0 && (
-                    <ChoicePopover
-                      options={powerOptions}
-                      value={pow.id}
-                      searchLabel="powers"
-                      align="right"
-                      trigger={(open, toggle) => (
-                        <Button type="button" variant="ghost" size="icon" aria-label={`Choose power ${index + 1}`} aria-expanded={open} onClick={toggle} className="h-7 w-7 shrink-0">
-                          <Search className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                      onSelect={(value) => {
-                        const next = [...powers];
-                        next[index] = { ...next[index], id: value };
-                        setPowersList('');
-                        setPowers(next);
-                      }}
-                    />
-                  )}
-                  <Input type="number" aria-label="Power chance" value={pow.chance} onChange={(e) => {
-                    const next = [...powers];
-                    next[index] = { ...next[index], chance: Number(e.target.value) };
-                    setPowersList('');
-                    setPowers(next);
-                  }} className={`${inputCls} w-16 text-center`} />
-                  <span className="text-[10px] text-muted-foreground">%</span>
-                  <Button type="button" variant="ghost" size="icon" aria-label="Remove power" className="h-auto w-auto p-0 text-muted-foreground hover:text-foreground hover:bg-transparent" onClick={() => { setPowersList(''); setPowers((prev) => prev.filter((_, i) => i !== index)); }}>
-                    <X className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              ))}
             </div>
           </div>
           <MoreToggle open={combatMore} onToggle={() => setCombatMore((v) => !v)}>

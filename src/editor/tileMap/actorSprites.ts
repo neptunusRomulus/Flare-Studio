@@ -35,7 +35,6 @@ export type SpriteLayers<TImage = HTMLImageElement> = SpriteLayer<TImage>[];
 /** Flare's direction for south, the one a map pawn faces. */
 export const SOUTH_DIRECTION = 7;
 export const DEFAULT_NPC_LOOK = 'peasant_man1';
-export const DEFAULT_ENEMY_LOOK = 'goblin';
 
 const HERO_PART_FILES: Record<string, string> = {
   feet: 'default_feet',
@@ -355,9 +354,11 @@ export class ActorSpriteLoader<TImage> {
 
     let animationPath = lookPath;
     if (!animationPath) {
-      const defaults = kind === 'npc' ? listing?.npcLooks : listing?.enemyLooks;
-      const wanted = kind === 'npc' ? DEFAULT_NPC_LOOK : DEFAULT_ENEMY_LOOK;
-      const look = defaults?.find((l) => l.key === wanted) ?? defaults?.[0];
+      // Only NPCs get a fallback appearance. An enemy without an assigned
+      // animation must stay blank so the editor never invents a look for it.
+      if (kind === 'enemy') return null;
+      const defaults = listing?.npcLooks;
+      const look = defaults?.find((l) => l.key === DEFAULT_NPC_LOOK) ?? defaults?.[0];
       animationPath = look?.animation ?? null;
     }
     if (!animationPath) return null;

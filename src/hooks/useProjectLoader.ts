@@ -243,11 +243,15 @@ export default function useProjectLoader(params: Params) {
               const prevTab: EditorTab | undefined = tabs.find(t => t.id === activeTabId);
               if (prevTab) {
                 try {
-                  if (prevTab.projectPath) {
+                  const editorIsDirty =
+                    typeof (editor as unknown as { getUnsavedChanges?: () => boolean }).getUnsavedChanges === 'function'
+                      ? (editor as unknown as { getUnsavedChanges: () => boolean }).getUnsavedChanges()
+                      : true;
+                  if (editorIsDirty && prevTab.projectPath) {
                     const editorName = typeof editor.getMapName === 'function' ? editor.getMapName() : undefined;
                     const persistName = resolveSaveMapName(editorName, prevTab.name);
                     await editor.saveProjectData(prevTab.projectPath, persistName ? { mapName: persistName } : undefined);
-                  } else {
+                  } else if (editorIsDirty) {
                     await editor.ensureTilesetsLoaded();
                     const snapshot = await editor.getProjectData();
                     const safeSnapshot = JSON.parse(JSON.stringify(snapshot));
@@ -263,10 +267,11 @@ export default function useProjectLoader(params: Params) {
           setPendingMapConfig(mapConfig);
         }
       } else {
-        void 0;
+        window.alert('Could not open a map from this project. Check that its map files are readable and try again.');
       }
     } catch (error) {
       console.error('Error opening map project:', error);
+      window.alert('Could not open this project. Check that its map files are readable and try again.');
     } finally {
       setIsOpeningProject(false);
     }

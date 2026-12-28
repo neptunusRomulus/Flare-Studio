@@ -1,6 +1,7 @@
 "use strict";
 
 const { isUsableProjectLocation } = require("../src/editor/projectRoot.cjs");
+const { isInsideRootReal } = require("../src/editor/pathGuard.cjs");
 
 /**
  * Project and map IPC: sessions, crash backups, map listing and files, tileset
@@ -496,6 +497,7 @@ ipcMain.handle("create-default-menus", async (_event, projectPath) => {
 ipcMain.handle("open-map-project", async (event, projectPath, mapName) => {
   try {
     rememberProjectRoot(projectPath);
+    if (!isAllowedProjectPath(projectPath)) return null;
     debugLog("=== ELECTRON LOAD DEBUG ===");
     debugLog("Loading project from:", projectPath);
     debugLog("Requested map name:", mapName);
@@ -522,8 +524,7 @@ ipcMain.handle("open-map-project", async (event, projectPath, mapName) => {
           mapFile = rawCandidate;
         } else {
           debugLog("Requested map file not found:", candidate);
-          // Return null instead of falling back to wrong file
-          return null;
+          // Leave mapFile null so a legacy maps/<name>.txt can still be opened.
         }
       }
     } else {
@@ -535,6 +536,66 @@ ipcMain.handle("open-map-project", async (event, projectPath, mapName) => {
             file !== SESSION_FILENAME &&
             file !== "project.json"
         ) || null;
+    }
+
+    // Legacy Flare mods keep their authored maps as maps/<name>.txt and have no
+    // Studio-side root JSON. Return the authored text so the editor can load it
+    // without importing or rewriting the mod's files.
+    if (!mapFile) {
+      const mapsDir = path.join(projectPath, "maps");
+      let legacyFiles = [];
+      try {
+        legacyFiles = fs
+          .readdirSync(mapsDir)
+          .filter((file) => /\.txt$/i.test(file) && file.toLowerCase() !== "spawn.txt")
+          .sort();
+      } catch {
+        legacyFiles = [];
+      }
+      let legacyFile = null;
+      if (mapName && typeof mapName === "string") {
+        const requested = mapName.replace(/\.(txt|json)$/i, "").toLowerCase();
+        const sanitizedRequested = sanitizeMapNameForFilename(mapName).toLowerCase();
+        legacyFile =
+          legacyFiles.find((file) => {
+            const base = file.replace(/\.txt$/i, "").toLowerCase();
+            return base === requested || base === sanitizedRequested;
+          }) || null;
+      } else if (legacyFiles.length > 0) {
+        legacyFile = legacyFiles[0];
+      }
+      if (legacyFile) {
+        const legacyPath = path.join(mapsDir, legacyFile);
+        if (!isInsideRootReal(projectPath, legacyPath)) {
+          debugLog("Skipping legacy map outside project root:", legacyPath);
+          return null;
+        }
+        const legacyText = fs.readFileSync(legacyPath, "utf8");
+        const imported = flareAdapter.importMapText(legacyText);
+        const legacyWidth = Number(imported?.width) || 1;
+        const legacyHeight = Number(imported?.height) || 1;
+        if (
+          !Number.isFinite(legacyWidth) ||
+          !Number.isFinite(legacyHeight) ||
+          legacyWidth < 1 ||
+          legacyHeight < 1 ||
+          legacyWidth > 4096 ||
+          legacyHeight > 4096 ||
+          legacyWidth * legacyHeight > 1024 * 1024
+        ) {
+          debugLog("Refusing oversized legacy map:", legacyPath, legacyWidth, legacyHeight);
+          return null;
+        }
+        debugLog("Loading legacy map text file:", legacyPath);
+        return {
+          name: legacyFile.replace(/\.txt$/i, ""),
+          width: legacyWidth,
+          height: legacyHeight,
+          heroX: imported?.heroX,
+          heroY: imported?.heroY,
+          flareMapText: legacyText,
+        };
+      }
     }
 
     if (mapFile) {

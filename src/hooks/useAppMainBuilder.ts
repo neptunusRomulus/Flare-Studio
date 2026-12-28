@@ -235,15 +235,21 @@ export default function useAppMainBuilder() {
     const tab = (tabs as Array<{ id: string; name: string; tabType?: 'map' | 'enemy'; projectPath?: string | null }>).find((entry) => entry.id === tabId);
     if (!tab) return;
     if (tab.tabType !== 'enemy' && tab.id === activeTabId && editor && tab.projectPath) {
-      try {
-        await editor.ensureTilesetsLoaded();
-      } catch (err) {
-        console.warn('Failed to ensure tilesets loaded before closing a tab:', err);
+      const editorIsDirty =
+        typeof (editor as unknown as { getUnsavedChanges?: () => boolean }).getUnsavedChanges === 'function'
+          ? (editor as unknown as { getUnsavedChanges: () => boolean }).getUnsavedChanges()
+          : true;
+      if (editorIsDirty) {
+        try {
+          await editor.ensureTilesetsLoaded();
+        } catch (err) {
+          console.warn('Failed to ensure tilesets loaded before closing a tab:', err);
+        }
+        const editorName = typeof editor.getMapName === 'function' ? editor.getMapName() : undefined;
+        const persistName = resolveSaveMapName(editorName, tab.name);
+        const saved = await editor.saveProjectData(tab.projectPath, persistName ? { mapName: persistName } : undefined);
+        if (saved === false) return;
       }
-      const editorName = typeof editor.getMapName === 'function' ? editor.getMapName() : undefined;
-      const persistName = resolveSaveMapName(editorName, tab.name);
-      const saved = await editor.saveProjectData(tab.projectPath, persistName ? { mapName: persistName } : undefined);
-      if (saved === false) return;
     }
     closeEditorTab(tabId);
   }, [activeTabId, closeEditorTab, editor, tabs]);
@@ -323,8 +329,27 @@ export default function useAppMainBuilder() {
 
         newEditor.setMapSize((pending as EditorProjectData).width ?? 20, (pending as EditorProjectData).height ?? 15);
 
+        const pendingData = pending as EditorProjectData;
         try {
-          newEditor.loadProjectData(pending as EditorProjectData);
+          if (pendingData.flareMapText) {
+            // A legacy Flare mod has authored maps/*.txt and no Studio root JSON.
+            newEditor.loadFlareMapTxt(pendingData.flareMapText);
+            if (currentProjectPath) {
+              try {
+                await newEditor.restoreImportedLayerTilesets(currentProjectPath);
+              } catch (tilesetErr) {
+                console.warn('Failed to restore tilesets for legacy map:', tilesetErr);
+              }
+              try {
+                await newEditor.applyPresetRegistry?.(currentProjectPath);
+              } catch (presetErr) {
+                console.warn('Failed to apply preset registry for legacy map:', presetErr);
+              }
+            }
+            if (pendingData.name) newEditor.setMapName(pendingData.name);
+          } else {
+            newEditor.loadProjectData(pendingData);
+          }
         } catch (err) {
           console.warn('Failed to load project data into new editor:', err);
         }

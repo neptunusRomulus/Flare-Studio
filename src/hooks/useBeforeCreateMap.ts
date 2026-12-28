@@ -24,10 +24,16 @@ export default function useBeforeCreateMap(args: {
       const safeSnapshot = JSON.parse(JSON.stringify(snapshot));
       setTabs((prev) => prev.map(t => t.id === activeTabId ? { ...t, config: safeSnapshot } : t));
       if (currentProjectPath) {
-        const activeTab = (tabs ?? []).find((t) => t.id === activeTabId);
-        const editorName = typeof editor.getMapName === 'function' ? editor.getMapName() : undefined;
-        const persistName = resolveSaveMapName(editorName, activeTab?.name);
-        await editor.saveProjectData(currentProjectPath, persistName ? { mapName: persistName } : undefined);
+        const editorIsDirty =
+          typeof (editor as unknown as { getUnsavedChanges?: () => boolean }).getUnsavedChanges === 'function'
+            ? (editor as unknown as { getUnsavedChanges: () => boolean }).getUnsavedChanges()
+            : true;
+        if (editorIsDirty) {
+          const activeTab = (tabs ?? []).find((t) => t.id === activeTabId);
+          const editorName = typeof editor.getMapName === 'function' ? editor.getMapName() : undefined;
+          const persistName = resolveSaveMapName(editorName, activeTab?.name);
+          await editor.saveProjectData(currentProjectPath, persistName ? { mapName: persistName } : undefined);
+        }
       }
     } catch (err) {
       console.warn('Failed to snapshot current tab before creating a new map:', err);

@@ -240,6 +240,8 @@ export interface EditorProjectData {
   name?: string;
   width?: number;
   height?: number;
+  /** Raw Flare map text for projects whose authored maps are still maps/*.txt. */
+  flareMapText?: string;
   tileSize?: number;
   tileHeight?: number;
   orientation?: 'isometric' | 'orthogonal';
@@ -4311,8 +4313,17 @@ export class TileMapEditor {
       enemies?: Array<Record<string, string>>;
       npcs?: Array<Record<string, string>>;
     };
-    const width = Math.max(1, Number(map.width) || 1);
-    const height = Math.max(1, Number(map.height) || 1);
+    const width = Math.max(1, Math.floor(Number(map.width) || 1));
+    const height = Math.max(1, Math.floor(Number(map.height) || 1));
+    if (
+      !Number.isFinite(width) ||
+      !Number.isFinite(height) ||
+      width > 4096 ||
+      height > 4096 ||
+      width * height > 1024 * 1024
+    ) {
+      throw new Error(`Map dimensions ${width}x${height} exceed the supported limit.`);
+    }
     this.resizeMap(width, height);
     if (map.title) this.setMapName(map.title);
     this.mapMusic = typeof map.music === 'string' ? map.music : '';

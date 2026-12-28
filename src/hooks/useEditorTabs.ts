@@ -100,7 +100,13 @@ const useEditorTabs = ({
 
         const editorName = typeof editor.getMapName === 'function' ? editor.getMapName() : undefined;
         const persistName = resolveSaveMapName(editorName, prevTab.name);
-        if (prevTab.projectPath) {
+        const editorIsDirty =
+          typeof (editor as unknown as { getUnsavedChanges?: () => boolean }).getUnsavedChanges === 'function'
+            ? (editor as unknown as { getUnsavedChanges: () => boolean }).getUnsavedChanges()
+            : true;
+        if (!editorIsDirty) {
+          persistOk = true;
+        } else if (prevTab.projectPath) {
           const saved = await editor.saveProjectData(prevTab.projectPath, persistName ? { mapName: persistName } : undefined);
           if (saved !== false) {
             const exported = await exportFlareTextFiles(editor, prevTab.projectPath);
@@ -196,18 +202,41 @@ const useEditorTabs = ({
             // Load from disk file directly
             const mapData = await window.electronAPI?.openMapProject?.(nextTab.projectPath, nextTab.name);
             if (mapData) {
-              const loaded = await switchToTabHelpersRef.current.loadProjectData(editor, mapData);
-              if (loaded) {
-                // Keep mapConfig state in sync with the newly-loaded tab so that
-                // handleMapResize / MapSettingsDialog always operate on the correct map.
-                const loadedName = (mapData as { name?: string }).name?.trim() || nextTab.name;
-                const loadedWidth = typeof (mapData as { width?: number }).width === 'number' ? (mapData as { width: number }).width : 20;
-                const loadedHeight = typeof (mapData as { height?: number }).height === 'number' ? (mapData as { height: number }).height : 15;
-                syncMapConfigForTab?.(loadedName, loadedWidth, loadedHeight);
+              if (mapData.flareMapText) {
+                // Authored maps/*.txt files load from text rather than Studio JSON.
+                editor.loadFlareMapTxt(mapData.flareMapText);
+                try {
+                  await editor.restoreImportedLayerTilesets?.(nextTab.projectPath);
+                } catch (tilesetErr) {
+                  console.warn('Failed to restore tilesets for legacy map:', tilesetErr);
+                }
+                try {
+                  await editor.applyPresetRegistry?.(nextTab.projectPath);
+                } catch (presetErr) {
+                  console.warn('Failed to apply preset registry for legacy map:', presetErr);
+                }
+                if (typeof editor.setMapName === 'function') editor.setMapName(nextTab.name);
+                const width = typeof editor.getMapWidth === 'function' ? editor.getMapWidth() : 20;
+                const height = typeof editor.getMapHeight === 'function' ? editor.getMapHeight() : 15;
+                syncMapConfigForTab?.(nextTab.name, width, height);
                 switchToTabHelpersRef.current.setupAutoSave(editor);
                 switchToTabHelpersRef.current.updateLayersList();
                 switchToTabHelpersRef.current.syncMapObjects();
                 try { switchToTabHelpersRef.current.setTabTick?.(); } catch (e) { void e; }
+              } else {
+                const loaded = await switchToTabHelpersRef.current.loadProjectData(editor, mapData);
+                if (loaded) {
+                  // Keep mapConfig state in sync with the newly-loaded tab so that
+                  // handleMapResize / MapSettingsDialog always operate on the correct map.
+                  const loadedName = (mapData as { name?: string }).name?.trim() || nextTab.name;
+                  const loadedWidth = typeof (mapData as { width?: number }).width === 'number' ? (mapData as { width: number }).width : 20;
+                  const loadedHeight = typeof (mapData as { height?: number }).height === 'number' ? (mapData as { height: number }).height : 15;
+                  syncMapConfigForTab?.(loadedName, loadedWidth, loadedHeight);
+                  switchToTabHelpersRef.current.setupAutoSave(editor);
+                  switchToTabHelpersRef.current.updateLayersList();
+                  switchToTabHelpersRef.current.syncMapObjects();
+                  try { switchToTabHelpersRef.current.setTabTick?.(); } catch (e) { void e; }
+                }
               }
             } else {
               // File not found for this tab. Update the editor's map name so that any

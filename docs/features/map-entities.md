@@ -15,6 +15,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [ ] Creating a new map in a project keeps the project's loaded slots (tilesets, detected tiles, brushes) but
   starts with blank painting.
 - [ ] After a renderer reload (Ctrl+R) Studio reopens the last project with its map tabs and active map.
+- [ ] Opening a legacy Flare mod whose maps are authored as `maps/*.txt` lists and opens those maps without
+  creating Studio root JSON maps first.
 
 - [ ] A placed NPC, enemy or the hero draws its Flare animation sprite on the map when its look resolves; an
   unresolved look keeps the role marker (pink diamond for an NPC/enemy, orange diamond for the hero).
@@ -118,6 +120,12 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   each extra layer's tabs (`restoreImportedLayerTilesets` in `src/editor/TileMapEditor.ts`), so extra layers
   such as `snowtop` or `bridge` are paintable. A save before the images finish loading still keeps the
   original `[tilesets]` header.
+- Legacy mods whose maps are still authored `maps/*.txt` open directly: when no Studio root JSON exists,
+  `open-map-project` returns the authored text and the loader/tab switch call `loadFlareMapTxt` instead of
+  creating a root JSON map first. The normal one-time project migration still runs if the project has not
+  been migrated yet. Unchanged tabs no longer rewrite project files merely because they are switched or
+  closed. Tileset images referenced outside the mod (for example a sibling `tiled/tilesheets` folder) remain
+  outside the project read allowlist and are a known rendering limitation.
 - Background and Object still share their palette slots as a Studio convenience (see Tileset slots); that is
   UI-only and not an engine requirement.
 

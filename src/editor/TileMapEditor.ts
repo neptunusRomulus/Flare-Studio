@@ -146,6 +146,8 @@ import {
   drawStampPreview,
   drawTile,
   drawTiles,
+  isGroundCacheCrisp,
+  shouldUseGroundCache,
   type RenderDrawHost,
 } from './tileMap/renderDraw';
 import {
@@ -1531,6 +1533,17 @@ export class TileMapEditor {
 
   private isInteractionSettled(): boolean {
     return this.interactionSettled;
+  }
+
+  // Lets the overlay pass decide whether to stroke the live grid. The grid is
+  // baked into the ground cache when the cache is crisp, so it is skipped then.
+  // When the cache is downscaled (no grid baked) we stroke a crisp live grid on
+  // top only after the interaction settles; during the interaction the grid is
+  // hidden so the per-frame stroke never runs at far zoom.
+  private shouldDrawLiveGrid(): boolean {
+    if (!shouldUseGroundCache(this as unknown as RenderDrawHost)) return true;
+    if (isGroundCacheCrisp(this as unknown as RenderDrawHost)) return false;
+    return this.isInteractionSettled();
   }
 
   private markInteractionActive(): void {

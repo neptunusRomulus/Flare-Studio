@@ -3,11 +3,12 @@ import { COLLISION_LAYER_TYPE } from './constants';
 import { drawEventBadge } from './renderDraw';
 import { MAP_TARGET_CURSOR } from '@/components/mapTargets';
 import { collisionOverlayStyle } from '@/editor/collisionValues';
+import { drawGridDiamonds } from './gridRender';
 import type { VisibleMapBounds } from './viewportBounds';
 
-// Level-of-detail thresholds: below these on-screen tile widths the grid and
-// collision overlay are skipped (they become noise and cost O(area) paths).
-const GRID_LOD_MIN_TILE_PX = 8;
+// Level-of-detail threshold: below this on-screen tile width the collision
+// overlay is skipped (it becomes noise and costs O(area) paths). The grid's
+// own threshold lives in gridRender.ts.
 const COLLISION_OVERLAY_LOD_MIN_TILE_PX = 4;
 
 export interface RenderOverlaysHost {
@@ -43,6 +44,7 @@ export interface RenderOverlaysHost {
   hoverY: number;
   isDarkMode: boolean;
   isDrawingShape: boolean;
+  shouldDrawLiveGrid?(): boolean;
   isSelecting: boolean;
   mapCanvas: HTMLCanvasElement;
   mapHeight: number;
@@ -68,8 +70,12 @@ export function draw(host: RenderOverlaysHost): void {
   // Apply zoom and pan transformations to the drawing context
   // Note: We don't apply transformations here since they're already applied in mapToScreen()
   
-  // Draw grid
-  host.drawGrid();
+  // Draw grid (baked into the ground cache when it is crisp, so skip the live
+  // per-cell stroke there; still stroked crisp on top of a downscaled cache
+  // once the interaction settles).
+  if (host.shouldDrawLiveGrid?.() ?? true) {
+    host.drawGrid();
+  }
   
   // Draw tiles
   host.drawTiles();
@@ -227,38 +233,7 @@ const destY = groundY - scaledTileY;
 }
 
 export function drawGrid(host: RenderOverlaysHost): void {
-  // When zoomed far out each cell is a couple of pixels; the grid becomes dense
-  // noise and the per-cell path cost is pure waste, so hide it below a threshold.
-  if (host.tileSizeX * host.zoom < GRID_LOD_MIN_TILE_PX) return;
-
-  // Use different grid colors based on dark mode
-  host.ctx.strokeStyle = host.isDarkMode ? '#666' : '#999';
-  host.ctx.lineWidth = Math.max(1, Math.min(3, 2 / host.zoom)); // Make lines more visible
-  host.ctx.globalAlpha = 0.8; // Slightly transparent
-
-  const bounds = host.getVisibleMapBounds?.(2);
-  const minY = bounds ? Math.max(0, bounds.minY) : 0;
-  const maxY = bounds ? Math.min(host.mapHeight - 1, bounds.maxY) : host.mapHeight - 1;
-  const minX = bounds ? Math.max(0, bounds.minX) : 0;
-  const maxX = bounds ? Math.min(host.mapWidth - 1, bounds.maxX) : host.mapWidth - 1;
-  const halfTileX = (host.tileSizeX / 2) * host.zoom;
-  const halfTileY = (host.tileSizeY / 2) * host.zoom;
-
-  // One path for the whole visible grid instead of beginPath/stroke per cell.
-  host.ctx.beginPath();
-  for (let mapY = minY; mapY <= maxY; mapY++) {
-    for (let mapX = minX; mapX <= maxX; mapX++) {
-      const screenPos = host.mapToScreen(mapX, mapY);
-      host.ctx.moveTo(screenPos.x, screenPos.y - halfTileY);
-      host.ctx.lineTo(screenPos.x + halfTileX, screenPos.y);
-      host.ctx.lineTo(screenPos.x, screenPos.y + halfTileY);
-      host.ctx.lineTo(screenPos.x - halfTileX, screenPos.y);
-      host.ctx.closePath();
-    }
-  }
-  host.ctx.stroke();
-
-  host.ctx.globalAlpha = 1; // Reset alpha
+  drawGridDiamonds(host.ctx, host);
 }
 
 export function drawHover(host: RenderOverlaysHost): void {

@@ -4,6 +4,7 @@ import { COLLISION_LAYER_TYPE } from './constants';
 import { collisionMinimapKind } from '@/editor/collisionValues';
 import { tileDrawTopLeft } from '../tilesetDef';
 import { drawSpriteLayers, type SpriteLayers } from './actorSprites';
+import { drawGridDiamonds } from './gridRender';
 import type { VisibleMapBounds } from './viewportBounds';
 
 export interface RenderDrawHost {
@@ -301,6 +302,50 @@ function partitionFlatLayers(
   return { below, above };
 }
 
+function queueEntities(host: RenderDrawHost, objectQueue: ObjectQueueEntry[]): void {
+  const bounds = host.getVisibleMapBounds?.(12) ?? null;
+  const isVisible = (x: number, y: number) =>
+    !bounds || (x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY);
+
+  for (const object of host.objects) {
+    if (!host.actorUsesPlaceholder(object)) continue;
+    if (!isVisible(object.x, object.y)) continue;
+    const actorLayerType = host.getActorLayerType(object);
+    if (!actorLayerType) continue;
+    objectQueue.push({
+      sortKey: object.x + object.y,
+      draw: () => {
+        host.ctx.globalAlpha = 1.0;
+        host.drawActorPlaceholder(object, actorLayerType);
+      },
+    });
+  }
+
+  const eventLayer = host.tileLayers.find(l => l.type === 'event');
+  if (!eventLayer || eventLayer.visible) {
+    const events = host.objects.filter(obj => obj.type === 'event' && obj.x >= 0 && obj.y >= 0 && isVisible(obj.x, obj.y));
+    for (const event of events) {
+      objectQueue.push({
+        sortKey: event.x + event.y,
+        draw: () => {
+          host.ctx.save();
+          host.ctx.globalAlpha = eventLayer && eventLayer.transparency != null ? eventLayer.transparency : 1.0;
+          host.drawEventPlaceholder(event);
+          host.ctx.restore();
+        },
+      });
+    }
+  }
+
+  objectQueue.push({
+    sortKey: host.heroX + host.heroY,
+    draw: () => {
+      host.ctx.globalAlpha = 1.0;
+      drawHeroPosition(host);
+    },
+  });
+}
+
 function drawObjectPass(
   host: RenderDrawHost,
   orderedLayers: TileLayer[],
@@ -317,60 +362,31 @@ function drawObjectPass(
     if (isPseudoObjectLayer(layer)) collectObjectLayer(host, layer, objectQueue);
   }
 
-  let entitiesQueued = false;
-  const queueEntities = () => {
-    if (entitiesQueued) return;
-    entitiesQueued = true;
-    const bounds = host.getVisibleMapBounds?.(12) ?? null;
-    const isVisible = (x: number, y: number) =>
-      !bounds || (x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY);
-
-    for (const object of host.objects) {
-      if (!host.actorUsesPlaceholder(object)) continue;
-      if (!isVisible(object.x, object.y)) continue;
-      const actorLayerType = host.getActorLayerType(object);
-      if (!actorLayerType) continue;
-      objectQueue.push({
-        sortKey: object.x + object.y,
-        draw: () => {
-          host.ctx.globalAlpha = 1.0;
-          host.drawActorPlaceholder(object, actorLayerType);
-        },
-      });
-    }
-
-    const eventLayer = host.tileLayers.find(l => l.type === 'event');
-    if (!eventLayer || eventLayer.visible) {
-      const events = host.objects.filter(obj => obj.type === 'event' && obj.x >= 0 && obj.y >= 0 && isVisible(obj.x, obj.y));
-      for (const event of events) {
-        objectQueue.push({
-          sortKey: event.x + event.y,
-          draw: () => {
-            host.ctx.save();
-            host.ctx.globalAlpha = eventLayer && eventLayer.transparency != null ? eventLayer.transparency : 1.0;
-            host.drawEventPlaceholder(event);
-            host.ctx.restore();
-          },
-        });
-      }
-    }
-
-    objectQueue.push({
-      sortKey: host.heroX + host.heroY,
-      draw: () => {
-        host.ctx.globalAlpha = 1.0;
-        drawHeroPosition(host);
-      },
-    });
-  };
-
   if (orderedLayers.length > 0 && objectIndex >= 0) {
     const objectLayer = orderedLayers[objectIndex];
     if (objectLayer.type !== COLLISION_LAYER_TYPE && objectLayer.visible) {
       collectObjectLayer(host, objectLayer, objectQueue);
     }
   }
-  queueEntities();
+  queueEntities(host, objectQueue);
+  objectQueue.sort((a, b) => a.sortKey - b.sortKey);
+  for (const entry of objectQueue) {
+    host.ctx.globalAlpha = 1.0;
+    entry.draw();
+  }
+  host.ctx.globalAlpha = 1.0;
+  drawEventCountBadges(host);
+}
+
+// Far-zoom live pass: actors, events, the hero and the event-count badges only.
+// Object-layer tiles/sprites/instances are baked into the ground cache, so the
+// live pass no longer re-draws them every frame. As a far-zoom LOD tradeoff the
+// live markers composite above the static object tiles instead of interleaving
+// with them by depth (the markers are a few pixels at this zoom); at normal
+// zoom the cache is off and the full depth sort is preserved.
+function drawLiveObjectPass(host: RenderDrawHost): void {
+  const objectQueue: ObjectQueueEntry[] = [];
+  queueEntities(host, objectQueue);
   objectQueue.sort((a, b) => a.sortKey - b.sortKey);
   for (const entry of objectQueue) {
     host.ctx.globalAlpha = 1.0;
@@ -385,15 +401,21 @@ function drawObjectPass(
 //
 // At low zoom the whole map fits on screen, so viewport culling returns every
 // cell and re-drawing each tile each frame is O(map area). We pre-render the
-// flat ground layers (pre-object and post-object) into offscreen canvases at
-// the settled zoom and blit them with the pan offset, so panning is a single
-// drawImage. The object layer, sprites, hover/selection/previews and event
-// markers stay on the live pass so editing stays interactive. While the wheel
-// is still zooming we scale the previous canvas (soft) and re-render crisp once
-// the interaction settles.
+// flat ground layers (pre-object and post-object), the grid, and the object
+// layer's static content into three offscreen canvases at the settled zoom and
+// blit them with the pan offset, so panning is a handful of drawImage calls.
+// Actors, events, the hero, hover/selection/previews and event markers stay on
+// the live pass so editing stays interactive. While the wheel is still zooming
+// we scale the previous canvases (soft) and re-render crisp once the
+// interaction settles.
 // ---------------------------------------------------------------------------
 const GROUND_CACHE_MAX_DIMENSION = 4096;
 const GROUND_CACHE_PAD_FACTOR = 4;
+// Highest acceptable downscale factor for the coarse full-map cache. When the
+// map is too large to cache crisp at the current zoom, we render the cache at a
+// capped zoom (see computeCoarseCacheZoom) and scale it up on blit. Beyond this
+// factor the blur outweighs the speedup, so the per-cell path takes over.
+const GROUND_CACHE_BLUR_LIMIT = 4;
 
 interface GroundCacheCanvas {
   canvas: HTMLCanvasElement | null;
@@ -402,6 +424,7 @@ interface GroundCacheCanvas {
 
 interface GroundCache {
   below: GroundCacheCanvas;
+  object: GroundCacheCanvas;
   above: GroundCacheCanvas;
   version: number;
   zoom: number;
@@ -453,13 +476,40 @@ function computeGroundCacheGeometry(
   };
 }
 
-function shouldUseGroundCache(host: RenderDrawHost): boolean {
+// The zoom at which the full map (plus padding) fits inside the cache budget.
+// Rendering the coarse cache at this zoom keeps the bitmap under
+// GROUND_CACHE_MAX_DIMENSION while bounding the on-screen blur.
+function computeFitCacheZoom(host: RenderDrawHost): number {
+  const geo = computeGroundCacheGeometry(host, 1);
+  const fitX = GROUND_CACHE_MAX_DIMENSION / geo.width;
+  const fitY = GROUND_CACHE_MAX_DIMENSION / geo.height;
+  return Math.min(fitX, fitY);
+}
+
+// The resolution we render the coarse cache at: the current zoom when the map
+// fits crisp, otherwise the zoom at which it fits (downscaled). Blitting scales
+// the bitmap back up by `host.zoom / coarseZoom`.
+function computeCoarseCacheZoom(host: RenderDrawHost): number {
+  const fit = computeFitCacheZoom(host);
+  return Math.min(host.zoom, fit);
+}
+
+export function shouldUseGroundCache(host: RenderDrawHost): boolean {
   if (!isGroundCacheCapable()) return false;
   if (!host.mapCanvas || !host.ctx || typeof host.ctx.drawImage !== 'function') return false;
   if (host.mapWidth <= 0 || host.mapHeight <= 0) return false;
   if (!Number.isFinite(host.zoom) || host.zoom <= 0) return false;
-  const geo = computeGroundCacheGeometry(host, host.zoom);
-  return geo.width <= GROUND_CACHE_MAX_DIMENSION && geo.height <= GROUND_CACHE_MAX_DIMENSION;
+  // Use the cache while the current zoom is no more than BLUR_LIMIT times the
+  // crisp-fit zoom. Above that, few enough tiles are on screen that the
+  // per-cell path is cheaper and sharper.
+  const fit = computeFitCacheZoom(host);
+  return host.zoom <= fit * GROUND_CACHE_BLUR_LIMIT;
+}
+
+// True when the coarse cache is rendered at the true zoom (grid baked in and
+// crisp); false when it is downscaled and scaled up on blit.
+export function isGroundCacheCrisp(host: RenderDrawHost): boolean {
+  return shouldUseGroundCache(host) && Math.abs(computeCoarseCacheZoom(host) - host.zoom) < 1e-6;
 }
 
 function makeGroundCacheHost(
@@ -503,6 +553,7 @@ function getOrCreateGroundCache(host: RenderDrawHost): GroundCache {
   if (!cache) {
     cache = {
       below: { canvas: null, ctx: null },
+      object: { canvas: null, ctx: null },
       above: { canvas: null, ctx: null },
       version: -1,
       zoom: -1,
@@ -518,23 +569,46 @@ function renderGroundCache(
   host: RenderDrawHost,
   cache: GroundCache,
   below: TileLayer[],
+  objectLayers: TileLayer[],
   above: TileLayer[],
 ): void {
-  const geo = computeGroundCacheGeometry(host, host.zoom);
+  const coarseZoom = computeCoarseCacheZoom(host);
+  const crisp = Math.abs(coarseZoom - host.zoom) < 1e-6;
+  const geo = computeGroundCacheGeometry(host, coarseZoom);
   cache.version = host.getContentVersion?.() ?? -1;
-  cache.zoom = host.zoom;
+  cache.zoom = coarseZoom;
   cache.worldMinX = geo.worldMinX;
   cache.worldMinY = geo.worldMinY;
 
   ensureGroundCacheCanvas(cache.below, geo.width, geo.height);
+  ensureGroundCacheCanvas(cache.object, geo.width, geo.height);
   ensureGroundCacheCanvas(cache.above, geo.width, geo.height);
 
   if (cache.below.ctx) {
-    const belowHost = makeGroundCacheHost(host, cache.below.ctx, host.zoom, geo.worldMinX, geo.worldMinY);
+    const belowHost = makeGroundCacheHost(host, cache.below.ctx, coarseZoom, geo.worldMinX, geo.worldMinY);
+    // The grid sits under the ground tiles; bake it into the same bitmap so it
+    // is never re-stroked per frame at far zoom. Only bake when the cache is at
+    // the true zoom — a downscaled bake would blow the 1px lines up into fat
+    // stripes on blit, so it is hidden instead in that range.
+    if (crisp) drawGridDiamonds(cache.below.ctx, belowHost);
     for (const layer of below) drawFlatLayer(belowHost, layer);
   }
+  if (cache.object.ctx) {
+    const objectHost = makeGroundCacheHost(host, cache.object.ctx, coarseZoom, geo.worldMinX, geo.worldMinY);
+    // Object-layer tiles, placed sprites and instances are static content; bake
+    // them in depth order. Actors, events, the hero, hover/selection and
+    // previews stay on the live pass so editing stays interactive.
+    const queue: ObjectQueueEntry[] = [];
+    for (const layer of objectLayers) collectObjectLayer(objectHost, layer, queue);
+    queue.sort((a, b) => a.sortKey - b.sortKey);
+    for (const entry of queue) {
+      objectHost.ctx.globalAlpha = 1.0;
+      entry.draw();
+    }
+    objectHost.ctx.globalAlpha = 1.0;
+  }
   if (cache.above.ctx) {
-    const aboveHost = makeGroundCacheHost(host, cache.above.ctx, host.zoom, geo.worldMinX, geo.worldMinY);
+    const aboveHost = makeGroundCacheHost(host, cache.above.ctx, coarseZoom, geo.worldMinX, geo.worldMinY);
     for (const layer of above) drawFlatLayer(aboveHost, layer);
   }
 }
@@ -543,14 +617,16 @@ function renderGroundCacheIfNeeded(
   host: RenderDrawHost,
   cache: GroundCache,
   below: TileLayer[],
+  objectLayers: TileLayer[],
   above: TileLayer[],
 ): void {
   const version = host.getContentVersion?.() ?? -1;
-  const zoomChanged = Math.abs(cache.zoom - host.zoom) > 1e-6;
+  const coarseZoom = computeCoarseCacheZoom(host);
+  const zoomChanged = Math.abs(cache.zoom - coarseZoom) > 1e-6;
   const settled = host.isInteractionSettled?.() ?? true;
-  const needsBuild = cache.below.canvas === null || cache.above.canvas === null;
+  const needsBuild = cache.below.canvas === null || cache.object.canvas === null || cache.above.canvas === null;
   if (cache.version !== version || (zoomChanged && settled) || needsBuild) {
-    renderGroundCache(host, cache, below, above);
+    renderGroundCache(host, cache, below, objectLayers, above);
   }
 }
 
@@ -585,17 +661,31 @@ export function drawTiles(host: RenderDrawHost): void {
 
   const { below, above } = partitionFlatLayers(host, orderedLayers, objectIndex, isPseudoObjectLayer);
 
+  // Layers whose tiles belong to the object depth pass: pseudo-object layers
+  // (npc/enemy/event) plus the object layer itself.
+  const objectLayers: TileLayer[] = [];
+  for (const layer of orderedLayers) {
+    if (!layer.visible) continue;
+    if (layer.type === COLLISION_LAYER_TYPE) continue;
+    if (isPseudoObjectLayer(layer) || layer === orderedLayers[objectIndex]) objectLayers.push(layer);
+  }
+
   const useGroundCache = shouldUseGroundCache(host);
   let groundCache: GroundCache | null = null;
   if (useGroundCache) {
     groundCache = getOrCreateGroundCache(host);
-    renderGroundCacheIfNeeded(host, groundCache, below, above);
+    renderGroundCacheIfNeeded(host, groundCache, below, objectLayers, above);
     blitGroundCache(host, groundCache, groundCache.below);
+    blitGroundCache(host, groundCache, groundCache.object);
   } else {
     for (const layer of below) drawFlatLayer(host, layer);
   }
 
-  drawObjectPass(host, orderedLayers, objectIndex, isPseudoObjectLayer);
+  if (useGroundCache) {
+    drawLiveObjectPass(host);
+  } else {
+    drawObjectPass(host, orderedLayers, objectIndex, isPseudoObjectLayer);
+  }
 
   if (useGroundCache && groundCache) {
     blitGroundCache(host, groundCache, groundCache.above);

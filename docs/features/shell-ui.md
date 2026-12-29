@@ -19,10 +19,10 @@ implementation detail. Verify against `src/` before trusting a line here — the
   is a no-op, so the project never gets an empty `untitled_map.json` or `maps/untitled_map.txt` — including after
   Play Current Map or closing the app.
 - [ ] On a large map, pan/zoom redraws only the visible cell range, the tile grid strokes as one path, and the
-  minimap reuses its offscreen cache until map content or minimap settings change. At far zoom-out the ground
-  layers blit a cached bitmap (sharp again after the interaction settles), and the grid/collision overlay drop out
-  below a per-tile pixel threshold. Plain pointer movement does not re-render React state unless the Ctrl tooltip
-  or minimap hover cell actually changes.
+  minimap reuses its offscreen cache until map content or minimap settings change. At far zoom-out the grid, the
+  flat ground layers and the object layer's static content blit cached bitmaps (sharp again after the interaction
+  settles), and the collision overlay drops out below a per-tile pixel threshold. Plain pointer movement does not
+  re-render React state unless the Ctrl tooltip or minimap hover cell actually changes.
 
 ## Right rail and palette card
 
@@ -81,14 +81,19 @@ implementation detail. Verify against `src/` before trusting a line here — the
   layer, tab, selection-key or object mutation so the cache invalidates. When adding a new minimap content input,
   include it in `minimapContentCacheKey` / `minimapContentSignature` in `src/editor/tileMap/renderDraw.ts`.
 
-- `drawTiles` pre-renders the flat ground layers (below and above the object layer) into two offscreen canvases
-  keyed by `TileMapEditor.getContentVersion()`. When the map is zoomed far out (whole map on screen) it blits the
-  cache with the pan offset — one `drawImage` instead of a draw per cell — while the object layer, placed sprites,
-  hover/selection/previews, actors and event badges stay live. While zooming it scales the previous bitmap (soft)
-  and re-renders crisp once the interaction is idle (~120 ms via `TileMapEditor.markInteractionActive`). The cache
-  is only used when the world bitmap fits under `GROUND_CACHE_MAX_DIMENSION` (4096 px); otherwise it falls back to
-  per-cell culling. Below a few pixels per tile the grid and collision overlay are skipped (`GRID_LOD_MIN_TILE_PX`,
-  `COLLISION_OVERLAY_LOD_MIN_TILE_PX`) so they stop costing O(area) paths and stop rendering as noise.
+- `drawTiles` pre-renders three offscreen canvases keyed by `TileMapEditor.getContentVersion()`: the flat ground
+  layers below the object layer (with the grid baked in), the object layer's static content (object tiles, placed
+  sprites and object instances, depth-sorted at build time), and the flat ground layers above it. When the map is
+  zoomed far out it blits those bitmaps with the pan offset — a few `drawImage` calls instead of a draw per cell —
+  while actors, events, the hero, hover/selection/previews and event badges stay on the live pass so editing stays
+  interactive. While zooming it scales the previous bitmaps (soft) and re-renders once the interaction is idle
+  (~120 ms via `TileMapEditor.markInteractionActive`). The cache is used whenever the current zoom is within
+  `GROUND_CACHE_BLUR_LIMIT` (4) times the zoom at which the whole map fits under `GROUND_CACHE_MAX_DIMENSION`
+  (4096 px); when the map does not fit crisp, the cache is rendered at that capped zoom (`computeCoarseCacheZoom`)
+  and scaled up on blit, so pan/zoom stays a few `drawImage` calls across the whole laggy zoom range instead of
+  per-cell. The grid is baked into the cache only when it is crisp; on a downscaled cache it is stroked crisp on
+  top after the interaction settles (`TileMapEditor.shouldDrawLiveGrid`), and below a few pixels per tile the grid
+  and collision overlay are skipped (`GRID_LOD_MIN_TILE_PX`, `COLLISION_OVERLAY_LOD_MIN_TILE_PX`).
 
 ## Where it lives
 
@@ -101,6 +106,6 @@ implementation detail. Verify against `src/` before trusting a line here — the
 | Reads granted to a listing's own directory (symlinked mods) | `electron/main.cjs` (`rememberEngineDir`), `src/editor/readPaths.cjs` |
 | Save before the first map is a no-op (no phantom `untitled_map`), and a 0×0 crash draft is never exported | `src/editor/TileMapEditor.ts` (`hasMap`), `src/hooks/useManualSave.ts`, `src/flare/manualSaveExport.ts` (`hasMapGrid`), `src/hooks/useProjectBackup.ts` |
 | Read permission outside the project (Flare install, required mods, picked files) | `electron/main.cjs` (`rememberEngineDir`, `rememberModRoot`), `electron/playIpc.cjs` (`project-asset-roots`), `src/editor/readPaths.cjs` |
-| Interaction frame coalescing, viewport culling, minimap cache | `src/editor/tileMap/frameScheduler.ts`, `src/editor/tileMap/viewportBounds.ts`, `src/editor/tileMap/renderDraw.ts`, `src/editor/tileMap/renderOverlays.ts` |
+| Interaction frame coalescing, viewport culling, minimap cache | `src/editor/tileMap/frameScheduler.ts`, `src/editor/tileMap/viewportBounds.ts`, `src/editor/tileMap/gridRender.ts`, `src/editor/tileMap/renderDraw.ts`, `src/editor/tileMap/renderOverlays.ts` |
 | Help "Go there": which target can open, which layer it switches to | `src/hooks/useHelpNavigation.ts`, `src/help/helpNavigation.ts` |
 | Rail, palette card | `src/components/PaletteDock.tsx`, `src/components/palette/` |

@@ -3,6 +3,7 @@ import { COLLISION_LAYER_TYPE } from './constants';
 import { drawEventBadge } from './renderDraw';
 import { MAP_TARGET_CURSOR } from '@/components/mapTargets';
 import { collisionOverlayStyle } from '@/editor/collisionValues';
+import type { CollisionOverlayStyle } from '@/editor/collisionValues';
 import { drawGridDiamonds } from './gridRender';
 import type { VisibleMapBounds } from './viewportBounds';
 
@@ -137,42 +138,56 @@ export function drawCollisionOverlay(host: RenderOverlaysHost): void {
   const halfTileX = (host.tileSizeX / 2) * host.zoom;
   const halfTileY = (host.tileSizeY / 2) * host.zoom;
 
-  host.ctx.save();
-  host.ctx.globalAlpha = 1;
-  host.ctx.lineWidth = Math.max(1, Math.min(2.5, 1.4 / host.zoom));
-
   const bounds = host.getVisibleMapBounds?.(2);
   const minY = bounds ? Math.max(0, bounds.minY) : 0;
   const maxY = bounds ? Math.min(host.mapHeight - 1, bounds.maxY) : host.mapHeight - 1;
   const minX = bounds ? Math.max(0, bounds.minX) : 0;
   const maxX = bounds ? Math.min(host.mapWidth - 1, bounds.maxX) : host.mapWidth - 1;
 
+  // Group diamonds by overlay style so the whole overlay is rasterized with a
+  // handful of path batches instead of a beginPath/fill/stroke per cell — that
+  // per-cell cost is the far-zoom-out bottleneck (up to mapW*mapH path calls).
+  // Collision values are few (0-8), so the number of batches stays tiny.
+  const batches = new Map<string, { style: CollisionOverlayStyle; cells: Array<[number, number]> }>();
+
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {
-      const index = y * host.mapWidth + x;
-      const gid = collisionLayer.data[index];
+      const gid = collisionLayer.data[y * host.mapWidth + x];
       if (gid <= 0) continue;
+      const style = collisionOverlayStyle(gid);
+      const key = `${style.stroke}\u0000${style.fill ?? ''}\u0000${style.dash.join(',')}`;
+      let batch = batches.get(key);
+      if (!batch) {
+        batch = { style, cells: [] };
+        batches.set(key, batch);
+      }
+      batch.cells.push([x, y]);
+    }
+  }
 
+  host.ctx.save();
+  host.ctx.globalAlpha = 1;
+  host.ctx.lineWidth = 2;
+
+  for (const batch of batches.values()) {
+    host.ctx.beginPath();
+    for (const [x, y] of batch.cells) {
       const p = host.mapToScreen(x, y);
-
-      host.ctx.beginPath();
       host.ctx.moveTo(p.x, p.y - halfTileY);
       host.ctx.lineTo(p.x + halfTileX, p.y);
       host.ctx.lineTo(p.x, p.y + halfTileY);
       host.ctx.lineTo(p.x - halfTileX, p.y);
       host.ctx.closePath();
-
-      host.ctx.lineWidth = 2;
-      host.ctx.globalAlpha = 1;
-
-      const style = collisionOverlayStyle(gid);
-      host.ctx.fillStyle = style.fill ?? 'rgba(0, 0, 0, 0)';
-      host.ctx.strokeStyle = style.stroke;
-      host.ctx.setLineDash(style.dash);
-      if (style.fill) host.ctx.fill();
-      host.ctx.stroke();
     }
+
+    const style = batch.style;
+    host.ctx.fillStyle = style.fill ?? 'rgba(0, 0, 0, 0)';
+    host.ctx.strokeStyle = style.stroke;
+    host.ctx.setLineDash(style.dash);
+    if (style.fill) host.ctx.fill();
+    host.ctx.stroke();
   }
+  host.ctx.setLineDash([]);
 
   host.ctx.restore();
 }

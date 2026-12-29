@@ -2400,7 +2400,10 @@ export class TileMapEditor {
     if (layer) {
       layer.visible = !layer.visible;
       this.bumpContentVersion();
-      this.draw();
+      // Defer to the animation frame so the eye-icon click returns instantly
+      // instead of blocking on a synchronous full redraw (O(area) ground-cache
+      // rebuild + collision overlay + minimap).
+      this.scheduleDraw();
     }
   }
 
@@ -2409,7 +2412,7 @@ export class TileMapEditor {
     if (layer) {
       layer.transparency = Math.max(0, Math.min(1, transparency)); // Clamp between 0 and 1
       this.bumpContentVersion();
-      this.draw();
+      this.scheduleDraw();
     }
   }
 

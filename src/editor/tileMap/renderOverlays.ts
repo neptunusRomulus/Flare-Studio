@@ -5,6 +5,11 @@ import { MAP_TARGET_CURSOR } from '@/components/mapTargets';
 import { collisionOverlayStyle } from '@/editor/collisionValues';
 import type { VisibleMapBounds } from './viewportBounds';
 
+// Level-of-detail thresholds: below these on-screen tile widths the grid and
+// collision overlay are skipped (they become noise and cost O(area) paths).
+const GRID_LOD_MIN_TILE_PX = 8;
+const COLLISION_OVERLAY_LOD_MIN_TILE_PX = 4;
+
 export interface RenderOverlaysHost {
   activeEventPreview: { x: number; y: number; width: number; height: number } | null;
   activeHotspotPreview: { x: number; y: number; width: number; height: number } | null;
@@ -119,6 +124,10 @@ export function drawCollisionOverlay(host: RenderOverlaysHost): void {
   const collisionLayer = host.tileLayers.find(l => l.type === COLLISION_LAYER_TYPE && l.visible);
   if (!collisionLayer) return;
 
+  // Below this on-screen tile width the collision diamonds turn into noise and
+  // the per-cell path cost stops being worth it — skip the overlay.
+  if (host.tileSizeX * host.zoom < COLLISION_OVERLAY_LOD_MIN_TILE_PX) return;
+
   const halfTileX = (host.tileSizeX / 2) * host.zoom;
   const halfTileY = (host.tileSizeY / 2) * host.zoom;
 
@@ -218,6 +227,10 @@ const destY = groundY - scaledTileY;
 }
 
 export function drawGrid(host: RenderOverlaysHost): void {
+  // When zoomed far out each cell is a couple of pixels; the grid becomes dense
+  // noise and the per-cell path cost is pure waste, so hide it below a threshold.
+  if (host.tileSizeX * host.zoom < GRID_LOD_MIN_TILE_PX) return;
+
   // Use different grid colors based on dark mode
   host.ctx.strokeStyle = host.isDarkMode ? '#666' : '#999';
   host.ctx.lineWidth = Math.max(1, Math.min(3, 2 / host.zoom)); // Make lines more visible

@@ -19,8 +19,10 @@ implementation detail. Verify against `src/` before trusting a line here — the
   is a no-op, so the project never gets an empty `untitled_map.json` or `maps/untitled_map.txt` — including after
   Play Current Map or closing the app.
 - [ ] On a large map, pan/zoom redraws only the visible cell range, the tile grid strokes as one path, and the
-  minimap reuses its offscreen cache until map content or minimap settings change. Plain pointer movement does
-  not re-render React state unless the Ctrl tooltip or minimap hover cell actually changes.
+  minimap reuses its offscreen cache until map content or minimap settings change. At far zoom-out the ground
+  layers blit a cached bitmap (sharp again after the interaction settles), and the grid/collision overlay drop out
+  below a per-tile pixel threshold. Plain pointer movement does not re-render React state unless the Ctrl tooltip
+  or minimap hover cell actually changes.
 
 ## Right rail and palette card
 
@@ -78,6 +80,15 @@ implementation detail. Verify against `src/` before trusting a line here — the
   `TileMapEditor.getContentVersion()` (O(1)) instead of hashing every cell on each pan frame; bump it in any map,
   layer, tab, selection-key or object mutation so the cache invalidates. When adding a new minimap content input,
   include it in `minimapContentCacheKey` / `minimapContentSignature` in `src/editor/tileMap/renderDraw.ts`.
+
+- `drawTiles` pre-renders the flat ground layers (below and above the object layer) into two offscreen canvases
+  keyed by `TileMapEditor.getContentVersion()`. When the map is zoomed far out (whole map on screen) it blits the
+  cache with the pan offset — one `drawImage` instead of a draw per cell — while the object layer, placed sprites,
+  hover/selection/previews, actors and event badges stay live. While zooming it scales the previous bitmap (soft)
+  and re-renders crisp once the interaction is idle (~120 ms via `TileMapEditor.markInteractionActive`). The cache
+  is only used when the world bitmap fits under `GROUND_CACHE_MAX_DIMENSION` (4096 px); otherwise it falls back to
+  per-cell culling. Below a few pixels per tile the grid and collision overlay are skipped (`GRID_LOD_MIN_TILE_PX`,
+  `COLLISION_OVERLAY_LOD_MIN_TILE_PX`) so they stop costing O(area) paths and stop rendering as noise.
 
 ## Where it lives
 

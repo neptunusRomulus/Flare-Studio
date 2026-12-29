@@ -35,6 +35,7 @@ export interface RenderDrawHost {
   hoverY: number;
   isDarkMode: boolean;
   isDraggingActor: boolean;
+  isInteractionSettled?(): boolean;
   isPointerDown?(): boolean;
   isTallSprite(width: number, height: number): boolean;
   lastMiniMapBounds: { x: number; y: number; w: number; h: number } | null;
@@ -54,6 +55,8 @@ export interface RenderDrawHost {
   minimapZoom: number;
   objectInstances: Map<string, ObjectInstance>;
   objectLayerTypes: unknown[];
+  panX: number;
+  panY: number;
   objects: MapObject[];
   placedSpriteObjects: Map<string, Array<{ id: number; anchorX: number; anchorY: number; gid: number; tilesetKey: string | null; width: number; height: number; sourceX: number; sourceY: number; }>>;
   showMinimap: boolean;
@@ -278,18 +281,33 @@ function collectObjectLayer(host: RenderDrawHost, layer: TileLayer, queue: Objec
   collectPlacedObjectsIntoQueue(host, layer, layerTilesetFallback, tabs, queue);
 }
 
-export function drawTiles(host: RenderDrawHost): void {
-  const orderedLayers = engineLayerRenderOrder(host.tileLayers);
-  let objectIndex = -1;
+function partitionFlatLayers(
+  host: RenderDrawHost,
+  orderedLayers: TileLayer[],
+  objectIndex: number,
+  isPseudoObjectLayer: (layer: TileLayer) => boolean,
+): { below: TileLayer[]; above: TileLayer[] } {
+  const below: TileLayer[] = [];
+  const above: TileLayer[] = [];
   for (let i = 0; i < orderedLayers.length; i++) {
-    if (orderedLayers[i].type === 'object') objectIndex = i;
+    const layer = orderedLayers[i];
+    if (layer.type === COLLISION_LAYER_TYPE) continue;
+    if (isPseudoObjectLayer(layer)) continue;
+    if (i === objectIndex) continue;
+    if (!layer.visible) continue;
+    if (i < objectIndex) below.push(layer);
+    else above.push(layer);
   }
-  // Flare falls back to layer index 0 when no object layer exists.
-  if (objectIndex < 0 && orderedLayers.length > 0) objectIndex = 0;
+  return { below, above };
+}
 
+function drawObjectPass(
+  host: RenderDrawHost,
+  orderedLayers: TileLayer[],
+  objectIndex: number,
+  isPseudoObjectLayer: (layer: TileLayer) => boolean,
+): void {
   const objectQueue: ObjectQueueEntry[] = [];
-  const isPseudoObjectLayer = (layer: TileLayer) =>
-    layer.type !== 'object' && host.objectLayerTypes.includes(layer.type);
 
   // Editor-only actor layers (npc/enemy/event) carry actor sprite tiles. They
   // always belong to the object depth pass, never to the ground layer.
@@ -346,36 +364,243 @@ export function drawTiles(host: RenderDrawHost): void {
     });
   };
 
-  for (let i = 0; i < orderedLayers.length; i++) {
-    const layer = orderedLayers[i];
-    if (layer.type === COLLISION_LAYER_TYPE) continue;
-    if (isPseudoObjectLayer(layer)) continue;
-
-    if (i === objectIndex) {
-      if (layer.visible) collectObjectLayer(host, layer, objectQueue);
-      queueEntities();
-      objectQueue.sort((a, b) => a.sortKey - b.sortKey);
-      for (const entry of objectQueue) {
-        host.ctx.globalAlpha = 1.0;
-        entry.draw();
-      }
-      host.ctx.globalAlpha = 1.0;
-      drawEventCountBadges(host);
-      continue;
+  if (orderedLayers.length > 0 && objectIndex >= 0) {
+    const objectLayer = orderedLayers[objectIndex];
+    if (objectLayer.type !== COLLISION_LAYER_TYPE && objectLayer.visible) {
+      collectObjectLayer(host, objectLayer, objectQueue);
     }
+  }
+  queueEntities();
+  objectQueue.sort((a, b) => a.sortKey - b.sortKey);
+  for (const entry of objectQueue) {
+    host.ctx.globalAlpha = 1.0;
+    entry.draw();
+  }
+  host.ctx.globalAlpha = 1.0;
+  drawEventCountBadges(host);
+}
 
-    if (layer.visible) drawFlatLayer(host, layer);
+// ---------------------------------------------------------------------------
+// Ground-layer cache.
+//
+// At low zoom the whole map fits on screen, so viewport culling returns every
+// cell and re-drawing each tile each frame is O(map area). We pre-render the
+// flat ground layers (pre-object and post-object) into offscreen canvases at
+// the settled zoom and blit them with the pan offset, so panning is a single
+// drawImage. The object layer, sprites, hover/selection/previews and event
+// markers stay on the live pass so editing stays interactive. While the wheel
+// is still zooming we scale the previous canvas (soft) and re-render crisp once
+// the interaction settles.
+// ---------------------------------------------------------------------------
+const GROUND_CACHE_MAX_DIMENSION = 4096;
+const GROUND_CACHE_PAD_FACTOR = 4;
+
+interface GroundCacheCanvas {
+  canvas: HTMLCanvasElement | null;
+  ctx: CanvasRenderingContext2D | null;
+}
+
+interface GroundCache {
+  below: GroundCacheCanvas;
+  above: GroundCacheCanvas;
+  version: number;
+  zoom: number;
+  worldMinX: number;
+  worldMinY: number;
+}
+
+const groundCacheByHost = new WeakMap<object, GroundCache>();
+
+// jsdom (used by the unit tests) returns null from `canvas.getContext('2d')`;
+// probe once so the cache silently falls back to the per-cell path there instead
+// of rendering into a context it cannot create.
+let groundCacheCapable: boolean | null = null;
+
+function isGroundCacheCapable(): boolean {
+  if (groundCacheCapable !== null) return groundCacheCapable;
+  if (typeof document === 'undefined') {
+    groundCacheCapable = false;
+    return false;
+  }
+  try {
+    groundCacheCapable = document.createElement('canvas').getContext('2d') != null;
+  } catch {
+    groundCacheCapable = false;
+  }
+  return groundCacheCapable;
+}
+
+function computeGroundCacheGeometry(
+  host: RenderDrawHost,
+  zoom: number,
+): { worldMinX: number; worldMinY: number; worldW: number; worldH: number; width: number; height: number } {
+  const tx = host.tileSizeX;
+  const ty = host.tileSizeY;
+  const pad = Math.max(tx, ty) * GROUND_CACHE_PAD_FACTOR;
+  const worldMinX = -((host.mapHeight - 1) * (tx / 2)) - pad;
+  const worldMinY = -pad;
+  const worldMaxX = (host.mapWidth - 1) * (tx / 2) + pad;
+  const worldMaxY = (host.mapWidth + host.mapHeight - 2) * (ty / 2) + pad;
+  const worldW = worldMaxX - worldMinX;
+  const worldH = worldMaxY - worldMinY;
+  return {
+    worldMinX,
+    worldMinY,
+    worldW,
+    worldH,
+    width: Math.ceil(worldW * zoom),
+    height: Math.ceil(worldH * zoom),
+  };
+}
+
+function shouldUseGroundCache(host: RenderDrawHost): boolean {
+  if (!isGroundCacheCapable()) return false;
+  if (!host.mapCanvas || !host.ctx || typeof host.ctx.drawImage !== 'function') return false;
+  if (host.mapWidth <= 0 || host.mapHeight <= 0) return false;
+  if (!Number.isFinite(host.zoom) || host.zoom <= 0) return false;
+  const geo = computeGroundCacheGeometry(host, host.zoom);
+  return geo.width <= GROUND_CACHE_MAX_DIMENSION && geo.height <= GROUND_CACHE_MAX_DIMENSION;
+}
+
+function makeGroundCacheHost(
+  host: RenderDrawHost,
+  ctx: CanvasRenderingContext2D,
+  zoom: number,
+  worldMinX: number,
+  worldMinY: number,
+): RenderDrawHost {
+  const cacheHost = Object.create(host) as RenderDrawHost;
+  cacheHost.ctx = ctx;
+  cacheHost.zoom = zoom;
+  cacheHost.mapToScreen = (mapX: number, mapY: number) => {
+    const screenX = (mapX - mapY) * (host.tileSizeX / 2);
+    const screenY = (mapX + mapY) * (host.tileSizeY / 2);
+    return {
+      x: (screenX - worldMinX) * zoom,
+      y: (screenY - worldMinY) * zoom,
+    };
+  };
+  cacheHost.getVisibleMapBounds = () => null;
+  return cacheHost;
+}
+
+function ensureGroundCacheCanvas(target: GroundCacheCanvas, width: number, height: number): void {
+  if (width <= 0 || height <= 0) return;
+  if (target.canvas && target.canvas.width === width && target.canvas.height === height) {
+    target.ctx?.clearRect(0, 0, width, height);
+    return;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  target.canvas = canvas;
+  target.ctx = ctx;
+}
+
+function getOrCreateGroundCache(host: RenderDrawHost): GroundCache {
+  let cache = groundCacheByHost.get(host as object);
+  if (!cache) {
+    cache = {
+      below: { canvas: null, ctx: null },
+      above: { canvas: null, ctx: null },
+      version: -1,
+      zoom: -1,
+      worldMinX: 0,
+      worldMinY: 0,
+    };
+    groundCacheByHost.set(host as object, cache);
+  }
+  return cache;
+}
+
+function renderGroundCache(
+  host: RenderDrawHost,
+  cache: GroundCache,
+  below: TileLayer[],
+  above: TileLayer[],
+): void {
+  const geo = computeGroundCacheGeometry(host, host.zoom);
+  cache.version = host.getContentVersion?.() ?? -1;
+  cache.zoom = host.zoom;
+  cache.worldMinX = geo.worldMinX;
+  cache.worldMinY = geo.worldMinY;
+
+  ensureGroundCacheCanvas(cache.below, geo.width, geo.height);
+  ensureGroundCacheCanvas(cache.above, geo.width, geo.height);
+
+  if (cache.below.ctx) {
+    const belowHost = makeGroundCacheHost(host, cache.below.ctx, host.zoom, geo.worldMinX, geo.worldMinY);
+    for (const layer of below) drawFlatLayer(belowHost, layer);
+  }
+  if (cache.above.ctx) {
+    const aboveHost = makeGroundCacheHost(host, cache.above.ctx, host.zoom, geo.worldMinX, geo.worldMinY);
+    for (const layer of above) drawFlatLayer(aboveHost, layer);
+  }
+}
+
+function renderGroundCacheIfNeeded(
+  host: RenderDrawHost,
+  cache: GroundCache,
+  below: TileLayer[],
+  above: TileLayer[],
+): void {
+  const version = host.getContentVersion?.() ?? -1;
+  const zoomChanged = Math.abs(cache.zoom - host.zoom) > 1e-6;
+  const settled = host.isInteractionSettled?.() ?? true;
+  const needsBuild = cache.below.canvas === null || cache.above.canvas === null;
+  if (cache.version !== version || (zoomChanged && settled) || needsBuild) {
+    renderGroundCache(host, cache, below, above);
+  }
+}
+
+function blitGroundCache(host: RenderDrawHost, cache: GroundCache, target: GroundCacheCanvas): void {
+  if (!target.canvas || !target.ctx) return;
+  host.ctx.globalAlpha = 1.0;
+  const offsetX = host.mapCanvas.width / 2 + host.panX;
+  const offsetY = 100 + host.panY;
+  const originX = (cache.worldMinX + offsetX) * host.zoom;
+  const originY = (cache.worldMinY + offsetY) * host.zoom;
+  const scale = host.zoom / cache.zoom;
+  host.ctx.drawImage(
+    target.canvas,
+    originX,
+    originY,
+    target.canvas.width * scale,
+    target.canvas.height * scale,
+  );
+}
+
+export function drawTiles(host: RenderDrawHost): void {
+  const orderedLayers = engineLayerRenderOrder(host.tileLayers);
+  let objectIndex = -1;
+  for (let i = 0; i < orderedLayers.length; i++) {
+    if (orderedLayers[i].type === 'object') objectIndex = i;
+  }
+  // Flare falls back to layer index 0 when no object layer exists.
+  if (objectIndex < 0 && orderedLayers.length > 0) objectIndex = 0;
+
+  const isPseudoObjectLayer = (layer: TileLayer) =>
+    layer.type !== 'object' && host.objectLayerTypes.includes(layer.type);
+
+  const { below, above } = partitionFlatLayers(host, orderedLayers, objectIndex, isPseudoObjectLayer);
+
+  const useGroundCache = shouldUseGroundCache(host);
+  let groundCache: GroundCache | null = null;
+  if (useGroundCache) {
+    groundCache = getOrCreateGroundCache(host);
+    renderGroundCacheIfNeeded(host, groundCache, below, above);
+    blitGroundCache(host, groundCache, groundCache.below);
+  } else {
+    for (const layer of below) drawFlatLayer(host, layer);
   }
 
-  if (!entitiesQueued) {
-    queueEntities();
-    objectQueue.sort((a, b) => a.sortKey - b.sortKey);
-    for (const entry of objectQueue) {
-      host.ctx.globalAlpha = 1.0;
-      entry.draw();
-    }
-    host.ctx.globalAlpha = 1.0;
-    drawEventCountBadges(host);
+  drawObjectPass(host, orderedLayers, objectIndex, isPseudoObjectLayer);
+
+  if (useGroundCache && groundCache) {
+    blitGroundCache(host, groundCache, groundCache.above);
+  } else {
+    for (const layer of above) drawFlatLayer(host, layer);
   }
 
   host.ctx.globalAlpha = 1.0;

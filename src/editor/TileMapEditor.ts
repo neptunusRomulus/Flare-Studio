@@ -640,6 +640,12 @@ export class TileMapEditor {
   private spacePressed: boolean = false;
   private isMiddlePanning: boolean = false;
 
+  // Interaction settle tracking for the ground-layer cache: while zooming or
+  // panning the cache keeps scaling the previous bitmap (soft); once the
+  // interaction is idle for SETTLE_DELAY_MS we rebuild it crisp.
+  private interactionSettled: boolean = true;
+  private settleTimer: ReturnType<typeof setTimeout> | null = null;
+
   // History system for undo/redo
   private history: Array<{ layers: TileLayer[], objects: MapObject[], cellKeys?: Array<[string, Array<string | null>]> }> = [];
   private historyIndex: number = -1;
@@ -1523,6 +1529,20 @@ export class TileMapEditor {
     this.drawScheduler.schedule(() => this.draw());
   }
 
+  private isInteractionSettled(): boolean {
+    return this.interactionSettled;
+  }
+
+  private markInteractionActive(): void {
+    this.interactionSettled = false;
+    if (this.settleTimer !== null) clearTimeout(this.settleTimer);
+    this.settleTimer = setTimeout(() => {
+      this.settleTimer = null;
+      this.interactionSettled = true;
+      this.scheduleDraw();
+    }, 120);
+  }
+
   private getVisibleMapBounds(marginCells = 0): VisibleMapBounds | null {
     if (!this.mapCanvas || this.mapCanvas.width <= 0 || this.mapCanvas.height <= 0) return null;
     return computeVisibleMapBounds({
@@ -1774,6 +1794,7 @@ export class TileMapEditor {
   // Zoom and pan methods
   public setZoom(newZoom: number): void {
     this.zoom = Math.max(0.1, Math.min(5, newZoom)); // Clamp between 0.1x and 5x
+    this.markInteractionActive();
     this.scheduleDraw();
   }
 
@@ -1901,12 +1922,14 @@ export class TileMapEditor {
     this.panX = (targetScreenX - absScreenPos.x) / this.zoom;
     this.panY = (targetScreenY - absScreenPos.y) / this.zoom;
     
+    this.markInteractionActive();
     this.scheduleDraw();
   }
 
   public setPan(deltaX: number, deltaY: number): void {
     this.panX += deltaX;
     this.panY += deltaY;
+    this.markInteractionActive();
     this.scheduleDraw();
   }
 
@@ -8251,6 +8274,10 @@ export class TileMapEditor {
   /** Drop canvas listeners. Used when a project save exports a map from a snapshot in a detached editor. */
   public dispose(): void {
     this.drawScheduler.cancel();
+    if (this.settleTimer !== null) {
+      clearTimeout(this.settleTimer);
+      this.settleTimer = null;
+    }
     this.cleanupCanvasObservers();
     this.cleanupCanvasEvents();
   }

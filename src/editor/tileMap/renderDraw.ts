@@ -4,6 +4,7 @@ import { COLLISION_LAYER_TYPE } from './constants';
 import { collisionMinimapKind } from '@/editor/collisionValues';
 import { tileDrawTopLeft } from '../tilesetDef';
 import { drawSpriteLayers, type SpriteLayers } from './actorSprites';
+import type { VisibleMapBounds } from './viewportBounds';
 
 export interface RenderDrawHost {
   activeEventPreview: { x: number; y: number; width: number; height: number } | null;
@@ -26,12 +27,14 @@ export interface RenderDrawHost {
   getActorSprite(object: MapObject): SpriteLayers | null;
   getHeroSprite(): SpriteLayers | null;
   getObjectInstancesByLayer(layerId: string): ObjectInstance[];
+  getVisibleMapBounds?(marginCells?: number): VisibleMapBounds | null;
   heroX: number;
   heroY: number;
   hoverX: number;
   hoverY: number;
   isDarkMode: boolean;
   isDraggingActor: boolean;
+  isPointerDown?(): boolean;
   isTallSprite(width: number, height: number): boolean;
   lastMiniMapBounds: { x: number; y: number; w: number; h: number } | null;
   layerActiveTabId: Map<string, number>;
@@ -93,8 +96,14 @@ function forEachLayerTile(
     }
   }
 
-  for (let y = 0; y < host.mapHeight; y++) {
-    for (let x = 0; x < host.mapWidth; x++) {
+  const bounds = host.getVisibleMapBounds?.(12);
+  const minY = bounds ? Math.max(0, bounds.minY) : 0;
+  const maxY = bounds ? Math.min(host.mapHeight - 1, bounds.maxY) : host.mapHeight - 1;
+  const minX = bounds ? Math.max(0, bounds.minX) : 0;
+  const maxX = bounds ? Math.min(host.mapWidth - 1, bounds.maxX) : host.mapWidth - 1;
+
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
       const index = y * host.mapWidth + x;
       const gid = layer.data[index];
       if (gid <= 0) continue;
@@ -163,12 +172,16 @@ function collectPlacedObjectsIntoQueue(
   queue: ObjectQueueEntry[],
 ): void {
   const transparency = layer.transparency || 1.0;
+  const bounds = host.getVisibleMapBounds?.(12) ?? null;
+  const isVisible = (x: number, y: number) =>
+    !bounds || (x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY);
 
   const spriteObjects = host.placedSpriteObjects.get(layer.type);
   if (spriteObjects && spriteObjects.length > 0) {
     const hasInstanceOnLayer = host.getObjectInstancesByLayer(layer.id.toString()).length > 0;
     if (!hasInstanceOnLayer) {
       for (const spriteObj of spriteObjects) {
+        if (!isVisible(spriteObj.anchorX, spriteObj.anchorY)) continue;
         let tilesetForSprite = layerTilesetFallback;
         if (spriteObj.tilesetKey) {
           const tab = tabs.find(t => t.tileset && t.tileset.fileName === spriteObj.tilesetKey);
@@ -199,6 +212,7 @@ function collectPlacedObjectsIntoQueue(
   if (host.objectInstances.size > 0) {
     for (const instance of host.objectInstances.values()) {
       if (instance.layerId !== layer.id.toString()) continue;
+      if (!isVisible(instance.gridX, instance.gridY)) continue;
       const asset = host.assetRecords.get(instance.assetRecordId);
       if (!asset) continue;
 
@@ -288,9 +302,13 @@ export function drawTiles(host: RenderDrawHost): void {
   const queueEntities = () => {
     if (entitiesQueued) return;
     entitiesQueued = true;
+    const bounds = host.getVisibleMapBounds?.(12) ?? null;
+    const isVisible = (x: number, y: number) =>
+      !bounds || (x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY);
 
     for (const object of host.objects) {
       if (!host.actorUsesPlaceholder(object)) continue;
+      if (!isVisible(object.x, object.y)) continue;
       const actorLayerType = host.getActorLayerType(object);
       if (!actorLayerType) continue;
       objectQueue.push({
@@ -304,7 +322,7 @@ export function drawTiles(host: RenderDrawHost): void {
 
     const eventLayer = host.tileLayers.find(l => l.type === 'event');
     if (!eventLayer || eventLayer.visible) {
-      const events = host.objects.filter(obj => obj.type === 'event' && obj.x >= 0 && obj.y >= 0);
+      const events = host.objects.filter(obj => obj.type === 'event' && obj.x >= 0 && obj.y >= 0 && isVisible(obj.x, obj.y));
       for (const event of events) {
         objectQueue.push({
           sortKey: event.x + event.y,
@@ -379,9 +397,11 @@ export function drawEventCountBadges(host: RenderDrawHost): void {
     eventsByCell.get(key)!.push(event);
   }
 
+  const bounds = host.getVisibleMapBounds?.(12) ?? null;
   for (const [, cellEvents] of eventsByCell) {
     if (cellEvents.length <= 1) continue;
     const first = cellEvents[0];
+    if (bounds && (first.x < bounds.minX || first.x > bounds.maxX || first.y < bounds.minY || first.y > bounds.maxY)) continue;
     const screenPos = host.mapToScreen(first.x, first.y);
     const halfTileX = (host.tileSizeX / 2) * host.zoom;
     const halfTileY = (host.tileSizeY / 2) * host.zoom;
@@ -1038,105 +1058,87 @@ export function drawStampPreview(host: RenderDrawHost): void {
   host.ctx.stroke();
 }
 
-export function drawMiniMap(host: RenderDrawHost): void {
-  if (!host.showMinimap) return;
+interface MinimapCache {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  key: string;
+  width: number;
+  height: number;
+  lastRenderedAt: number;
+}
 
-  // Minimap dimensions and position (bottom-right corner of the canvas)
-  const minimapWidth = Math.floor(150 * host.minimapWindowScale);
-  const minimapHeight = Math.floor(120 * host.minimapWindowScale);
-  const padding = 10;
-  let x = host.mapCanvas.width - minimapWidth - padding;
-  let y = host.mapCanvas.height - minimapHeight - padding;
-  // Clamp inside canvas to avoid drawing outside if the canvas is smaller
-  x = Math.max(0, Math.min(host.mapCanvas.width - minimapWidth, x));
-  y = Math.max(0, Math.min(host.mapCanvas.height - minimapHeight, y));
-  // Update cached bounds for hit testing
-  host.lastMiniMapBounds = { x, y, w: minimapWidth, h: minimapHeight };
+const minimapCacheByHost = new WeakMap<object, MinimapCache>();
+const MINIMAP_REFRESH_MS = 200;
 
-  // Save current context state
-  host.ctx.save();
-
-  // Draw minimap background and border with rounded corners
-  const outerPad = 5;
-  const outerX = x - outerPad;
-  const outerY = y - outerPad;
-  const outerW = minimapWidth + outerPad * 2;
-  const outerH = minimapHeight + outerPad * 2;
-  const outerRadius = Math.min(12, Math.floor(Math.min(outerW, outerH) / 6));
-
-  const innerRadius = Math.min(8, Math.floor(Math.min(minimapWidth, minimapHeight) / 8));
-
-  // helper to create rounded rect path
-  const roundedRectPath = (rx: number, ry: number, rw: number, rh: number, rr: number) => {
-    const r = Math.max(0, Math.min(rr, Math.min(rw, rh) / 2));
-    host.ctx.beginPath();
-    host.ctx.moveTo(rx + r, ry);
-    host.ctx.lineTo(rx + rw - r, ry);
-    host.ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + r);
-    host.ctx.lineTo(rx + rw, ry + rh - r);
-    host.ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - r, ry + rh);
-    host.ctx.lineTo(rx + r, ry + rh);
-    host.ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - r);
-    host.ctx.lineTo(rx, ry + r);
-    host.ctx.quadraticCurveTo(rx, ry, rx + r, ry);
-    host.ctx.closePath();
+function minimapContentSignature(host: RenderDrawHost): string {
+  let hash = 2166136261;
+  const mix = (value: number) => {
+    hash ^= value | 0;
+    hash = Math.imul(hash, 16777619);
+  };
+  const mixString = (value: string | undefined) => {
+    if (!value) {
+      mix(0);
+      return;
+    }
+    mix(value.length);
+    for (let i = 0; i < value.length; i++) mix(value.charCodeAt(i));
   };
 
-  // Outer background (slightly transparent)
-  host.ctx.fillStyle = host.isDarkMode ? 'rgba(42, 42, 42, 0.9)' : 'rgba(0, 0, 0, 0.7)';
-  roundedRectPath(outerX, outerY, outerW, outerH, outerRadius);
-  host.ctx.fill();
-
-  // Inner minimap background
-  host.ctx.fillStyle = host.isDarkMode ? '#2a2a2a' : '#f0f0f0';
-  roundedRectPath(x, y, minimapWidth, minimapHeight, innerRadius);
-  host.ctx.fill();
-
-  // Draw border with rounded corners
-  host.ctx.strokeStyle = host.isDarkMode ? '#999' : '#333';
-  host.ctx.lineWidth = 1;
-  roundedRectPath(x, y, minimapWidth, minimapHeight, innerRadius);
-  host.ctx.stroke();
-
-  // Calculate crisp integer tile pixel size to ensure squares (disable fractional scaling)
-  // We choose the largest integer tile size that fits both directions.
-  let tilePixel: number;
-  let mapPixelWidth: number;
-  let mapPixelHeight: number;
-  let offsetX: number;
-  let offsetY: number;
-
-  if (host.minimapMode === 'isometric') {
-    const maxTileWidth = Math.floor(minimapWidth * 2 / (host.mapWidth + host.mapHeight)) || 1;
-    const maxTileHeight = Math.floor(minimapHeight * 4 / (host.mapWidth + host.mapHeight)) || 1;
-    tilePixel = Math.max(1, Math.min(maxTileWidth, maxTileHeight)) * host.minimapZoom;
-    
-    // We can allow sub-pixel sizes here for smooth zooming or round it
-    
-    mapPixelWidth = (host.mapWidth + host.mapHeight) * (tilePixel / 2);
-    mapPixelHeight = (host.mapWidth + host.mapHeight) * (tilePixel / 4);
-    
-    offsetX = x + minimapWidth / 2 - (host.mapWidth - host.mapHeight) * (tilePixel / 4) + host.minimapPanX;
-    offsetY = y + minimapHeight / 2 - (host.mapWidth + host.mapHeight) * (tilePixel / 8) + host.minimapPanY;
-  } else {
-    const maxTileWidth = Math.floor(minimapWidth / host.mapWidth) || 1;
-    const maxTileHeight = Math.floor(minimapHeight / host.mapHeight) || 1;
-    tilePixel = Math.max(1, Math.min(maxTileWidth, maxTileHeight)) * host.minimapZoom;
-
-    mapPixelWidth = host.mapWidth * tilePixel;
-    mapPixelHeight = host.mapHeight * tilePixel;
-    offsetX = x + Math.floor((minimapWidth - mapPixelWidth) / 2) + host.minimapPanX;
-    offsetY = y + Math.floor((minimapHeight - mapPixelHeight) / 2) + host.minimapPanY;
+  mix(host.mapWidth);
+  mix(host.mapHeight);
+  mix(host.tileLayers.length);
+  for (const layer of host.tileLayers) {
+    mix(layer.id);
+    mixString(layer.type);
+    mixString(layer.name);
+    mix(layer.visible ? 1 : 0);
+    const data = layer.data;
+    mix(data.length);
+    for (let i = 0; i < data.length; i++) mix(data[i]);
   }
 
-// Draw minimap contents within clipping region so zoom doesn't leak out
-host.ctx.save();
-roundedRectPath(x, y, minimapWidth, minimapHeight, innerRadius);
-host.ctx.clip();
+  mix(host.placedSpriteObjects.size);
+  for (const [layerType, sprites] of host.placedSpriteObjects) {
+    mixString(layerType);
+    mix(sprites.length);
+    for (const sprite of sprites) {
+      mix(sprite.anchorX);
+      mix(sprite.anchorY);
+      mix(sprite.gid);
+    }
+  }
 
-// Disable smoothing for pixel-perfect minimap (modern engines)
-host.ctx.imageSmoothingEnabled = false;
+  mix(host.objectInstances.size);
+  for (const instance of host.objectInstances.values()) {
+    mixString(instance.layerId);
+    mix(instance.gridX);
+    mix(instance.gridY);
+  }
 
+  return (hash >>> 0).toString(36);
+}
+
+function minimapContentCacheKey(host: RenderDrawHost, width: number, height: number): string {
+  return [
+    width,
+    height,
+    host.minimapWindowScale,
+    host.minimapZoom,
+    host.minimapPanX,
+    host.minimapPanY,
+    host.minimapMode,
+    host.isDarkMode ? 1 : 0,
+    minimapContentSignature(host),
+  ].join('|');
+}
+
+function paintMinimapContent(
+  host: RenderDrawHost,
+  tilePixel: number,
+  offsetX: number,
+  offsetY: number,
+): void {
   // Engines draw tile layers in authored file order. Keep that order here; collision
   // is a separate data layer and is rendered last as a map overlay.
   const allVisibleLayers = [...host.tileLayers].filter(l => l.visible);
@@ -1396,6 +1398,147 @@ host.ctx.imageSmoothingEnabled = false;
           host.ctx.strokeRect(gx, gy, tilePixel - 0.5, tilePixel - 0.5);
         }
       }
+    }
+  }
+
+}
+
+export function drawMiniMap(host: RenderDrawHost): void {
+  if (!host.showMinimap) return;
+
+  // Minimap dimensions and position (bottom-right corner of the canvas)
+  const minimapWidth = Math.floor(150 * host.minimapWindowScale);
+  const minimapHeight = Math.floor(120 * host.minimapWindowScale);
+  const padding = 10;
+  let x = host.mapCanvas.width - minimapWidth - padding;
+  let y = host.mapCanvas.height - minimapHeight - padding;
+  // Clamp inside canvas to avoid drawing outside if the canvas is smaller
+  x = Math.max(0, Math.min(host.mapCanvas.width - minimapWidth, x));
+  y = Math.max(0, Math.min(host.mapCanvas.height - minimapHeight, y));
+  // Update cached bounds for hit testing
+  host.lastMiniMapBounds = { x, y, w: minimapWidth, h: minimapHeight };
+
+  // Save current context state
+  host.ctx.save();
+
+  // Draw minimap background and border with rounded corners
+  const outerPad = 5;
+  const outerX = x - outerPad;
+  const outerY = y - outerPad;
+  const outerW = minimapWidth + outerPad * 2;
+  const outerH = minimapHeight + outerPad * 2;
+  const outerRadius = Math.min(12, Math.floor(Math.min(outerW, outerH) / 6));
+
+  const innerRadius = Math.min(8, Math.floor(Math.min(minimapWidth, minimapHeight) / 8));
+
+  // helper to create rounded rect path
+  const roundedRectPath = (rx: number, ry: number, rw: number, rh: number, rr: number) => {
+    const r = Math.max(0, Math.min(rr, Math.min(rw, rh) / 2));
+    host.ctx.beginPath();
+    host.ctx.moveTo(rx + r, ry);
+    host.ctx.lineTo(rx + rw - r, ry);
+    host.ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + r);
+    host.ctx.lineTo(rx + rw, ry + rh - r);
+    host.ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - r, ry + rh);
+    host.ctx.lineTo(rx + r, ry + rh);
+    host.ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - r);
+    host.ctx.lineTo(rx, ry + r);
+    host.ctx.quadraticCurveTo(rx, ry, rx + r, ry);
+    host.ctx.closePath();
+  };
+
+  // Outer background (slightly transparent)
+  host.ctx.fillStyle = host.isDarkMode ? 'rgba(42, 42, 42, 0.9)' : 'rgba(0, 0, 0, 0.7)';
+  roundedRectPath(outerX, outerY, outerW, outerH, outerRadius);
+  host.ctx.fill();
+
+  // Inner minimap background
+  host.ctx.fillStyle = host.isDarkMode ? '#2a2a2a' : '#f0f0f0';
+  roundedRectPath(x, y, minimapWidth, minimapHeight, innerRadius);
+  host.ctx.fill();
+
+  // Draw border with rounded corners
+  host.ctx.strokeStyle = host.isDarkMode ? '#999' : '#333';
+  host.ctx.lineWidth = 1;
+  roundedRectPath(x, y, minimapWidth, minimapHeight, innerRadius);
+  host.ctx.stroke();
+
+  // Calculate crisp integer tile pixel size to ensure squares (disable fractional scaling)
+  // We choose the largest integer tile size that fits both directions.
+  let tilePixel: number;
+  let mapPixelWidth: number;
+  let mapPixelHeight: number;
+  let offsetX: number;
+  let offsetY: number;
+
+  if (host.minimapMode === 'isometric') {
+    const maxTileWidth = Math.floor(minimapWidth * 2 / (host.mapWidth + host.mapHeight)) || 1;
+    const maxTileHeight = Math.floor(minimapHeight * 4 / (host.mapWidth + host.mapHeight)) || 1;
+    tilePixel = Math.max(1, Math.min(maxTileWidth, maxTileHeight)) * host.minimapZoom;
+
+    // We can allow sub-pixel sizes here for smooth zooming or round it
+
+    mapPixelWidth = (host.mapWidth + host.mapHeight) * (tilePixel / 2);
+    mapPixelHeight = (host.mapWidth + host.mapHeight) * (tilePixel / 4);
+
+    offsetX = x + minimapWidth / 2 - (host.mapWidth - host.mapHeight) * (tilePixel / 4) + host.minimapPanX;
+    offsetY = y + minimapHeight / 2 - (host.mapWidth + host.mapHeight) * (tilePixel / 8) + host.minimapPanY;
+  } else {
+    const maxTileWidth = Math.floor(minimapWidth / host.mapWidth) || 1;
+    const maxTileHeight = Math.floor(minimapHeight / host.mapHeight) || 1;
+    tilePixel = Math.max(1, Math.min(maxTileWidth, maxTileHeight)) * host.minimapZoom;
+
+    mapPixelWidth = host.mapWidth * tilePixel;
+    mapPixelHeight = host.mapHeight * tilePixel;
+    offsetX = x + Math.floor((minimapWidth - mapPixelWidth) / 2) + host.minimapPanX;
+    offsetY = y + Math.floor((minimapHeight - mapPixelHeight) / 2) + host.minimapPanY;
+  }
+
+// Draw minimap contents within clipping region so zoom doesn't leak out
+host.ctx.save();
+roundedRectPath(x, y, minimapWidth, minimapHeight, innerRadius);
+host.ctx.clip();
+
+// Disable smoothing for pixel-perfect minimap (modern engines)
+host.ctx.imageSmoothingEnabled = false;
+
+  const cacheKey = minimapContentCacheKey(host, minimapWidth, minimapHeight);
+  if (typeof document === 'undefined') {
+    paintMinimapContent(host, tilePixel, offsetX, offsetY);
+  } else {
+    let cache = minimapCacheByHost.get(host as object);
+    if (!cache || cache.width !== minimapWidth || cache.height !== minimapHeight) {
+      const canvas = document.createElement('canvas');
+      canvas.width = minimapWidth;
+      canvas.height = minimapHeight;
+      const cacheCtx = canvas.getContext('2d');
+      if (cacheCtx) {
+        cache = { canvas, ctx: cacheCtx, key: '', width: minimapWidth, height: minimapHeight, lastRenderedAt: 0 };
+        minimapCacheByHost.set(host as object, cache);
+      } else {
+        cache = undefined;
+      }
+    }
+
+    if (!cache) {
+      paintMinimapContent(host, tilePixel, offsetX, offsetY);
+    } else {
+      if (cache.key !== cacheKey) {
+        const now = Date.now();
+        const throttled =
+          cache.key !== '' &&
+          host.isPointerDown?.() === true &&
+          now - cache.lastRenderedAt < MINIMAP_REFRESH_MS;
+        if (!throttled) {
+          cache.ctx.clearRect(0, 0, minimapWidth, minimapHeight);
+          const cacheHost = Object.create(host) as RenderDrawHost;
+          cacheHost.ctx = cache.ctx;
+          paintMinimapContent(cacheHost, tilePixel, offsetX - x, offsetY - y);
+          cache.key = cacheKey;
+          cache.lastRenderedAt = now;
+        }
+      }
+      host.ctx.drawImage(cache.canvas, x, y);
     }
   }
 

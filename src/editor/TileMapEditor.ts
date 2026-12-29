@@ -153,6 +153,8 @@ import {
   createBrowserActorSpriteApi,
   type SpriteLayers,
 } from './tileMap/actorSprites';
+import { RenderFrameScheduler } from './tileMap/frameScheduler';
+import { computeVisibleMapBounds, type VisibleMapBounds } from './tileMap/viewportBounds';
 
 export interface LayerTilesetEntry {
   image: HTMLImageElement | null;
@@ -404,6 +406,7 @@ export class TileMapEditor {
   private debugMode: boolean = false;
 
   // Canvas management for cleanup
+  private drawScheduler = new RenderFrameScheduler();
   private resizeObserver: ResizeObserver | null = null;
   private boundResizeHandler: (() => void) | null = null;
   
@@ -1422,6 +1425,7 @@ export class TileMapEditor {
 
   private handleMouseUp(): void {
     handleMouseUp(this as unknown as PointerInputHost);
+    this.scheduleDraw();
   }
 
   private handleMouseLeave(): void {
@@ -1492,7 +1496,31 @@ export class TileMapEditor {
   }
 
   private draw(): void {
+    // A scheduled interaction frame will render the latest state; skip direct
+    // synchronous redraws made earlier in the same pointer/wheel event.
+    if (this.drawScheduler.isScheduled()) return;
     draw(this as unknown as RenderOverlaysHost);
+  }
+
+  private scheduleDraw(): void {
+    if (this.drawScheduler.isScheduled()) return;
+    this.drawScheduler.schedule(() => this.draw());
+  }
+
+  private getVisibleMapBounds(marginCells = 0): VisibleMapBounds | null {
+    if (!this.mapCanvas || this.mapCanvas.width <= 0 || this.mapCanvas.height <= 0) return null;
+    return computeVisibleMapBounds({
+      canvasWidth: this.mapCanvas.width,
+      canvasHeight: this.mapCanvas.height,
+      tileSizeX: this.tileSizeX,
+      tileSizeY: this.tileSizeY,
+      zoom: this.zoom,
+      panX: this.panX,
+      panY: this.panY,
+      mapWidth: this.mapWidth,
+      mapHeight: this.mapHeight,
+      marginCells,
+    });
   }
 
   private drawCollisionOverlay(): void {
@@ -1730,7 +1758,7 @@ export class TileMapEditor {
   // Zoom and pan methods
   public setZoom(newZoom: number): void {
     this.zoom = Math.max(0.1, Math.min(5, newZoom)); // Clamp between 0.1x and 5x
-    this.draw();
+    this.scheduleDraw();
   }
 
   private zoomAtCursor(newZoom: number, cursorX: number, cursorY: number): void {
@@ -1789,7 +1817,7 @@ export class TileMapEditor {
     const clampedScale = Math.max(0.5, Math.min(3.0, scale));
     if (this.minimapWindowScale !== clampedScale) {
       this.minimapWindowScale = clampedScale;
-      this.draw();
+      this.scheduleDraw();
     }
   }
 
@@ -1857,13 +1885,13 @@ export class TileMapEditor {
     this.panX = (targetScreenX - absScreenPos.x) / this.zoom;
     this.panY = (targetScreenY - absScreenPos.y) / this.zoom;
     
-    this.draw();
+    this.scheduleDraw();
   }
 
   public setPan(deltaX: number, deltaY: number): void {
     this.panX += deltaX;
     this.panY += deltaY;
-    this.draw();
+    this.scheduleDraw();
   }
 
   // Public method to trigger canvas resize
@@ -7942,6 +7970,10 @@ export class TileMapEditor {
     this.draw();
   }
 
+  public isPointerDown(): boolean {
+    return this.isMouseDown;
+  }
+
   // Getter methods for map dimensions
   public getMapWidth(): number {
     return this.mapWidth;
@@ -7975,6 +8007,7 @@ export class TileMapEditor {
 
   /** Drop canvas listeners. Used when a project save exports a map from a snapshot in a detached editor. */
   public dispose(): void {
+    this.drawScheduler.cancel();
     this.cleanupCanvasObservers();
     this.cleanupCanvasEvents();
   }

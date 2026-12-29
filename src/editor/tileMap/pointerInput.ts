@@ -83,6 +83,7 @@ export interface PointerInputHost {
   redo(): void;
   saveState(): void;
   screenToTile(screenX: number, screenY: number): { x: number; y: number } | null;
+  scheduleDraw?(): void;
   selectAll(): void;
   selectedObject: MapObject | null;
   selectedObjectId: number | null;
@@ -263,6 +264,8 @@ export function handleMouseDown(host: PointerInputHost, event: MouseEvent): void
 }
 
 export function handleMouseMove(host: PointerInputHost, event: MouseEvent): void {
+  // Coalesce all hover/drag redraws in this event into one animation frame.
+  host.scheduleDraw?.();
   if (host.isMouseDown) {
     const dx = Math.abs(event.clientX - host.clickStartX);
     const dy = Math.abs(event.clientY - host.clickStartY);
@@ -467,7 +470,8 @@ export function handleWheel(host: PointerInputHost, event: WheelEvent): void {
       const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
       // Clamp minimap internal zoom to reasonable values (e.g. 0.25x to 4.0x)
       host.minimapZoom = Math.max(0.25, Math.min(4.0, host.minimapZoom * zoomFactor));
-      host.draw();
+      if (host.scheduleDraw) host.scheduleDraw();
+      else host.draw();
       return; // Consume wheel event for minimap zoom
     }
   }

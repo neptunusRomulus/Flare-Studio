@@ -18,6 +18,8 @@ implementation detail. Verify against `src/` before trusting a line here — the
 - [ ] Template tilesets import into the blank pre-map editor without writing a map file: saving before the first map
   is a no-op, so the project never gets an empty `untitled_map.json` or `maps/untitled_map.txt` — including after
   Play Current Map or closing the app.
+- [ ] On a large map, pan/zoom redraws only the visible cell range, the tile grid strokes as one path, and the
+  minimap reuses its offscreen cache until map content or minimap settings change.
 
 ## Right rail and palette card
 
@@ -59,6 +61,21 @@ implementation detail. Verify against `src/` before trusting a line here — the
 - Brand: sources in `assets/brand/` (regenerate with `scripts/brand/`), app icons in `build/icons/`, runtime
   copies in `public/brand/`. Chakra Petch is for the logo only.
 
+## Map canvas redraw and minimap cache
+
+- Continuous pointer/wheel pan, zoom, hover and paint redraws coalesce through `RenderFrameScheduler`
+  (`src/editor/tileMap/frameScheduler.ts`) into one `requestAnimationFrame`; direct `redraw()` and discrete edit
+  paths stay synchronous. `TileMapEditor.dispose()` cancels a pending frame.
+- `TileMapEditor.getVisibleMapBounds` (`src/editor/tileMap/viewportBounds.ts`) converts the canvas viewport into an
+  inclusive isometric cell rectangle. Tile/object loops use a generous margin for tall 192×96 tiles and sprites;
+  grid, collision, debug and selection loops use a small margin. The grid is a single stroked path.
+- `drawMiniMap` caches only the minimap content (layer ids/types/names/visibility/data, placed sprites, object
+  instances, map and minimap size/zoom/pan/mode, dark mode) in a minimap-sized offscreen canvas; hover cell and
+  event/hotspot previews draw live on the main canvas. Main-map pan/zoom does not change the content key, so it
+  blits the cache; edits and minimap settings invalidate it. While the pointer is down, content refreshes at most
+  every 200 ms; mouse-up schedules a final exact redraw. When adding a new minimap content input, include it in
+  `minimapContentCacheKey` / `minimapContentSignature` in `src/editor/tileMap/renderDraw.ts`.
+
 ## Where it lives
 
 | Concern | File |
@@ -70,5 +87,6 @@ implementation detail. Verify against `src/` before trusting a line here — the
 | Reads granted to a listing's own directory (symlinked mods) | `electron/main.cjs` (`rememberEngineDir`), `src/editor/readPaths.cjs` |
 | Save before the first map is a no-op (no phantom `untitled_map`), and a 0×0 crash draft is never exported | `src/editor/TileMapEditor.ts` (`hasMap`), `src/hooks/useManualSave.ts`, `src/flare/manualSaveExport.ts` (`hasMapGrid`), `src/hooks/useProjectBackup.ts` |
 | Read permission outside the project (Flare install, picked files) | `electron/main.cjs`, `src/editor/readPaths.cjs` |
+| Interaction frame coalescing, viewport culling, minimap cache | `src/editor/tileMap/frameScheduler.ts`, `src/editor/tileMap/viewportBounds.ts`, `src/editor/tileMap/renderDraw.ts`, `src/editor/tileMap/renderOverlays.ts` |
 | Help "Go there": which target can open, which layer it switches to | `src/hooks/useHelpNavigation.ts`, `src/help/helpNavigation.ts` |
 | Rail, palette card | `src/components/PaletteDock.tsx`, `src/components/palette/` |

@@ -3,6 +3,7 @@ import { COLLISION_LAYER_TYPE } from './constants';
 import { drawEventBadge } from './renderDraw';
 import { MAP_TARGET_CURSOR } from '@/components/mapTargets';
 import { collisionOverlayStyle } from '@/editor/collisionValues';
+import type { VisibleMapBounds } from './viewportBounds';
 
 export interface RenderOverlaysHost {
   activeEventPreview: { x: number; y: number; width: number; height: number } | null;
@@ -32,6 +33,7 @@ export interface RenderOverlaysHost {
   eventDragHoverY: number;
   getActiveLayer(): TileLayer | null;
   getObjectsAtPosition(x: number, y: number): MapObject[];
+  getVisibleMapBounds?(marginCells?: number): VisibleMapBounds | null;
   hoverX: number;
   hoverY: number;
   isDarkMode: boolean;
@@ -124,8 +126,14 @@ export function drawCollisionOverlay(host: RenderOverlaysHost): void {
   host.ctx.globalAlpha = 1;
   host.ctx.lineWidth = Math.max(1, Math.min(2.5, 1.4 / host.zoom));
 
-  for (let y = 0; y < host.mapHeight; y++) {
-    for (let x = 0; x < host.mapWidth; x++) {
+  const bounds = host.getVisibleMapBounds?.(2);
+  const minY = bounds ? Math.max(0, bounds.minY) : 0;
+  const maxY = bounds ? Math.min(host.mapHeight - 1, bounds.maxY) : host.mapHeight - 1;
+  const minX = bounds ? Math.max(0, bounds.minX) : 0;
+  const maxX = bounds ? Math.min(host.mapWidth - 1, bounds.maxX) : host.mapWidth - 1;
+
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
       const index = y * host.mapWidth + x;
       const gid = collisionLayer.data[index];
       if (gid <= 0) continue;
@@ -161,8 +169,14 @@ export function drawDebugInfo(host: RenderOverlaysHost): void {
   host.ctx.strokeStyle = 'rgba(255, 0, 0, 0.5)';
   host.ctx.lineWidth = 1;
   
-  for (let tileY = 0; tileY < host.mapHeight; tileY++) {
-    for (let tileX = 0; tileX < host.mapWidth; tileX++) {
+  const bounds = host.getVisibleMapBounds?.(1);
+  const minY = bounds ? Math.max(0, bounds.minY) : 0;
+  const maxY = bounds ? Math.min(host.mapHeight - 1, bounds.maxY) : host.mapHeight - 1;
+  const minX = bounds ? Math.max(0, bounds.minX) : 0;
+  const maxX = bounds ? Math.min(host.mapWidth - 1, bounds.maxX) : host.mapWidth - 1;
+
+  for (let tileY = minY; tileY <= maxY; tileY++) {
+    for (let tileX = minX; tileX <= maxX; tileX++) {
       // Use the exact same positioning logic as drawHover
       const screenPos = host.mapToScreen(tileX, tileY);
       const halfTileX = (host.tileSizeX / 2) * host.zoom;
@@ -208,25 +222,29 @@ export function drawGrid(host: RenderOverlaysHost): void {
   host.ctx.strokeStyle = host.isDarkMode ? '#666' : '#999';
   host.ctx.lineWidth = Math.max(1, Math.min(3, 2 / host.zoom)); // Make lines more visible
   host.ctx.globalAlpha = 0.8; // Slightly transparent
-  
-  // Draw diamond-shaped grid cells for isometric view
-  for (let mapY = 0; mapY < host.mapHeight; mapY++) {
-    for (let mapX = 0; mapX < host.mapWidth; mapX++) {
+
+  const bounds = host.getVisibleMapBounds?.(2);
+  const minY = bounds ? Math.max(0, bounds.minY) : 0;
+  const maxY = bounds ? Math.min(host.mapHeight - 1, bounds.maxY) : host.mapHeight - 1;
+  const minX = bounds ? Math.max(0, bounds.minX) : 0;
+  const maxX = bounds ? Math.min(host.mapWidth - 1, bounds.maxX) : host.mapWidth - 1;
+  const halfTileX = (host.tileSizeX / 2) * host.zoom;
+  const halfTileY = (host.tileSizeY / 2) * host.zoom;
+
+  // One path for the whole visible grid instead of beginPath/stroke per cell.
+  host.ctx.beginPath();
+  for (let mapY = minY; mapY <= maxY; mapY++) {
+    for (let mapX = minX; mapX <= maxX; mapX++) {
       const screenPos = host.mapToScreen(mapX, mapY);
-      const halfTileX = (host.tileSizeX / 2) * host.zoom;
-      const halfTileY = (host.tileSizeY / 2) * host.zoom;
-      
-      // Draw diamond outline for each cell
-      host.ctx.beginPath();
-      host.ctx.moveTo(screenPos.x, screenPos.y - halfTileY); // Top
-      host.ctx.lineTo(screenPos.x + halfTileX, screenPos.y); // Right
-      host.ctx.lineTo(screenPos.x, screenPos.y + halfTileY); // Bottom
-      host.ctx.lineTo(screenPos.x - halfTileX, screenPos.y); // Left
+      host.ctx.moveTo(screenPos.x, screenPos.y - halfTileY);
+      host.ctx.lineTo(screenPos.x + halfTileX, screenPos.y);
+      host.ctx.lineTo(screenPos.x, screenPos.y + halfTileY);
+      host.ctx.lineTo(screenPos.x - halfTileX, screenPos.y);
       host.ctx.closePath();
-      host.ctx.stroke();
     }
   }
-  
+  host.ctx.stroke();
+
   host.ctx.globalAlpha = 1; // Reset alpha
 }
 
@@ -412,9 +430,13 @@ export function drawRectangularSelectionPreview(host: RenderOverlaysHost): void 
 
 export function drawCircularSelectionPreview(host: RenderOverlaysHost): void {
   const radius = Math.sqrt(Math.pow(host.selection.endX - host.selection.startX, 2) + Math.pow(host.selection.endY - host.selection.startY, 2));
+  const minX = Math.max(0, Math.floor(host.selection.startX - radius));
+  const maxX = Math.min(host.mapWidth - 1, Math.ceil(host.selection.startX + radius));
+  const minY = Math.max(0, Math.floor(host.selection.startY - radius));
+  const maxY = Math.min(host.mapHeight - 1, Math.ceil(host.selection.startY + radius));
 
-  for (let y = 0; y < host.mapHeight; y++) {
-    for (let x = 0; x < host.mapWidth; x++) {
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
       const distance = Math.sqrt(Math.pow(x - host.selection.startX, 2) + Math.pow(y - host.selection.startY, 2));
       if (distance <= radius) {
         const screenPos = host.mapToScreen(x, y);

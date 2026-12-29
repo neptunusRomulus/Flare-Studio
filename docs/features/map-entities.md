@@ -15,6 +15,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [ ] Creating a new map in a project keeps the project's loaded slots (tilesets, detected tiles, brushes) but
   starts with blank painting.
 - [ ] After a renderer reload (Ctrl+R) Studio reopens the last project with its map tabs and active map.
+- [ ] Many open map tabs stay readable and clickable: tabs keep a fixed readable width in a
+  horizontally scrolling strip, arrow buttons appear when the strip overflows, the active tab is scrolled
+  into view, and an all-open-tabs menu jumps to any tab.
 - [ ] Opening a legacy Flare mod whose maps are authored as `maps/*.txt` lists and opens those maps without
   creating Studio root JSON maps first.
 

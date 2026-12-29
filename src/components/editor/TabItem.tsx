@@ -16,14 +16,14 @@ type Props = {
 export default function TabItem({ tab, activeTabId, onOpenMapSettings, onCloseEnemyTab }: Props) {
   const active = tab.id === activeTabId;
   return (
-    <div className="flex min-w-0 items-center">
+    <div className="flex w-32 shrink-0 items-center" data-tab-id={tab.id}>
       <ToggleGroupItem
         value={tab.id}
         size="sm"
         title={tab.name}
         aria-label={tab.name}
         className={cn(
-          'h-6 max-w-[10rem] shrink gap-1 rounded-md px-2 text-xs font-medium shadow-none no-drag',
+          'h-6 min-w-0 flex-1 gap-1 rounded-md px-2 text-xs font-medium shadow-none no-drag',
           'bg-transparent text-orange-50 hover:bg-orange-500 hover:text-white',
           'data-[state=on]:bg-orange-800 data-[state=on]:text-white data-[state=on]:hover:bg-orange-800 data-[state=on]:hover:text-white',
           'focus-visible:ring-orange-300 focus-visible:ring-offset-0 dark:focus-visible:ring-orange-200',

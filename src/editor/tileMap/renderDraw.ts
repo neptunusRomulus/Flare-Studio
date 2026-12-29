@@ -25,6 +25,7 @@ export interface RenderDrawHost {
   getActorLayerType(object: MapObject): 'npc' | 'enemy' | null;
   getLayerTilesetOrFallback(layerType: string): LayerTilesetEntry | null;
   getActorSprite(object: MapObject): SpriteLayers | null;
+  getContentVersion?(): number;
   getHeroSprite(): SpriteLayers | null;
   getObjectInstancesByLayer(layerId: string): ObjectInstance[];
   getVisibleMapBounds?(marginCells?: number): VisibleMapBounds | null;
@@ -1071,6 +1072,12 @@ const minimapCacheByHost = new WeakMap<object, MinimapCache>();
 const MINIMAP_REFRESH_MS = 200;
 
 function minimapContentSignature(host: RenderDrawHost): string {
+  // TileMapEditor bumps this counter on every content/history/layer mutation.
+  // Avoid hashing every cell of every layer on each pan/zoom frame.
+  const version = host.getContentVersion?.();
+  if (typeof version === 'number') {
+    return `${version.toString(36)}:${host.tileLayers.length}`;
+  }
   let hash = 2166136261;
   const mix = (value: number) => {
     hash ^= value | 0;

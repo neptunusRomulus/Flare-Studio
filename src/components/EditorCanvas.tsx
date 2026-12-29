@@ -152,6 +152,9 @@ export default function EditorCanvas(props: Props) {
   const isSpaceHeldRef = React.useRef(false); // Track current Space state in ref to avoid stale closures
   const isMouseDownRef = React.useRef(false); // Track if left mouse button is currently pressed
   const lastCursorPosRef = React.useRef<{ x: number; y: number }>({ x: 0, y: 0 }); // Track last cursor position
+  const lastCursorScreenRef = React.useRef<{ x: number; y: number } | null>(null);
+  const lastCtrlTileRef = React.useRef<{ x: number; y: number } | null>(null);
+  const lastMinimapHoverRef = React.useRef<{ x: number; y: number } | null>(null);
   const editorRef = React.useRef<TileMapEditor | null>(null); // Keep editor ref for key handlers
 
   React.useEffect(() => {
@@ -326,70 +329,54 @@ export default function EditorCanvas(props: Props) {
         entityPlacement.clear();
       }}
       onMouseMove={(e) => {
-        setCursorScreenPos({ x: e.clientX, y: e.clientY });
         lastCursorPosRef.current = { x: e.clientX, y: e.clientY };
-        
-        // Compute tile coordinates from cursor position
+
+        // Tooltip and minimap hover are the only consumer of cursor React state.
+        // Avoid a full React render on every pan/paint mousemove.
         if (editorRef.current && canvasRef.current) {
           const { x: canvasX, y: canvasY } = clientToCanvas(e.clientX, e.clientY, canvasRef.current);
-          
+
           let minimapCellX = -1;
           let minimapCellY = -1;
-          
-          // Check if mouse is over minimap and compute hover coordinates
+
           const minimapBounds = editorRef.current.getLastMiniMapBounds();
           if (minimapBounds) {
             if (canvasX >= minimapBounds.x && canvasX <= minimapBounds.x + minimapBounds.w &&
                 canvasY >= minimapBounds.y && canvasY <= minimapBounds.y + minimapBounds.h) {
-              // Mouse is over minimap, compute which cell is hovered
               const relX = canvasX - minimapBounds.x;
               const relY = canvasY - minimapBounds.y;
-              
-              // Get minimap zoom, mode, and pan from editor
               const minimapZoom = editorRef.current.getMinimapZoom();
               const minimapMode = editorRef.current.getMinimapMode();
-              const minimapPan = typeof editorRef.current.getMinimapPan === 'function' 
-                ? editorRef.current.getMinimapPan() 
+              const minimapPan = typeof editorRef.current.getMinimapPan === 'function'
+                ? editorRef.current.getMinimapPan()
                 : { x: 0, y: 0 };
-              
-              // Calculate tile pixel size and offsets same as minimap rendering
+
               let tilePixel = 1;
               let offsetX = 0;
               let offsetY = 0;
-              let mapPixelWidth = 0;
-              let mapPixelHeight = 0;
-              
+
               if (minimapMode === 'isometric') {
                 const maxTileWidth = Math.floor(minimapBounds.w * 2 / (mapWidth + mapHeight)) || 1;
                 const maxTileHeight = Math.floor(minimapBounds.h * 4 / (mapWidth + mapHeight)) || 1;
                 tilePixel = Math.max(1, Math.min(maxTileWidth, maxTileHeight)) * minimapZoom;
-                
-                mapPixelWidth = (mapWidth + mapHeight) * (tilePixel / 2);
-                mapPixelHeight = (mapWidth + mapHeight) * (tilePixel / 4);
                 offsetX = minimapBounds.w / 2 - (mapWidth - mapHeight) * (tilePixel / 4) + minimapPan.x;
                 offsetY = minimapBounds.h / 2 - (mapWidth + mapHeight) * (tilePixel / 8) + minimapPan.y;
               } else {
                 const maxTileWidth = Math.floor(minimapBounds.w / mapWidth) || 1;
                 const maxTileHeight = Math.floor(minimapBounds.h / mapHeight) || 1;
                 tilePixel = Math.max(1, Math.min(maxTileWidth, maxTileHeight)) * minimapZoom;
-                
-                mapPixelWidth = mapWidth * tilePixel;
-                mapPixelHeight = mapHeight * tilePixel;
+                const mapPixelWidth = mapWidth * tilePixel;
+                const mapPixelHeight = mapHeight * tilePixel;
                 offsetX = Math.floor((minimapBounds.w - mapPixelWidth) / 2) + minimapPan.x;
                 offsetY = Math.floor((minimapBounds.h - mapPixelHeight) / 2) + minimapPan.y;
               }
-              
-              // Subtract offset to get position within rendered content
+
               const contentX = relX - offsetX;
               const contentY = relY - offsetY;
-              
-              // Calculate cell based on mode
               if (minimapMode === 'isometric') {
-                // For isometric, convert from screen coordinates to tile coordinates
                 minimapCellX = Math.floor((contentX / (tilePixel / 2) + contentY / (tilePixel / 4)) / 2);
                 minimapCellY = Math.floor((contentY / (tilePixel / 4) - contentX / (tilePixel / 2)) / 2);
               } else {
-                // For orthogonal, simple division
                 minimapCellX = Math.floor(contentX / tilePixel);
                 minimapCellY = Math.floor(contentY / tilePixel);
               }
@@ -397,44 +384,66 @@ export default function EditorCanvas(props: Props) {
           }
 
           // Handle minimap panning when Left Click drag over minimap
-          if (isMinimapPanning && !isSpaceHeldRef.current && editorRef.current && minimapCellX !== -1 && minimapCellY !== -1) {
-             // Clamping just to be sure
+          if (isMinimapPanning && !isSpaceHeldRef.current && minimapCellX !== -1 && minimapCellY !== -1) {
              const safeX = Math.max(0, Math.min(mapWidth - 1, minimapCellX));
              const safeY = Math.max(0, Math.min(mapHeight - 1, minimapCellY));
              editorRef.current.panToTile(safeX, safeY);
-             return; // Skip other calculations when panning using minimap
+             return;
           }
-          
-          const tileCoords = editorRef.current.screenToTile(canvasX, canvasY);
-          if (tileCoords) {
-            setCtrlCursorTileCoords(tileCoords);
-          } else {
+
+          const overMinimapCell = minimapCellX >= 0 && minimapCellX < mapWidth && minimapCellY >= 0 && minimapCellY < mapHeight;
+          const showCtrlTooltip = e.ctrlKey === true;
+
+          if (showCtrlTooltip) {
+            const tileCoords = editorRef.current.screenToTile(canvasX, canvasY);
+            const prev = lastCtrlTileRef.current;
+            const changed = !tileCoords ? prev !== null : (!prev || prev.x !== tileCoords.x || prev.y !== tileCoords.y);
+            if (changed) {
+              lastCtrlTileRef.current = tileCoords;
+              setCtrlCursorTileCoords(tileCoords);
+            }
+          } else if (lastCtrlTileRef.current !== null) {
+            lastCtrlTileRef.current = null;
             setCtrlCursorTileCoords(null);
           }
-          
+
           // Skip minimap hover updates when Space is held (panning mode)
           if (isSpaceHeldRef.current) {
-            setMinimapHoverCoords(null);
-            if (editorRef.current) {
+            if (lastMinimapHoverRef.current !== null) {
+              lastMinimapHoverRef.current = null;
+              setMinimapHoverCoords(null);
               editorRef.current.setMinimapHoverCoords(null);
             }
             return;
           }
-          
-          if (minimapCellX >= 0 && minimapCellX < mapWidth && minimapCellY >= 0 && minimapCellY < mapHeight) {
-            const newCoords = { x: minimapCellX, y: minimapCellY };
-            setMinimapHoverCoords(newCoords);
-            setMinimapTooltipFadeOut(false);
-            editorRef.current.setMinimapHoverCoords(newCoords);
-            
-            // Clear any existing fade timeout
+
+          if (overMinimapCell) {
+            const prevHover = lastMinimapHoverRef.current;
+            if (!prevHover || prevHover.x !== minimapCellX || prevHover.y !== minimapCellY) {
+              const newCoords = { x: minimapCellX, y: minimapCellY };
+              lastMinimapHoverRef.current = newCoords;
+              setMinimapHoverCoords(newCoords);
+              setMinimapTooltipFadeOut(false);
+              editorRef.current.setMinimapHoverCoords(newCoords);
+            }
             if (minimapFadeTimeoutRef.current !== null) {
               window.clearTimeout(minimapFadeTimeoutRef.current);
               minimapFadeTimeoutRef.current = null;
             }
-          } else {
+          } else if (lastMinimapHoverRef.current !== null) {
+            lastMinimapHoverRef.current = null;
             setMinimapHoverCoords(null);
             editorRef.current.setMinimapHoverCoords(null);
+          }
+
+          // Cursor state is only used by the Ctrl tooltip and minimap tooltip.
+          if (showCtrlTooltip || overMinimapCell) {
+            const prevPos = lastCursorScreenRef.current;
+            if (!prevPos || prevPos.x !== e.clientX || prevPos.y !== e.clientY) {
+              const next = { x: e.clientX, y: e.clientY };
+              lastCursorScreenRef.current = next;
+              setCursorScreenPos(next);
+            }
           }
         }
       }}
@@ -503,6 +512,8 @@ export default function EditorCanvas(props: Props) {
         }
       }}
       onMouseLeave={() => {
+        lastCursorScreenRef.current = null;
+        lastCtrlTileRef.current = null;
         setCursorScreenPos(null);
         setCtrlCursorTileCoords(null);
         
@@ -512,6 +523,7 @@ export default function EditorCanvas(props: Props) {
           window.clearTimeout(minimapFadeTimeoutRef.current);
         }
         minimapFadeTimeoutRef.current = window.setTimeout(() => {
+          lastMinimapHoverRef.current = null;
           setMinimapHoverCoords(null);
           if (editorRef.current) {
             editorRef.current.setMinimapHoverCoords(null);
@@ -521,6 +533,8 @@ export default function EditorCanvas(props: Props) {
         }, 300); // Match fade animation duration
       }}
       onDragLeave={() => {
+        lastCursorScreenRef.current = null;
+        lastCtrlTileRef.current = null;
         setCursorScreenPos(null);
         setCtrlCursorTileCoords(null);
         if (draggingNpcId && editorRef.current) editorRef.current.clearNpcDragHover();

@@ -12,22 +12,57 @@ export type ReferenceApi = {
   }>;
   readDir?: (dir: string) => Promise<Array<{ name: string; isDirectory: boolean }>>;
   readFile?: (file: string) => Promise<string | null>;
+  listProjectAssetRoots?: (projectPath: string, flarePath?: string | null) => Promise<string[]>;
+  getFlarePath?: () => string | null;
 };
 
 const ROOT = (projectPath: string) => projectPath.replace(/\\/g, '/').replace(/\/+$/, '');
 
-const path = (projectPath: string, rel: string) => `${ROOT(projectPath)}/${rel}`;
+const absolute = (root: string, rel: string) => `${ROOT(root)}/${rel}`;
 
-async function walk(api: ReferenceApi, projectPath: string, dir: string, depth = 0): Promise<string[]> {
+/** Project and its required mod roots (project first, then dependencies). */
+async function assetRoots(api: ReferenceApi, projectPath: string): Promise<string[]> {
+  let flarePath: string | null = null;
+  try {
+    flarePath = api.getFlarePath ? api.getFlarePath() : localStorage.getItem('flarePath');
+  } catch {
+    flarePath = null;
+  }
+  if (api.listProjectAssetRoots) {
+    try {
+      const roots = await api.listProjectAssetRoots(projectPath, flarePath);
+      if (Array.isArray(roots) && roots.length > 0) return roots;
+    } catch {
+      /* fall back to the project alone */
+    }
+  }
+  return [projectPath];
+}
+
+async function walkRoots(api: ReferenceApi, roots: string[], dir: string, depth = 0, seen = new Set<string>()): Promise<string[]> {
   if (!api.readDir || depth > 4) return [];
-  const entries = await api.readDir(path(projectPath, dir)).catch(() => []);
   const out: string[] = [];
-  for (const entry of entries) {
-    const child = `${dir}/${entry.name}`;
-    if (entry.isDirectory) out.push(...(await walk(api, projectPath, child, depth + 1)));
-    else out.push(child);
+  for (const root of roots) {
+    const entries = await api.readDir(absolute(root, dir)).catch(() => []);
+    for (const entry of entries) {
+      const child = `${dir}/${entry.name}`;
+      if (entry.isDirectory) out.push(...(await walkRoots(api, [root], child, depth + 1, seen)));
+      else if (!seen.has(child.toLowerCase())) {
+        seen.add(child.toLowerCase());
+        out.push(child);
+      }
+    }
   }
   return out;
+}
+
+async function readFirst(api: ReferenceApi, roots: string[], rel: string): Promise<string | null> {
+  if (!api.readFile) return null;
+  for (const root of roots) {
+    const text = await api.readFile(absolute(root, rel)).catch(() => null);
+    if (text != null) return text;
+  }
+  return null;
 }
 
 const textFiles = (paths: string[]) => paths.filter((file) => /\.txt$/i.test(file));
@@ -51,12 +86,12 @@ function sectionIds(text: string, section: 'power' | 'effect'): string[] {
   return ids;
 }
 
-async function loadPowers(api: ReferenceApi, projectPath: string, section: 'power' | 'effect'): Promise<ChoiceOption[]> {
+async function loadPowers(api: ReferenceApi, roots: string[], section: 'power' | 'effect'): Promise<ChoiceOption[]> {
   if (!api.readFile) return [];
-  const files = textFiles(await walk(api, projectPath, 'powers'));
+  const files = textFiles(await walkRoots(api, roots, 'powers'));
   const ids = new Set<string>();
   for (const file of files) {
-    const text = await api.readFile(path(projectPath, file)).catch(() => null);
+    const text = await readFirst(api, roots, file);
     if (!text) continue;
     for (const id of sectionIds(text, section)) ids.add(id);
   }
@@ -70,23 +105,24 @@ async function loadKind(kind: ProjectReferenceKind, projectPath: string, api: Re
     const result = await api.listItems(projectPath).catch(() => null);
     return result?.success ? itemOptions(result.items) : [];
   }
-  if (kind === 'sounds') return fileOptions(soundFiles(await walk(api, projectPath, 'soundfx')));
-  if (kind === 'portraits') return fileOptions(imageFiles(await walk(api, projectPath, 'images/portraits')));
-  if (kind === 'lootTables') return fileOptions(textFiles(await walk(api, projectPath, 'loot')));
-  if (kind === 'animations') return fileOptions(textFiles(await walk(api, projectPath, 'animations')));
-  if (kind === 'cutscenes') return fileOptions(textFiles(await walk(api, projectPath, 'cutscenes')));
-  if (kind === 'mapLists') return fileOptions(textFiles(await walk(api, projectPath, 'maps/random/lists')));
-  if (kind === 'images') return fileOptions(imageFiles(await walk(api, projectPath, 'images')));
-  if (kind === 'music') return fileOptions(soundFiles(await walk(api, projectPath, 'music')));
+  const roots = await assetRoots(api, projectPath);
+  if (kind === 'sounds') return fileOptions(soundFiles(await walkRoots(api, roots, 'soundfx')));
+  if (kind === 'portraits') return fileOptions(imageFiles(await walkRoots(api, roots, 'images/portraits')));
+  if (kind === 'lootTables') return fileOptions(textFiles(await walkRoots(api, roots, 'loot')));
+  if (kind === 'animations') return fileOptions(textFiles(await walkRoots(api, roots, 'animations')));
+  if (kind === 'cutscenes') return fileOptions(textFiles(await walkRoots(api, roots, 'cutscenes')));
+  if (kind === 'mapLists') return fileOptions(textFiles(await walkRoots(api, roots, 'maps/random/lists')));
+  if (kind === 'images') return fileOptions(imageFiles(await walkRoots(api, roots, 'images')));
+  if (kind === 'music') return fileOptions(soundFiles(await walkRoots(api, roots, 'music')));
   if (kind === 'classes') {
-    const text = api.readFile ? await api.readFile(path(projectPath, CLASSES_PATH)).catch(() => '') : '';
-    return classOptions(text || '');
+    const text = (await readFirst(api, roots, CLASSES_PATH)) || '';
+    return classOptions(text);
   }
   if (kind === 'primaryStats') {
-    const text = api.readFile ? await api.readFile(path(projectPath, PRIMARY_STATS_PATH)).catch(() => '') : '';
-    return parsePrimaryStats(text || '').map((stat) => ({ value: stat.id, label: stat.name || stat.id }));
+    const text = (await readFirst(api, roots, PRIMARY_STATS_PATH)) || '';
+    return parsePrimaryStats(text).map((stat) => ({ value: stat.id, label: stat.name || stat.id }));
   }
-  return loadPowers(api, projectPath, kind === 'effects' ? 'effect' : 'power');
+  return loadPowers(api, roots, kind === 'effects' ? 'effect' : 'power');
 }
 
 const cache = new Map<string, Promise<ChoiceOption[]>>();

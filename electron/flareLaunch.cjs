@@ -87,6 +87,17 @@ function parseSettingsMap(text) {
   return map;
 }
 
+function isSafeModName(name) {
+  return typeof name === "string"
+    && name.length > 0
+    && name !== "."
+    && name !== ".."
+    && !name.includes("/")
+    && !name.includes("\\")
+    && !name.includes(":")
+    && !name.includes("\0");
+}
+
 /**
  * requires=mod[:min[:max]],mod2
  * The engine splits on comma or semicolon, then on ':'.
@@ -102,7 +113,7 @@ function parseRequires(settingsText) {
     if (line.slice(0, eq).trim() !== "requires") continue;
     for (const part of line.slice(eq + 1).split(/[,;]/)) {
       const name = part.trim().split(":")[0].trim();
-      if (!name || name === "default" || mods.includes(name)) continue;
+      if (!isSafeModName(name) || name === "default" || mods.includes(name)) continue;
       mods.push(name);
     }
   }
@@ -114,7 +125,7 @@ function buildModList(requires, projectModName) {
   const source = Array.isArray(requires) ? requires : parseRequires(String(requires || ""));
   for (const entry of source) {
     const name = String(entry).split(":")[0].trim();
-    if (!name || name === "default" || name === projectModName || mods.includes(name)) continue;
+    if (!isSafeModName(name) || !name || name === "default" || name === projectModName || mods.includes(name)) continue;
     mods.push(name);
   }
   if (projectModName && projectModName !== "default" && !mods.includes(projectModName)) {

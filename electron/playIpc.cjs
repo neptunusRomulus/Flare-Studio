@@ -21,6 +21,7 @@ module.exports = function registerPlayIpc({
   isAllowedProjectPath,
   rememberEngineRoot,
   rememberEngineDir,
+  rememberModRoot,
   currentPathUser,
   playSessionPath,
   cleanupPlaySession,
@@ -130,6 +131,89 @@ function linkMissingRequiredMods(projectPath, flarePath) {
     }
   }
 }
+
+/**
+ * Granted asset roots for the open project, in override order: the project, then
+ * its required mods from the resolved engine paths (including a sibling
+ * flare-game checkout), then default. Read-only; every root is remembered as an
+ * engine read root so read-file/read-dir/read-file-dataurl accept its assets.
+ */
+ipcMain.handle("project-asset-roots", async (_event, projectPath, flarePath) => {
+  try {
+    if (!projectPath) return [];
+    rememberProjectRoot(projectPath);
+    if (!isAllowedProjectPath(projectPath)) return [];
+    const info = readProjectMods(projectPath, flarePath);
+    const probe = flarePathProbe();
+    const target = flarePath ? flareLaunch.resolveFlareLaunchTarget(flarePath, probe) : null;
+    const dataPath = target && !target.error
+      ? target.dataPath
+      : flareLaunch.dataPathFromFlareSelection(flarePath || "") || info.dataPath;
+    const pathUser = currentPathUser();
+    const cwd = target && !target.error ? target.cwd : dataPath;
+    const passDataPath = Boolean(target && !target.error && target.passDataPath);
+    const modsDirs = [];
+    const pushDir = (dir) => {
+      if (!dir) return;
+      const resolved = path.resolve(dir);
+      if (!modsDirs.includes(resolved)) modsDirs.push(resolved);
+    };
+    pushDir(path.join(pathUser, "mods"));
+    if (dataPath) {
+      pushDir(path.join(dataPath, "mods"));
+      pushDir(path.join(path.dirname(dataPath), "flare-game", "mods"));
+      pushDir(path.join(dataPath, "..", "..", "flare-game", "mods"));
+    }
+    // Standard Flare layout: required mods sit next to the project, or in a
+    // sibling flare-game checkout when the project is a copy elsewhere.
+    const projectParent = path.dirname(path.resolve(projectPath));
+    pushDir(projectParent);
+    pushDir(path.join(projectParent, "flare-game", "mods"));
+    pushDir(path.join(projectParent, "flare-engine", "mods"));
+    for (const root of flareLaunch.engineModRoots({
+      pathUser,
+      dataPath,
+      cwd,
+      passDataPath,
+      platform: process.platform,
+      env: process.env,
+      exists: probe.exists,
+    })) pushDir(root);
+
+    const findModDir = (name) => {
+      for (const root of modsDirs) {
+        const candidate = path.join(root, name);
+        if (probe.isDirectory && probe.isDirectory(candidate)) return candidate;
+        if (probe.exists(candidate)) return candidate;
+      }
+      return null;
+    };
+
+    const roots = [path.resolve(projectPath)];
+    const seen = new Set(roots.map((root) => {
+      try { return fs.realpathSync(root); } catch { return root; }
+    }));
+    const addMod = (name) => {
+      if (!name || name === info.modName) return;
+      const dir = findModDir(name);
+      if (!dir) return;
+      let real;
+      try { real = fs.realpathSync(dir); } catch { real = path.resolve(dir); }
+      if (seen.has(real)) return;
+      if (rememberModRoot(dir)) {
+        seen.add(real);
+        roots.push(real);
+      }
+    };
+    // Later mods override earlier ones in Flare's load order.
+    for (const name of [...info.mods].reverse()) addMod(name);
+    addMod("default");
+    return roots;
+  } catch (error) {
+    console.error("project-asset-roots failed:", error);
+    return [];
+  }
+});
 
 function readProjectMods(projectPath, flarePath) {
   const modName = path.basename(String(projectPath || "").replace(/[\\/]+$/, ""));

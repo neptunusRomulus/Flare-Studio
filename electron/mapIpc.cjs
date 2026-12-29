@@ -290,7 +290,11 @@ ipcMain.handle("read-map-file", async (event, projectPath, filename) => {
     const mapsDir = path.join(projectPath, "maps");
     const full = path.join(mapsDir, filename);
     if (!fs.existsSync(full)) return null;
-    const content = fs.readFileSync(full, "utf8");
+    let content = fs.readFileSync(full, "utf8");
+    if (/\.txt$/i.test(filename)) {
+      const authored = readAuthoredMapTileset(projectPath, filename.replace(/\.txt$/i, ""));
+      if (authored) content = replaceMapTilesetHeader(content, authored);
+    }
     return content;
   } catch (e) {
     console.error("read-map-file failed:", e);
@@ -494,6 +498,104 @@ ipcMain.handle("create-default-menus", async (_event, projectPath) => {
   }
 });
 
+/** Read a project-local tilesetdef and say whether it has at least one img= line. */
+function readProjectTilesetDef(projectPath, tilesetRel) {
+  try {
+    if (!tilesetRel) return null;
+    const normalized = String(tilesetRel).replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!normalized || normalized.split("/").includes("..")) return null;
+    const full = path.join(projectPath, normalized);
+    if (!isInsideRootReal(projectPath, full) || !fs.existsSync(full)) return null;
+    return fs.readFileSync(full, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function tilesetDefHasImages(defText) {
+  return typeof defText === "string" && /^\s*img\s*=/m.test(defText);
+}
+
+function replaceMapTilesetHeader(text, tileset) {
+  if (!tileset) return text;
+  const header = /^\[header\][^\S\r\n]*\r?\n/mi.exec(text);
+  if (!header) return text;
+  const start = header.index + header[0].length;
+  const rest = text.slice(start);
+  const nextSection = /^\[[^\]]+\]/m.exec(rest);
+  const end = start + (nextSection ? nextSection.index : rest.length);
+  const body = text.slice(start, end);
+  const line = /^([ \t]*)tileset[ \t]*=.*$/mi;
+  if (line.test(body)) {
+    const replaced = body.replace(line, (_match, indent) => `${indent}tileset=${tileset}`);
+    return text.slice(0, start) + replaced + text.slice(end);
+  }
+  const nl = body.includes("\r\n") ? "\r\n" : "\n";
+  const trailing = /\s*$/.exec(body);
+  const insertAt = trailing ? trailing.index : body.length;
+  let before = body.slice(0, insertAt);
+  if (before && !before.endsWith("\n")) before += nl;
+  const after = body.slice(insertAt) || nl;
+  return text.slice(0, start) + before + `tileset=${tileset}` + after + text.slice(end);
+}
+
+/** Latest migration backup header — the authored text before Studio rewrites. */
+function readBackupMapTileset(projectPath, mapBase) {
+  try {
+    const backupRoot = path.join(projectPath, ".editor", "migration-backup");
+    if (!fs.existsSync(backupRoot)) return null;
+    const dirs = fs.readdirSync(backupRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort()
+      .reverse();
+    for (const dir of dirs) {
+      const mapPath = path.join(backupRoot, dir, "maps", `${mapBase}.txt`);
+      if (!isInsideRootReal(projectPath, mapPath) || !fs.existsSync(mapPath)) continue;
+      const imported = flareAdapter.importMapText(fs.readFileSync(mapPath, "utf8"));
+      if (typeof imported?.tileset === "string" && imported.tileset.trim()) return imported.tileset.trim();
+    }
+  } catch {}
+  return null;
+}
+
+/** The authored Flare map's tileset header (root JSON saves can omit or stale it). */
+function readAuthoredMapTileset(projectPath, mapBase) {
+  const found = [];
+  try {
+    const canonicalPath = path.join(projectPath, "content", "maps", `${mapBase}.json`);
+    if (fs.existsSync(canonicalPath) && isInsideRootReal(projectPath, canonicalPath)) {
+      const canonical = JSON.parse(fs.readFileSync(canonicalPath, "utf8"));
+      if (typeof canonical?.tileset === "string" && canonical.tileset.trim()) {
+        found.push(canonical.tileset.trim());
+      }
+    }
+  } catch {}
+  try {
+    const textPath = path.join(projectPath, "maps", `${mapBase}.txt`);
+    if (fs.existsSync(textPath) && isInsideRootReal(projectPath, textPath)) {
+      const imported = flareAdapter.importMapText(fs.readFileSync(textPath, "utf8"));
+      if (typeof imported?.tileset === "string" && imported.tileset.trim()) {
+        found.push(imported.tileset.trim());
+      }
+    }
+  } catch {}
+  for (const tileset of found) {
+    const localDef = readProjectTilesetDef(projectPath, tileset);
+    if (tilesetDefHasImages(localDef)) return tileset;
+    // A def that is not in the project can live in a required mod.
+    const normalizedTileset = tileset.replace(/\\/g, "/").replace(/^\/+/, "");
+    const looksStudioPlaceholder = normalizedTileset === `tilesetdefs/tileset_${mapBase}.txt`
+      || normalizedTileset === `tileset_${mapBase}.txt`;
+    if (localDef == null && !looksStudioPlaceholder) return tileset;
+  }
+  const backup = readBackupMapTileset(projectPath, mapBase);
+  if (backup) return backup;
+  return found.find((tileset) => tilesetDefHasImages(readProjectTilesetDef(projectPath, tileset)))
+    || found[0]
+    || null;
+}
+
 ipcMain.handle("open-map-project", async (event, projectPath, mapName) => {
   try {
     rememberProjectRoot(projectPath);
@@ -587,13 +689,19 @@ ipcMain.handle("open-map-project", async (event, projectPath, mapName) => {
           return null;
         }
         debugLog("Loading legacy map text file:", legacyPath);
+        const legacyBase = legacyFile.replace(/\.txt$/i, "");
+        const authoredTileset = readAuthoredMapTileset(projectPath, legacyBase);
+        const resolvedLegacyText = authoredTileset
+          ? replaceMapTilesetHeader(legacyText, authoredTileset)
+          : legacyText;
         return {
-          name: legacyFile.replace(/\.txt$/i, ""),
+          name: legacyBase,
           width: legacyWidth,
           height: legacyHeight,
           heroX: imported?.heroX,
           heroY: imported?.heroY,
-          flareMapText: legacyText,
+          tileset: authoredTileset || undefined,
+          flareMapText: resolvedLegacyText,
         };
       }
     }
@@ -602,6 +710,20 @@ ipcMain.handle("open-map-project", async (event, projectPath, mapName) => {
       const mapConfigPath = path.join(projectPath, mapFile);
       debugLog("Loading map file:", mapConfigPath);
       const mapData = JSON.parse(fs.readFileSync(mapConfigPath, "utf8"));
+      {
+        const mapBase = mapFile.replace(/\.json$/i, "");
+        const currentTileset = typeof mapData.tileset === 'string' ? mapData.tileset.trim() : '';
+        const currentDef = readProjectTilesetDef(projectPath, currentTileset);
+        const currentNorm = currentTileset.replace(/\\/g, "/").replace(/^\/+/, "");
+        const currentPlaceholder = currentNorm === `tilesetdefs/tileset_${mapBase}.txt`
+          || currentNorm === `tileset_${mapBase}.txt`;
+        const currentUsable = tilesetDefHasImages(currentDef)
+          || (!!currentTileset && currentDef == null && !currentPlaceholder);
+        const authoredTileset = readAuthoredMapTileset(projectPath, mapBase);
+        if (authoredTileset && !currentUsable) {
+          mapData.tileset = authoredTileset;
+        }
+      }
       debugLog("Loaded map data:", {
         name: mapData.name,
         tilesetImages: mapData.tilesetImages

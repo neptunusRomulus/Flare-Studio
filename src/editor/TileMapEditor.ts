@@ -28,7 +28,7 @@ import { SharedSlotMap, SHARED_SLOT_LAYERS, slotGroup, mergeSharedSlotLists } fr
 import { classifyWheel, pinchFactor, panForZoomAt } from './wheelNav'
 import { canvasToClient, clientToCanvas } from './canvasCoords';
 import { findSlotForCellKey, mergeLegacySlotData, clearSlotCells, type SlotLike } from './slotCells';
-import { parseTilesetDefTiles, tileDrawTopLeft } from './tilesetDef';
+import { parseTilesetDefTiles, defTilesForImage, tileDrawTopLeft } from './tilesetDef';
 import { assignExportOffsets } from './tilesetIds';
 import { TileDetector } from './tileDetection';
 import { exportMapText, importMapText, isEditorOnlyLayerType, keysFor, slugFileName, tilePixelOffset } from '../adapters/flare/flareAdapter.cjs';
@@ -244,6 +244,8 @@ export interface EditorProjectData {
   height?: number;
   /** Raw Flare map text for projects whose authored maps are still maps/*.txt. */
   flareMapText?: string;
+  /** Authored Flare tilesetdef path from the map header. */
+  tileset?: string;
   tileSize?: number;
   tileHeight?: number;
   orientation?: 'isometric' | 'orthogonal';
@@ -557,6 +559,12 @@ export class TileMapEditor {
   private importedTileSnapshots: Map<string, number[]> = new Map();
   /** `[tilesets]` entries of the last raw map file, loaded asynchronously after the project path is known. */
   private pendingImportedTilesets: Array<{ file: string; tileWidth?: number; tileHeight?: number; spacing?: number; margin?: number }> = [];
+  /** `tileset=` header of the last raw map file (resolved async against project + dependency mods). */
+  private pendingImportedMapTileset: string | null = null;
+  /** Invalidates async tileset restores when another map starts loading. */
+  private mapLoadToken: number = 0;
+  /** Bumped whenever map content/layers/objects/tabs change; cheap minimap cache signature. */
+  private contentVersion: number = 0;
   private isDraggingHero: boolean = false;
   private clickStartX: number = 0;
   private clickStartY: number = 0;
@@ -1495,6 +1503,14 @@ export class TileMapEditor {
     updateTilePaletteSelection(this as unknown as PaletteTabsHost);
   }
 
+  public getContentVersion(): number {
+    return this.contentVersion;
+  }
+
+  private bumpContentVersion(): void {
+    this.contentVersion++;
+  }
+
   private draw(): void {
     // A scheduled interaction frame will render the latest state; skip direct
     // synchronous redraws made earlier in the same pointer/wheel event.
@@ -2066,13 +2082,19 @@ export class TileMapEditor {
     if (!actorType) return null;
     const loader = this.getActorSpriteLoader();
     if (!loader) return null;
-    return loader.getActor(actorType, object, this.currentProjectPath, () => this.draw());
+    return loader.getActor(actorType, object, this.currentProjectPath, () => {
+      this.bumpContentVersion();
+      this.draw();
+    });
   }
 
   private getHeroSprite(): SpriteLayers | null {
     const loader = this.getActorSpriteLoader();
     if (!loader) return null;
-    return loader.getHero(this.currentProjectPath, () => this.draw());
+    return loader.getHero(this.currentProjectPath, () => {
+      this.bumpContentVersion();
+      this.draw();
+    });
   }
 
   private drawStampPreview(): void {
@@ -2341,6 +2363,7 @@ export class TileMapEditor {
     const layer = this.tileLayers.find(l => l.id === layerId);
     if (layer) {
       layer.visible = !layer.visible;
+      this.bumpContentVersion();
       this.draw();
     }
   }
@@ -2349,6 +2372,7 @@ export class TileMapEditor {
     const layer = this.tileLayers.find(l => l.id === layerId);
     if (layer) {
       layer.transparency = Math.max(0, Math.min(1, transparency)); // Clamp between 0 and 1
+      this.bumpContentVersion();
       this.draw();
     }
   }
@@ -2498,6 +2522,7 @@ export class TileMapEditor {
           debugLog(`clearMapGrid: after clear layer=${layer.name} id=${layer.id} nonZero=${nonZero}`);
         }
       } catch (e) { void e; }
+      this.bumpContentVersion();
       this.draw();
     } catch (_e) {
       // eslint-disable-next-line no-console
@@ -3637,6 +3662,7 @@ export class TileMapEditor {
 
   public setActiveLayerTab(layerType: string, tabId: number): void {
     setActiveLayerTab(this as unknown as PaletteTabsHost, layerType, tabId);
+    this.bumpContentVersion();
   }
 
   public importBrushImageToLayerTab(
@@ -4318,11 +4344,14 @@ export class TileMapEditor {
 
   public loadFlareMapTxt(txt: string): void {
     const instanceMeta = readStudioInstanceMeta(txt);
+    this.mapLoadToken++;
+    this.bumpContentVersion();
     const map = importMapText(txt) as {
       width?: number;
       height?: number;
       title?: string;
       music?: string;
+      tileset?: string;
       heroX?: number;
       heroY?: number;
       backgroundColor?: string;
@@ -4375,6 +4404,9 @@ export class TileMapEditor {
     const importedLayers: TileLayer[] = [];
     const importedByType = new Map<string, TileLayer>();
     const collisionTileset = this.layerTilesets.get(COLLISION_LAYER_TYPE);
+    this.pendingImportedMapTileset = typeof map.tileset === 'string' && map.tileset.trim()
+      ? map.tileset.trim()
+      : null;
     this.pendingImportedTilesets = Array.isArray(map.tilesetImages)
       ? map.tilesetImages
         .filter(entry => !!entry?.file)
@@ -4521,10 +4553,190 @@ export class TileMapEditor {
    * Raw map files only name their tilesets in `[tilesets]`; assign those images to the
    * flare layers (including extra ground layers) so they can be painted after opening.
    */
+  /** Project first, then its required dependency mods (main-process granted). */
+  private async getProjectAssetRoots(projectPath?: string | null): Promise<string[]> {
+    const root = projectPath || this.currentProjectPath || '';
+    if (!root) return [];
+    let flarePath: string | null = null;
+    try { flarePath = localStorage.getItem('flarePath'); } catch (_e) { void _e; }
+    const api = window.electronAPI;
+    if (api?.listProjectAssetRoots) {
+      try {
+        const roots = await api.listProjectAssetRoots(root, flarePath);
+        if (Array.isArray(roots) && roots.length > 0) return roots;
+      } catch (_e) { void _e; }
+    }
+    return [root];
+  }
+
+  private async loadImageFromDataURL(dataURL: string): Promise<HTMLImageElement | null> {
+    return new Promise<HTMLImageElement | null>((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = dataURL;
+    });
+  }
+
+  /**
+   * Load a Flare tilesetdef (project or required mod) and install its images as
+   * def-backed palette tabs. Tile ids stay Flare ids; each cell is assigned the
+   * tab whose image owns its gid so multi-image tilesets render correctly.
+   */
+  private async restoreTilesetsFromDef(tilesetRel: string, loadToken: number): Promise<boolean> {
+    const roots = await this.getProjectAssetRoots();
+    if (roots.length === 0) return false;
+    const cleanDef = tilesetRel.replace(/\\/g, '/').replace(/^\/+/, '');
+    let defText: string | null = null;
+    for (const root of roots) {
+      const text = await window.electronAPI?.readFile?.(`${root}/${cleanDef}`).catch(() => null);
+      if (text != null && /^\s*img\s*=/m.test(text)) { defText = text; break; }
+    }
+    if (!defText) return false;
+    const imagePaths = [...defText.matchAll(/^\s*img\s*=\s*(.+)$/gmi)].map((m) => m[1].trim());
+    if (imagePaths.length === 0) return false;
+
+    const loaded: Array<{
+      entry: LayerTilesetEntry;
+      dataURL: string;
+      detectedTiles: Map<number, { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number }>;
+    }> = [];
+    const seenFiles = new Set<string>();
+    for (const imgRel of imagePaths) {
+      const cleanImg = imgRel.replace(/\\/g, '/').replace(/^\/+/, '');
+      const fileName = cleanImg.split('/').pop() || cleanImg;
+      if (!fileName || seenFiles.has(fileName.toLowerCase())) continue;
+      let dataURL: string | null = null;
+      let sourcePath: string | null = null;
+      for (const root of roots) {
+        const candidate = `${root}/${cleanImg}`;
+        const found = await window.electronAPI?.readFileAsDataURL?.(candidate).catch(() => null);
+        if (found) { dataURL = found; sourcePath = candidate; break; }
+      }
+      if (!dataURL) {
+        for (const root of roots) {
+          const candidate = `${root}/images/tilesets/${fileName}`;
+          const found = await window.electronAPI?.readFileAsDataURL?.(candidate).catch(() => null);
+          if (found) { dataURL = found; sourcePath = candidate; break; }
+        }
+      }
+      if (!dataURL) continue;
+      const image = await this.loadImageFromDataURL(dataURL);
+      if (!image) continue;
+      const tiles = defTilesForImage(defText, fileName, this.tileSizeY);
+      if (tiles.size === 0) continue;
+      seenFiles.add(fileName.toLowerCase());
+      loaded.push({
+        entry: {
+          image,
+          fileName,
+          columns: 1,
+          rows: 1,
+          count: 1,
+          tileWidth: this.tileSizeX,
+          tileHeight: this.tileSizeY,
+          spacing: 0,
+          margin: 0,
+          sourcePath,
+          tileSource: 'def',
+        },
+        dataURL,
+        detectedTiles: tiles,
+      });
+    }
+    if (loaded.length === 0) return false;
+    if (loadToken !== this.mapLoadToken) return false;
+
+    const ownerByGid = new Map<number, string>();
+    for (const item of loaded) {
+      for (const gid of item.detectedTiles.keys()) {
+        if (!ownerByGid.has(gid)) ownerByGid.set(gid, item.entry.fileName as string);
+      }
+    }
+    const flareLayers = this.tileLayers.filter((layer) => this.isFlareTileLayer(layer.type) && layer.type !== COLLISION_LAYER_TYPE);
+    if (flareLayers.length === 0) return false;
+    const groups = new Map<string, { repType: string; layerTypes: string[] }>();
+    for (const layer of flareLayers) {
+      const shared = layer.type === 'background' || layer.type === 'object';
+      const groupKey = shared ? 'background' : layer.type;
+      const group = groups.get(groupKey) || { repType: layer.type, layerTypes: [] };
+      group.layerTypes.push(layer.type);
+      groups.set(groupKey, group);
+    }
+
+    const size = this.mapWidth * this.mapHeight;
+    for (const [groupKey, group] of groups) {
+      let tabs = this.layerTabs.get(groupKey) || [];
+      while (tabs.length < loaded.length) {
+        this.createLayerTab(group.repType);
+        tabs = this.layerTabs.get(groupKey) || [];
+      }
+      tabs.forEach((tab, index) => {
+        const item = loaded[index];
+        if (!item) return;
+        tab.tileset = { ...item.entry };
+        tab.detectedTiles = new Map(item.detectedTiles);
+        this.cacheTilesetImage(groupKey, tab.id, item.entry.image as HTMLImageElement, item.dataURL);
+      });
+      if (tabs.length > loaded.length) {
+        // Older tabs beyond this authored tileset must not linger as empty slots.
+        this.layerTabs.set(groupKey, tabs.slice(0, loaded.length));
+        tabs = this.layerTabs.get(groupKey) || [];
+      }
+
+      let activeIndex = 0;
+      let bestCount = -1;
+      for (const layerType of group.layerTypes) {
+        const layer = flareLayers.find((entry) => entry.type === layerType);
+        if (!layer) continue;
+        const keys = new Array<string | null>(size).fill(null);
+        const counts = new Map<string, number>();
+        for (let i = 0; i < size; i++) {
+          const gid = layer.data[i];
+          const owner = gid > 0 ? ownerByGid.get(gid) : undefined;
+          if (owner) {
+            keys[i] = owner;
+            counts.set(owner, (counts.get(owner) || 0) + 1);
+          }
+        }
+        this.layerCellTilesetKey.set(layerType, keys);
+        for (let i = 0; i < loaded.length; i++) {
+          const count = counts.get(loaded[i].entry.fileName as string) || 0;
+          if (count > bestCount) { bestCount = count; activeIndex = i; }
+        }
+        const activeEntry = loaded[Math.min(activeIndex, loaded.length - 1)].entry;
+        this.layerTilesets.set(layerType, { ...activeEntry });
+        this.projectTilesets.set(layerType, { ...activeEntry });
+      }
+      const activeTab = tabs[Math.min(activeIndex, tabs.length - 1)];
+      if (activeTab) this.layerActiveTabId.set(groupKey, activeTab.id);
+    }
+
+    const activeLayer = this.tileLayers.find((layer) => layer.id === this.activeLayerId);
+    if (activeLayer && activeLayer.type !== COLLISION_LAYER_TYPE) {
+      try { this.updateCurrentTileset(activeLayer.type); } catch (_e) { void _e; }
+    }
+    return true;
+  }
+
   public async restoreImportedLayerTilesets(projectPath?: string | null): Promise<void> {
     const pending = this.pendingImportedTilesets;
+    const pendingDef = this.pendingImportedMapTileset;
+    if ((!pending || pending.length === 0) && !pendingDef) return;
+    const loadToken = this.mapLoadToken;
+    if (pendingDef) {
+      this.pendingImportedMapTileset = null;
+      this.pendingImportedTilesets = [];
+      const restored = await this.restoreTilesetsFromDef(pendingDef, loadToken);
+      if (restored) {
+        this.bumpContentVersion();
+        this.draw();
+        return;
+      }
+    }
     if (!pending || pending.length === 0) return;
     const root = projectPath || this.currentProjectPath || '';
+    const roots = await this.getProjectAssetRoots(root);
     const flareLayers = this.tileLayers.filter(layer => this.isFlareTileLayer(layer.type) && layer.type !== COLLISION_LAYER_TYPE);
     if (flareLayers.length === 0) return;
 
@@ -4534,11 +4746,16 @@ export class TileMapEditor {
       if (!rawFile) continue;
       const fileName = rawFile.split('/').pop() || rawFile;
       if (this.isInternalTilesetFile(fileName)) continue;
-      const sourcePath = root ? `${root.replace(/[\\/]+$/, '')}/${rawFile}` : rawFile;
+      let sourcePath = root ? `${root.replace(/[\\/]+$/, '')}/${rawFile}` : rawFile;
       let dataURL: string | null = null;
-      try {
-        dataURL = await window.electronAPI?.readFileAsDataURL?.(sourcePath) ?? null;
-      } catch (_e) { dataURL = null; }
+      for (const assetRoot of (roots.length > 0 ? roots : [root])) {
+        if (!assetRoot) continue;
+        const candidate = `${assetRoot.replace(/[\\/]+$/, '')}/${rawFile}`;
+        try {
+          dataURL = await window.electronAPI?.readFileAsDataURL?.(candidate) ?? null;
+        } catch (_e) { dataURL = null; }
+        if (dataURL) { sourcePath = candidate; break; }
+      }
       if (!dataURL) continue;
       const image = await new Promise<HTMLImageElement | null>((resolve) => {
         const img = new Image();
@@ -5137,6 +5354,7 @@ export class TileMapEditor {
   }
 
   private markAsChanged(immediate: boolean = false): void {
+    this.bumpContentVersion();
     this.hasUnsavedChanges = true;
     this.updateSaveStatus('unsaved');
 
@@ -6371,6 +6589,7 @@ export class TileMapEditor {
 
   // Object management methods
   private notifyObjectsChanged(): void {
+    this.bumpContentVersion();
     if (this.objectsChangedCallback) {
       this.objectsChangedCallback(this.getMapObjects());
     }
@@ -7132,7 +7351,11 @@ export class TileMapEditor {
 
   // Load project data from saved configuration
   public loadProjectData(projectData: EditorProjectData): void {
+    this.bumpContentVersion();
+    this.mapLoadToken++;
+    const loadToken = this.mapLoadToken;
     this.pendingImportedTilesets = [];
+    this.pendingImportedMapTileset = null;
     try {
       this.setMapName(typeof projectData.name === 'string' ? projectData.name : 'Untitled Map');
 
@@ -7847,6 +8070,26 @@ export class TileMapEditor {
 
       debugLog('Project data loaded successfully');
       this.draw();
+      // A Studio root JSON can predate or omit its tileset metadata while the
+      // authored Flare map header still names the tilesetdef. Restore it read-only.
+      const authoredTileset = typeof projectData.tileset === 'string' ? projectData.tileset.trim() : '';
+      if (authoredTileset) {
+        const hasLoadedTileset = [...this.layerTabs.values()].some((tabs) =>
+          tabs.some((tab) => !!tab.tileset?.image)
+        );
+        if (!hasLoadedTileset) {
+          void this.restoreTilesetsFromDef(authoredTileset, loadToken).then((restored) => {
+            if (restored) {
+              this.bumpContentVersion();
+              const active = this.tileLayers.find((layer) => layer.id === this.activeLayerId);
+              if (active && active.type !== COLLISION_LAYER_TYPE) {
+                try { this.updateCurrentTileset(active.type); } catch (_e) { void _e; }
+              }
+              this.draw();
+            }
+          }).catch(() => undefined);
+        }
+      }
     } catch (_error) { void _error; }
   }
 

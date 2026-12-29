@@ -122,6 +122,24 @@ function rememberEngineDir(dir) {
   return true;
 }
 
+/**
+ * Remember a mod folder a main-process resolver found for the open project's
+ * requires (e.g. fantasycore from a sibling flare-game checkout). Only a folder
+ * that looks like a Flare mod may be added; the renderer cannot call this.
+ */
+function rememberModRoot(dir) {
+  if (typeof dir !== "string" || !dir) return false;
+  try {
+    const real = fs.realpathSync(dir);
+    if (!fs.statSync(real).isDirectory()) return false;
+    if (!fs.existsSync(path.join(real, "settings.txt"))) return false;
+    allowedEngineRoots.add(real);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Remember one file the user picked in a native dialog; never a whole folder. */
 function rememberPickedFile(filePath) {
   const real = realFile(filePath);
@@ -842,6 +860,7 @@ registerPlayIpc({
   isAllowedProjectPath,
   rememberEngineRoot,
   rememberEngineDir,
+  rememberModRoot,
   currentPathUser,
   playSessionPath,
   cleanupPlaySession,

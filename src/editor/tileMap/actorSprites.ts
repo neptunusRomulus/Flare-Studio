@@ -192,6 +192,7 @@ export interface ActorSpriteApi<TImage> {
   imageSize: (image: TImage) => { width: number; height: number };
   listTemplateActors: (flarePath: string) => Promise<TemplateActorListing | null>;
   getFlarePath: () => string | null;
+  listProjectAssetRoots?: (projectPath: string, flarePath?: string | null) => Promise<string[]>;
 }
 
 type LoadedSprite<TImage> = { layers: SpriteLayers<TImage> | null };
@@ -217,6 +218,7 @@ export class ActorSpriteLoader<TImage> {
   private readonly pending = new Set<string>();
   private listing: Promise<TemplateActorListing | null> | null = null;
   private listingPath: string | null | undefined;
+  private readonly assetRoots = new Map<string, Promise<string[]>>();
 
   constructor(api: ActorSpriteApi<TImage>) {
     this.api = api;
@@ -229,6 +231,21 @@ export class ActorSpriteLoader<TImage> {
     this.pending.clear();
     this.listing = null;
     this.listingPath = undefined;
+    this.assetRoots.clear();
+  }
+
+  /** Project + dependency mod roots, fetched once per project/flare path. */
+  private projectAssetRoots(projectPath: string | null): Promise<string[]> {
+    if (!projectPath) return Promise.resolve([]);
+    const flarePath = this.api.getFlarePath();
+    const key = `${normalize(projectPath)}|${flarePath ?? ''}`;
+    const cached = this.assetRoots.get(key);
+    if (cached) return cached;
+    const pending = this.api.listProjectAssetRoots
+      ? this.api.listProjectAssetRoots(projectPath, flarePath).catch(() => [projectPath])
+      : Promise.resolve([projectPath]);
+    this.assetRoots.set(key, pending);
+    return pending;
   }
 
   /** Sprite layers for an actor, or null while loading / when the look cannot be resolved. */
@@ -350,7 +367,8 @@ export class ActorSpriteLoader<TImage> {
   ): Promise<SpriteLayers<TImage> | null> {
     const listing = await this.getListing();
     const modDir = listing?.modDir ?? null;
-    const roots = [projectPath, modDir];
+    const dependencyRoots = await this.projectAssetRoots(projectPath);
+    const roots = [...new Set([...(dependencyRoots.length ? dependencyRoots : projectPath ? [projectPath] : []), modDir].filter((r): r is string => !!r))];
 
     let animationPath = lookPath;
     if (!animationPath) {
@@ -372,9 +390,7 @@ export class ActorSpriteLoader<TImage> {
     const imageRel = animationImagePath(animation.text);
     if (!imageRel) return null;
 
-    const image = await this.loadImage(
-      [projectPath, modDir].filter((r): r is string => !!r).map((root) => join(root, imageRel)),
-    );
+    const image = await this.loadImage(roots.map((root) => join(root, imageRel)));
     if (!image) return null;
 
     const frame = firstStanceFrame(animation.frames, direction);
@@ -387,7 +403,8 @@ export class ActorSpriteLoader<TImage> {
     const listing = await this.getListing();
     const modDir = listing?.modDir ?? null;
     if (!modDir) return null;
-    const roots = [projectPath, modDir];
+    const dependencyRoots = await this.projectAssetRoots(projectPath);
+    const roots = [...new Set([...(dependencyRoots.length ? dependencyRoots : projectPath ? [projectPath] : []), modDir].filter((r): r is string => !!r))];
 
     const optionsText = (await this.readWithRoot('engine/hero_options.txt', roots))?.text ?? '';
     const baseAndHead = heroBaseAndHead(optionsText) ?? { base: 'male', head: 'head_short' };
@@ -402,9 +419,7 @@ export class ActorSpriteLoader<TImage> {
       if (!animation) continue;
       const imageRel = animationImagePath(animation.text);
       if (!imageRel) continue;
-      const image = await this.loadImage(
-        [projectPath, modDir].filter((r): r is string => !!r).map((root) => join(root, imageRel)),
-      );
+      const image = await this.loadImage(roots.map((root) => join(root, imageRel)));
       if (!image) continue;
       const frame = firstStanceFrame(animation.frames);
       if (!frame) continue;
@@ -468,5 +483,8 @@ export function createBrowserActorSpriteApi(): ActorSpriteApi<HTMLImageElement> 
         return null;
       }
     },
+    listProjectAssetRoots: api.listProjectAssetRoots
+      ? (projectPath, flarePath) => api.listProjectAssetRoots(projectPath, flarePath)
+      : undefined,
   };
 }

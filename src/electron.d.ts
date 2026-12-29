@@ -85,6 +85,7 @@ declare global {
       readCrashBackup: (projectPath: string) => Promise<unknown | null>;
       clearCrashBackup: (projectPath: string) => Promise<boolean>;
       readFileAsDataURL: (filePath: string) => Promise<string | null>;
+      listProjectAssetRoots: (projectPath: string, flarePath?: string | null) => Promise<string[]>;
       // NPC file management
       createNpcFile: (projectPath: string, npcData: {
         name: string;

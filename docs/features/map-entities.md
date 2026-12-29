@@ -116,16 +116,22 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - The renderer mirrors the engine order: each tile layer draws in its authored position, and placed actors,
   events and the hero enter at the object split rather than above every layer. Tall tiles are Y-sorted only
   inside the object pass; pre-object and post-object layers stay flat.
-- Opening a raw map text restores its `[tilesets]` images onto the shared Background/Object slots and onto
-  each extra layer's tabs (`restoreImportedLayerTilesets` in `src/editor/TileMapEditor.ts`), so extra layers
-  such as `snowtop` or `bridge` are paintable. A save before the images finish loading still keeps the
-  original `[tilesets]` header.
+- Opening a raw map text resolves its authored `tileset=` header (a Flare tilesetdef) across the project and
+  its required dependency mods before falling back to `[tilesets]` grid images. The def's `img=` sheets become
+  per-cell tileset tabs using Flare tile ids and origins, so multi-image tilesets such as `tileset_grassland`
+  render and paint correctly; a Studio root JSON that omitted or kept an empty placeholder `tileset_` def is
+  corrected in memory from the canonical map or latest `.editor/migration-backup` header.
+  The `[tilesets]` grid fallback still restores extra layers such as `snowtop` or `bridge`, and a save before
+  the images finish loading keeps the original header.
 - Legacy mods whose maps are still authored `maps/*.txt` open directly: when no Studio root JSON exists,
   `open-map-project` returns the authored text and the loader/tab switch call `loadFlareMapTxt` instead of
   creating a root JSON map first. The normal one-time project migration still runs if the project has not
   been migrated yet. Unchanged tabs no longer rewrite project files merely because they are switched or
-  closed. Tileset images referenced outside the mod (for example a sibling `tiled/tilesheets` folder) remain
-  outside the project read allowlist and are a known rendering limitation.
+  closed.
+- Required mods (for example `fantasycore`) are read through the main-process `project-asset-roots` resolver,
+  which grants only folders that look like Flare mods (`settings.txt`); tilesetdef images, actor animations,
+  portraits, sounds, music and other reference pickers search the project first, then required mods, then
+  `default`. Reference options are deduplicated project-first and sprite loading uses the same roots.
 - Background and Object still share their palette slots as a Studio convenience (see Tileset slots); that is
   UI-only and not an engine requirement.
 

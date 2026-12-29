@@ -19,7 +19,8 @@ implementation detail. Verify against `src/` before trusting a line here — the
   is a no-op, so the project never gets an empty `untitled_map.json` or `maps/untitled_map.txt` — including after
   Play Current Map or closing the app.
 - [ ] On a large map, pan/zoom redraws only the visible cell range, the tile grid strokes as one path, and the
-  minimap reuses its offscreen cache until map content or minimap settings change.
+  minimap reuses its offscreen cache until map content or minimap settings change. Plain pointer movement does
+  not re-render React state unless the Ctrl tooltip or minimap hover cell actually changes.
 
 ## Right rail and palette card
 
@@ -73,8 +74,10 @@ implementation detail. Verify against `src/` before trusting a line here — the
   instances, map and minimap size/zoom/pan/mode, dark mode) in a minimap-sized offscreen canvas; hover cell and
   event/hotspot previews draw live on the main canvas. Main-map pan/zoom does not change the content key, so it
   blits the cache; edits and minimap settings invalidate it. While the pointer is down, content refreshes at most
-  every 200 ms; mouse-up schedules a final exact redraw. When adding a new minimap content input, include it in
-  `minimapContentCacheKey` / `minimapContentSignature` in `src/editor/tileMap/renderDraw.ts`.
+  every 200 ms; mouse-up schedules a final exact redraw. The content signature uses
+  `TileMapEditor.getContentVersion()` (O(1)) instead of hashing every cell on each pan frame; bump it in any map,
+  layer, tab, selection-key or object mutation so the cache invalidates. When adding a new minimap content input,
+  include it in `minimapContentCacheKey` / `minimapContentSignature` in `src/editor/tileMap/renderDraw.ts`.
 
 ## Where it lives
 
@@ -86,7 +89,7 @@ implementation detail. Verify against `src/` before trusting a line here — the
 | Starter actor art and sounds copied by the template | `src/flare/templateAssets.ts` (`TEMPLATE_ENEMY_LOOKS`, `TEMPLATE_SOUNDS`) |
 | Reads granted to a listing's own directory (symlinked mods) | `electron/main.cjs` (`rememberEngineDir`), `src/editor/readPaths.cjs` |
 | Save before the first map is a no-op (no phantom `untitled_map`), and a 0×0 crash draft is never exported | `src/editor/TileMapEditor.ts` (`hasMap`), `src/hooks/useManualSave.ts`, `src/flare/manualSaveExport.ts` (`hasMapGrid`), `src/hooks/useProjectBackup.ts` |
-| Read permission outside the project (Flare install, picked files) | `electron/main.cjs`, `src/editor/readPaths.cjs` |
+| Read permission outside the project (Flare install, required mods, picked files) | `electron/main.cjs` (`rememberEngineDir`, `rememberModRoot`), `electron/playIpc.cjs` (`project-asset-roots`), `src/editor/readPaths.cjs` |
 | Interaction frame coalescing, viewport culling, minimap cache | `src/editor/tileMap/frameScheduler.ts`, `src/editor/tileMap/viewportBounds.ts`, `src/editor/tileMap/renderDraw.ts`, `src/editor/tileMap/renderOverlays.ts` |
 | Help "Go there": which target can open, which layer it switches to | `src/hooks/useHelpNavigation.ts`, `src/help/helpNavigation.ts` |
 | Rail, palette card | `src/components/PaletteDock.tsx`, `src/components/palette/` |

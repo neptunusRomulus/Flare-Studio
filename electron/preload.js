@@ -176,6 +176,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   },
   listTemplateTilesets: (flarePath) => ipcRenderer.invoke("list-template-tilesets", flarePath),
   listTemplateActors: (flarePath) => ipcRenderer.invoke("list-template-actors", flarePath),
+  listProjectAssetRoots: (projectPath, flarePath) => ipcRenderer.invoke("project-asset-roots", projectPath, flarePath),
   openExternal: (url) => ipcRenderer.invoke("open-external", url),
   onFlareEngineExited: (callback) =>
     ipcRenderer.on("flare-engine-exited", (_event, payload) => callback && callback(payload)),

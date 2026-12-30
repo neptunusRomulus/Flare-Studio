@@ -5,7 +5,7 @@ import type { RenderDrawHost } from './renderDraw';
 import { MAP_TARGET_CURSOR } from '@/components/mapTargets';
 import { collisionOverlayStyle } from '@/editor/collisionValues';
 import type { CollisionOverlayStyle } from '@/editor/collisionValues';
-import { drawGridDiamonds } from './gridRender';
+import { drawGridLines } from './gridRender';
 import type { VisibleMapBounds } from './viewportBounds';
 
 // Level-of-detail threshold: below this on-screen tile width the collision
@@ -52,7 +52,6 @@ export interface RenderOverlaysHost {
   isDarkMode: boolean;
   isDrawingShape: boolean;
   isInteractionSettled?(): boolean;
-  shouldDrawLiveGrid?(): boolean;
   isSelecting: boolean;
   mapCanvas: HTMLCanvasElement;
   mapHeight: number;
@@ -80,12 +79,9 @@ export function draw(host: RenderOverlaysHost): void {
   // Apply zoom and pan transformations to the drawing context
   // Note: We don't apply transformations here since they're already applied in mapToScreen()
   
-  // Draw grid (baked into the ground cache when it is crisp, so skip the live
-  // per-cell stroke there; still stroked crisp on top of a downscaled cache
-  // once the interaction settles).
-  if (host.shouldDrawLiveGrid?.() ?? true) {
-    host.drawGrid();
-  }
+  // Draw grid (always stroked live as a vector — see drawGridLines — so it
+  // stays a crisp 1px at every zoom and never jumps or blinks).
+  host.drawGrid();
   
   // Draw tiles
   host.drawTiles();
@@ -149,6 +145,7 @@ interface CollisionOverlayCache {
   ctx: CanvasRenderingContext2D | null;
   version: number;
   zoom: number;
+  hostZoom: number;
   worldMinX: number;
   worldMinY: number;
 }
@@ -158,7 +155,7 @@ const collisionCacheByHost = new WeakMap<object, CollisionOverlayCache>();
 function getOrCreateCollisionCache(host: RenderOverlaysHost): CollisionOverlayCache {
   let cache = collisionCacheByHost.get(host as object);
   if (!cache) {
-    cache = { canvas: null, ctx: null, version: -1, zoom: -1, worldMinX: 0, worldMinY: 0 };
+    cache = { canvas: null, ctx: null, version: -1, zoom: -1, hostZoom: -1, worldMinX: 0, worldMinY: 0 };
     collisionCacheByHost.set(host as object, cache);
   }
   return cache;
@@ -248,6 +245,7 @@ function renderCollisionCache(host: RenderOverlaysHost, cache: CollisionOverlayC
   const geo = computeGroundCacheGeometry(host as unknown as RenderDrawHost, coarseZoom);
   cache.version = host.getContentVersion?.() ?? -1;
   cache.zoom = coarseZoom;
+  cache.hostZoom = host.zoom;
   cache.worldMinX = geo.worldMinX;
   cache.worldMinY = geo.worldMinY;
 
@@ -305,10 +303,11 @@ export function drawCollisionOverlay(host: RenderOverlaysHost): void {
   if (useCache) {
     const cache = getOrCreateCollisionCache(host);
     const version = host.getContentVersion?.() ?? -1;
-    const coarseZoom = computeCoarseCacheZoom(host as unknown as RenderDrawHost);
-    const zoomChanged = Math.abs(cache.zoom - coarseZoom) > 1e-6;
-    const settled = host.isInteractionSettled?.() ?? true;
-    if (cache.canvas === null || cache.version !== version || (zoomChanged && settled)) {
+    // Re-bake the border stroke whenever the zoom changes so its ~2px width
+    // never drifts — otherwise, in the blur range, the cache is baked once at
+    // the coarse zoom and its stroke fatten/blur as the blit scale grows.
+    const zoomChanged = Math.abs(cache.hostZoom - host.zoom) > 1e-6;
+    if (cache.canvas === null || cache.version !== version || zoomChanged) {
       renderCollisionCache(host, cache, collisionLayer);
     }
     blitCollisionCache(host, cache);
@@ -374,7 +373,7 @@ const destY = groundY - scaledTileY;
 }
 
 export function drawGrid(host: RenderOverlaysHost): void {
-  drawGridDiamonds(host.ctx, host);
+  drawGridLines(host.ctx, host);
 }
 
 export function drawHover(host: RenderOverlaysHost): void {

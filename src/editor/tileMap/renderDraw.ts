@@ -4,7 +4,6 @@ import { COLLISION_LAYER_TYPE } from './constants';
 import { collisionMinimapKind } from '@/editor/collisionValues';
 import { tileDrawTopLeft } from '../tilesetDef';
 import { drawSpriteLayers, type SpriteLayers } from './actorSprites';
-import { drawGridDiamonds } from './gridRender';
 import type { VisibleMapBounds } from './viewportBounds';
 
 export interface RenderDrawHost {
@@ -585,13 +584,6 @@ function renderGroundCache(
 
   if (cache.below.ctx) {
     const belowHost = makeGroundCacheHost(host, cache.below.ctx, coarseZoom, geo.worldMinX, geo.worldMinY);
-    // The grid sits under the ground tiles; bake it into the same bitmap so it
-    // is never re-stroked per frame at far zoom (and never flickers while
-    // panning). The stroke width is compensated for the blit scale
-    // (host.zoom / coarseZoom) so it lands at ~1px on screen whether the cache
-    // is crisp or downscaled — this is what keeps it a steady hairline instead
-    // of blinking in and out during interaction.
-    drawGridDiamonds(cache.below.ctx, belowHost, coarseZoom / host.zoom);
     for (const layer of below) drawFlatLayer(belowHost, layer);
   }
   if (cache.object.ctx) {

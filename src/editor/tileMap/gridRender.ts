@@ -1,7 +1,5 @@
-import type { VisibleMapBounds } from './viewportBounds';
-
-// Below this on-screen tile width the grid becomes dense noise and the
-// per-cell path cost stops being worth it.
+// Below this on-screen tile width the grid becomes dense noise and the stroke
+// cost stops being worth it.
 export const GRID_LOD_MIN_TILE_PX = 8;
 
 export interface GridRenderHost {
@@ -12,46 +10,44 @@ export interface GridRenderHost {
   mapWidth: number;
   mapHeight: number;
   mapToScreen(mapX: number, mapY: number): { x: number; y: number };
-  getVisibleMapBounds?(marginCells?: number): VisibleMapBounds | null;
 }
 
 /**
- * Draws the isometric tile-grid diamonds into `ctx`. Shared by the live
- * render path (renderOverlays) and the far-zoom ground cache (renderDraw) so
- * the grid is painted once into the cache instead of re-stroked every frame.
+ * Draws the isometric tile grid as straight lattice lines instead of per-cell
+ * diamonds. The full grid is exactly (mapWidth+1) + (mapHeight+1) shared edges,
+ * so this is O(width+height) instead of O(width*height) and is cheap enough to
+ * stroke live every frame.
+ *
+ * mapToScreen already returns final screen pixels (the zoom is baked into the
+ * coordinates, not a ctx transform), so a constant 1px line stays exactly 1px
+ * at every zoom. Because the grid is stroked as a live vector — never
+ * rasterized into a scaled bitmap — it cannot blur, fatten, flicker or jump
+ * the way a baked-then-upscaled stroke does.
  */
-export function drawGridDiamonds(ctx: CanvasRenderingContext2D, host: GridRenderHost, lineWidth = 1): void {
+export function drawGridLines(ctx: CanvasRenderingContext2D, host: GridRenderHost): void {
   if (host.tileSizeX * host.zoom < GRID_LOD_MIN_TILE_PX) return;
 
   ctx.strokeStyle = host.isDarkMode ? '#666' : '#999';
-  // Constant 1px in the coordinate space being drawn: `mapToScreen` already
-  // returns final pixels (the zoom is baked into the coordinates, not a ctx
-  // transform), so the line width must NOT be scaled by zoom. The old
-  // `2 / zoom` made the grid fatten as you zoom out (up to 3px at far zoom)
-  // which read as a jump/"lag" during zooming. The cache path passes a
-  // sub-pixel width so the blit scale lands it back at ~1px on screen.
-  ctx.lineWidth = lineWidth;
+  ctx.lineWidth = 1;
   ctx.globalAlpha = 0.8;
 
-  const bounds = host.getVisibleMapBounds?.(2);
-  const minY = bounds ? Math.max(0, bounds.minY) : 0;
-  const maxY = bounds ? Math.min(host.mapHeight - 1, bounds.maxY) : host.mapHeight - 1;
-  const minX = bounds ? Math.max(0, bounds.minX) : 0;
-  const maxX = bounds ? Math.min(host.mapWidth - 1, bounds.maxX) : host.mapWidth - 1;
-  const halfTileX = (host.tileSizeX / 2) * host.zoom;
-  const halfTileY = (host.tileSizeY / 2) * host.zoom;
-
-  // One path for the whole visible grid instead of beginPath/stroke per cell.
   ctx.beginPath();
-  for (let mapY = minY; mapY <= maxY; mapY++) {
-    for (let mapX = minX; mapX <= maxX; mapX++) {
-      const screenPos = host.mapToScreen(mapX, mapY);
-      ctx.moveTo(screenPos.x, screenPos.y - halfTileY);
-      ctx.lineTo(screenPos.x + halfTileX, screenPos.y);
-      ctx.lineTo(screenPos.x, screenPos.y + halfTileY);
-      ctx.lineTo(screenPos.x - halfTileX, screenPos.y);
-      ctx.closePath();
-    }
+  // Column lines: the shared edge between column x-1 and x. Each passes through
+  // the midpoint of the diamonds' left/right edges, i.e. the tile center offset
+  // by -0.5 in map X, traced from the top row to the bottom row.
+  for (let x = 0; x <= host.mapWidth; x++) {
+    const a = host.mapToScreen(x - 0.5, 0);
+    const b = host.mapToScreen(x - 0.5, host.mapHeight);
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+  }
+  // Row lines: the shared edge between row y-1 and y (tile center offset by
+  // -0.5 in map Y), traced from the left column to the right column.
+  for (let y = 0; y <= host.mapHeight; y++) {
+    const a = host.mapToScreen(0, y - 0.5);
+    const b = host.mapToScreen(host.mapWidth, y - 0.5);
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
   }
   ctx.stroke();
 

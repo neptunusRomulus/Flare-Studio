@@ -453,7 +453,7 @@ function isGroundCacheCapable(): boolean {
   return groundCacheCapable;
 }
 
-function computeGroundCacheGeometry(
+export function computeGroundCacheGeometry(
   host: RenderDrawHost,
   zoom: number,
 ): { worldMinX: number; worldMinY: number; worldW: number; worldH: number; width: number; height: number } {
@@ -489,7 +489,7 @@ function computeFitCacheZoom(host: RenderDrawHost): number {
 // The resolution we render the coarse cache at: the current zoom when the map
 // fits crisp, otherwise the zoom at which it fits (downscaled). Blitting scales
 // the bitmap back up by `host.zoom / coarseZoom`.
-function computeCoarseCacheZoom(host: RenderDrawHost): number {
+export function computeCoarseCacheZoom(host: RenderDrawHost): number {
   const fit = computeFitCacheZoom(host);
   return Math.min(host.zoom, fit);
 }

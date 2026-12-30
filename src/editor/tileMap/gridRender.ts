@@ -24,7 +24,11 @@ export function drawGridDiamonds(ctx: CanvasRenderingContext2D, host: GridRender
   if (host.tileSizeX * host.zoom < GRID_LOD_MIN_TILE_PX) return;
 
   ctx.strokeStyle = host.isDarkMode ? '#666' : '#999';
-  ctx.lineWidth = Math.max(1, Math.min(3, 2 / host.zoom));
+  // Constant 1px: `mapToScreen` already returns final screen pixels (the zoom
+  // is baked into the coordinates, not a ctx transform), so the line width must
+  // NOT be scaled by zoom. The old `2 / zoom` made the grid fatten as you zoom
+  // out (up to 3px at far zoom) which read as a jump/"lag" during zooming.
+  ctx.lineWidth = 1;
   ctx.globalAlpha = 0.8;
 
   const bounds = host.getVisibleMapBounds?.(2);

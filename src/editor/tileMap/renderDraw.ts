@@ -573,7 +573,6 @@ function renderGroundCache(
   above: TileLayer[],
 ): void {
   const coarseZoom = computeCoarseCacheZoom(host);
-  const crisp = Math.abs(coarseZoom - host.zoom) < 1e-6;
   const geo = computeGroundCacheGeometry(host, coarseZoom);
   cache.version = host.getContentVersion?.() ?? -1;
   cache.zoom = coarseZoom;
@@ -587,10 +586,12 @@ function renderGroundCache(
   if (cache.below.ctx) {
     const belowHost = makeGroundCacheHost(host, cache.below.ctx, coarseZoom, geo.worldMinX, geo.worldMinY);
     // The grid sits under the ground tiles; bake it into the same bitmap so it
-    // is never re-stroked per frame at far zoom. Only bake when the cache is at
-    // the true zoom — a downscaled bake would blow the 1px lines up into fat
-    // stripes on blit, so it is hidden instead in that range.
-    if (crisp) drawGridDiamonds(cache.below.ctx, belowHost);
+    // is never re-stroked per frame at far zoom (and never flickers while
+    // panning). The stroke width is compensated for the blit scale
+    // (host.zoom / coarseZoom) so it lands at ~1px on screen whether the cache
+    // is crisp or downscaled — this is what keeps it a steady hairline instead
+    // of blinking in and out during interaction.
+    drawGridDiamonds(cache.below.ctx, belowHost, coarseZoom / host.zoom);
     for (const layer of below) drawFlatLayer(belowHost, layer);
   }
   if (cache.object.ctx) {

@@ -300,6 +300,13 @@ export interface EditorProjectData {
 
 import { COLLISION_LAYER_TYPE, GAME_SETTINGS_LAYER_TYPE, INTERNAL_TILESET_FILENAMES, POWER_TREE_LAYER_TYPE, STATS_LAYER_TYPE, STRING_SETTINGS_LAYER_TYPE, TITLES_LAYER_TYPE, WORLD_SETTINGS_LAYER_TYPE } from './tileMap/constants';
 
+export type EditorViewState = { zoom: number; panX: number; panY: number };
+
+export type EditorUndoHistoryState = {
+  history: Array<{ layers: TileLayer[]; objects: MapObject[]; cellKeys?: Array<[string, Array<string | null>]> }>;
+  index: number;
+};
+
 export class TileMapEditor {
   public isStartingMap: boolean = false;
   public activeEventPreview: { x: number; y: number; width: number; height: number } | null = null;
@@ -465,6 +472,14 @@ export class TileMapEditor {
   // PERSISTENT tileset image cache - survives tab switches
   // Key format: "projectPath|mapName|layerType_tabId" -> { image: HTMLImageElement, dataUrl: string }
   private static tilesetImageCache: Map<string, { image: HTMLImageElement; dataUrl: string }> = new Map();
+  private static readonly TILESET_IMAGE_CACHE_LIMIT = 80;
+
+  // Decoded tileset images shared across maps/tabs (data URL -> decoded <img>).
+  // Avoids re-running image decode for the same tileset when switching maps.
+  private static decodedTilesetImages: Map<string, { image: HTMLImageElement; bytes: number; lastUsed: number }> = new Map();
+  private static decodedTilesetBytes = 0;
+  private static readonly DECODED_TILESET_MAX_BYTES = 64 * 1024 * 1024;
+  private static readonly DECODED_TILESET_MAX_ENTRIES = 64;
   
   private collisionTilesetLoading: boolean = false;
   private collisionTooltipEl: HTMLDivElement | null = null;
@@ -864,7 +879,75 @@ export class TileMapEditor {
    */
   private cacheTilesetImage(layerType: string, tabId: number, image: HTMLImageElement, dataUrl: string): void {
     const key = this.getTilesetCacheKey(layerType, tabId);
+    if (!TileMapEditor.tilesetImageCache.has(key) && TileMapEditor.tilesetImageCache.size >= TileMapEditor.TILESET_IMAGE_CACHE_LIMIT) {
+      const oldest = TileMapEditor.tilesetImageCache.keys().next().value;
+      if (oldest !== undefined) TileMapEditor.tilesetImageCache.delete(oldest);
+    }
     TileMapEditor.tilesetImageCache.set(key, { image, dataUrl });
+  }
+
+  private static dataUrlCacheKey(dataUrl: string): string {
+    // FNV-1a over the full string; length included to make accidental collisions negligible.
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < dataUrl.length; i++) {
+      hash ^= dataUrl.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return `${dataUrl.length}:${hash >>> 0}`;
+  }
+
+  /** Return a previously decoded tileset image for this data URL, if still cached. */
+  public static getCachedDecodedTilesetImage(dataUrl: string | null | undefined): HTMLImageElement | null {
+    if (!dataUrl) return null;
+    const key = TileMapEditor.dataUrlCacheKey(dataUrl);
+    const entry = TileMapEditor.decodedTilesetImages.get(key);
+    if (!entry) return null;
+    entry.lastUsed = Date.now();
+    return entry.image;
+  }
+
+  private static rememberDecodedTilesetImage(dataUrl: string, image: HTMLImageElement): void {
+    if (!dataUrl) return;
+    const key = TileMapEditor.dataUrlCacheKey(dataUrl);
+    if (TileMapEditor.decodedTilesetImages.has(key)) return;
+    const width = image.naturalWidth || image.width || 0;
+    const height = image.naturalHeight || image.height || 0;
+    const bytes = Math.max(1, width * height * 4);
+    if (bytes > TileMapEditor.DECODED_TILESET_MAX_BYTES) return;
+    while (
+      TileMapEditor.decodedTilesetImages.size >= TileMapEditor.DECODED_TILESET_MAX_ENTRIES ||
+      TileMapEditor.decodedTilesetBytes + bytes > TileMapEditor.DECODED_TILESET_MAX_BYTES
+    ) {
+      let oldestKey: string | null = null;
+      let oldestTime = Infinity;
+      for (const [k, v] of TileMapEditor.decodedTilesetImages) {
+        if (v.lastUsed < oldestTime) {
+          oldestTime = v.lastUsed;
+          oldestKey = k;
+        }
+      }
+      if (!oldestKey) break;
+      const evicted = TileMapEditor.decodedTilesetImages.get(oldestKey);
+      if (evicted) TileMapEditor.decodedTilesetBytes -= evicted.bytes;
+      TileMapEditor.decodedTilesetImages.delete(oldestKey);
+    }
+    TileMapEditor.decodedTilesetImages.set(key, { image, bytes, lastUsed: Date.now() });
+    TileMapEditor.decodedTilesetBytes += bytes;
+  }
+
+  /** Decode a data URL image, reusing a cached decoded image when possible. */
+  public static loadImageFromDataUrl(dataUrl: string): Promise<HTMLImageElement> {
+    const cached = TileMapEditor.getCachedDecodedTilesetImage(dataUrl);
+    if (cached) return Promise.resolve(cached);
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        TileMapEditor.rememberDecodedTilesetImage(dataUrl, img);
+        resolve(img);
+      };
+      img.onerror = () => reject(new Error('Failed to load image from data URL'));
+      img.src = dataUrl;
+    });
   }
 
   /**
@@ -1808,6 +1891,44 @@ export class TileMapEditor {
 
   public getZoom(): number {
     return this.zoom;
+  }
+
+  /** Light per-tab view state (zoom + pan) preserved across map switches. */
+  public getViewState(): EditorViewState {
+    return { zoom: this.zoom, panX: this.panX, panY: this.panY };
+  }
+
+  public setViewState(state: Partial<EditorViewState> | null | undefined): void {
+    if (!state) return;
+    if (typeof state.zoom === 'number' && Number.isFinite(state.zoom)) {
+      this.zoom = Math.max(0.1, Math.min(5, state.zoom));
+    }
+    if (typeof state.panX === 'number' && Number.isFinite(state.panX)) this.panX = state.panX;
+    if (typeof state.panY === 'number' && Number.isFinite(state.panY)) this.panY = state.panY;
+    this.draw();
+  }
+
+  /** Undo/redo history snapshot; only kept per tab when the user leaves the history setting on. */
+  public getUndoHistoryState(): EditorUndoHistoryState {
+    return { history: this.history, index: this.historyIndex };
+  }
+
+  public setUndoHistoryState(state: EditorUndoHistoryState | null | undefined): void {
+    if (!state || !Array.isArray(state.history)) return;
+    this.history = state.history;
+    this.historyIndex = Math.max(-1, Math.min(state.history.length - 1, Math.floor(state.index)));
+    this.undoStateChangeCallback?.();
+  }
+
+  /** Start a fresh undo history at the current map state without marking the map as changed. */
+  public resetUndoHistory(): void {
+    this.history = [{
+      layers: this.tileLayers.map(layer => ({ ...layer, data: [...layer.data] })),
+      objects: this.objects.map(obj => ({ ...obj })),
+      cellKeys: Array.from(this.layerCellTilesetKey.entries()).map(([k, v]) => [k, [...v]] as [string, Array<string | null>]),
+    }];
+    this.historyIndex = 0;
+    this.undoStateChangeCallback?.();
   }
 
   public zoomIn(): void {
@@ -4596,12 +4717,11 @@ export class TileMapEditor {
   }
 
   private async loadImageFromDataURL(dataURL: string): Promise<HTMLImageElement | null> {
-    return new Promise<HTMLImageElement | null>((resolve) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
-      img.src = dataURL;
-    });
+    try {
+      return await TileMapEditor.loadImageFromDataUrl(dataURL);
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -4783,12 +4903,7 @@ export class TileMapEditor {
         if (dataURL) { sourcePath = candidate; break; }
       }
       if (!dataURL) continue;
-      const image = await new Promise<HTMLImageElement | null>((resolve) => {
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = () => resolve(null);
-        img.src = dataURL as string;
-      });
+      const image = await TileMapEditor.loadImageFromDataUrl(dataURL).catch(() => null);
       if (!image) continue;
       const tileWidth = Number(tileset.tileWidth) || this.tileSizeX;
       const tileHeight = Number(tileset.tileHeight) || this.tileSizeY;
@@ -7614,14 +7729,11 @@ export class TileMapEditor {
                   }
                   
                   if (imageDataUrl) {
-                    const img = new Image();
-                    // Set image immediately (it will load asynchronously from data URL)
-                    ts.image = img;
-                    // Capture variables for closure
                     const capturedLayerType = layerType;
                     const capturedTabId = tabId;
                     const capturedDataUrl = imageDataUrl;
-                    img.onload = () => {
+                    const applyLoadedImage = (img: HTMLImageElement) => {
+                      ts.image = img;
                       // Cache the loaded image for future tab switches
                       this.cacheTilesetImage(capturedLayerType, capturedTabId, img, capturedDataUrl);
                       // If this tab is active for the layer, apply its tileset immediately
@@ -7633,9 +7745,21 @@ export class TileMapEditor {
                         }
                       } catch (_e) { void _e; }
                     };
-                    img.onerror = () => {
-                    };
-                    img.src = imageDataUrl;
+                    const cachedImg = TileMapEditor.getCachedDecodedTilesetImage(imageDataUrl);
+                    if (cachedImg) {
+                      applyLoadedImage(cachedImg);
+                    } else {
+                      const img = new Image();
+                      // Set image immediately (it will load asynchronously from data URL)
+                      ts.image = img;
+                      img.onload = () => {
+                        TileMapEditor.rememberDecodedTilesetImage(capturedDataUrl, img);
+                        applyLoadedImage(img);
+                      };
+                      img.onerror = () => {
+                      };
+                      img.src = imageDataUrl;
+                    }
                   } else {
                     // Fallback: load from sourcePath if available
                     const sourcePath = t.tileset.sourcePath;
@@ -7643,12 +7767,10 @@ export class TileMapEditor {
                       window.electronAPI.readFileAsDataURL(sourcePath)
                         .then((dataUrl) => {
                           if (!dataUrl) return;
-                          const img = new Image();
-                          ts.image = img;
-                          // Capture variables for closure
                           const capturedLayerType = layerType;
                           const capturedTabId = tabId;
-                          img.onload = () => {
+                          const applyLoadedImage = (img: HTMLImageElement) => {
+                            ts.image = img;
                             // Cache the loaded image for future tab switches
                             this.cacheTilesetImage(capturedLayerType, capturedTabId, img, dataUrl);
                             try {
@@ -7659,9 +7781,20 @@ export class TileMapEditor {
                               }
                             } catch (_e) { void _e; }
                           };
-                          img.onerror = () => {
-                          };
-                          img.src = dataUrl;
+                          const cachedImg = TileMapEditor.getCachedDecodedTilesetImage(dataUrl);
+                          if (cachedImg) {
+                            applyLoadedImage(cachedImg);
+                          } else {
+                            const img = new Image();
+                            ts.image = img;
+                            img.onload = () => {
+                              TileMapEditor.rememberDecodedTilesetImage(dataUrl, img);
+                              applyLoadedImage(img);
+                            };
+                            img.onerror = () => {
+                            };
+                            img.src = dataUrl;
+                          }
                         })
                         .catch((_err: unknown) => {
                         });
@@ -8123,8 +8256,10 @@ export class TileMapEditor {
   public async loadTilesetFromDataURL(dataURL: string, fileName: string, sourcePath?: string): Promise<void> {
     return new Promise((resolve, reject) => {
       debugLog('Loading tileset from dataURL:', fileName, 'SourcePath:', sourcePath);
-      const img = new Image();
-      img.onload = () => {
+      const cachedImg = TileMapEditor.getCachedDecodedTilesetImage(dataURL);
+      const img = cachedImg ?? new Image();
+      const handleLoad = () => {
+        TileMapEditor.rememberDecodedTilesetImage(dataURL, img);
         debugLog('Tileset image loaded successfully:', img.width, 'x', img.height);
         
         // Store the tileset image and properties
@@ -8216,11 +8351,13 @@ export class TileMapEditor {
         } catch (_e) { void _e; }
         resolve();
       };
+      img.onload = handleLoad;
       img.onerror = (_e) => {
         
         reject(new Error('Failed to load tileset from data URL'));
       };
-      img.src = dataURL;
+      if (cachedImg) handleLoad();
+      else img.src = dataURL;
     });
   }
 

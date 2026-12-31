@@ -20,35 +20,31 @@ const render = (appMenu?: React.ReactNode, play?: React.ReactNode) => renderToSt
 );
 
 describe('canvas map tabs', () => {
-  it('parks the logo menu just left of the strip so it follows the strip as it grows', () => {
+  it('keeps the logo menu at the far left inside the strip, before the current map tab', () => {
     const html = render(<span data-testid="logo">logo</span>);
-    expect(html).toContain('right-full');
-    expect(html).toContain('top-2');
-    expect(html).toContain('mr-2');
-    expect(html).not.toContain('top-1/2');
-    expect(html).not.toContain('-translate-y-1/2');
-    // The logo is nested inside the strip, i.e. after the orange strip opens in the markup.
+    expect(html).not.toContain('right-full');
     expect(html.indexOf('data-testid="logo"')).toBeGreaterThan(html.indexOf('bg-orange-600'));
+    expect(html.indexOf('data-testid="logo"')).toBeLessThan(html.indexOf('data-tab-id'));
   });
 
-  it('parks the play control beside the logo menu, left of the strip', () => {
+  it('keeps the play control inside the strip next to the create-map button', () => {
     const html = render(<span data-testid="logo">logo</span>, <span data-testid="play">play</span>);
-    const slotStart = html.indexOf('right-full');
     const logo = html.indexOf('data-testid="logo"');
     const play = html.indexOf('data-testid="play"');
-    expect(slotStart).toBeGreaterThan(-1);
-    expect(logo).toBeGreaterThan(slotStart);
+    const createMap = html.indexOf('Create new map');
+    expect(logo).toBeGreaterThan(-1);
+    expect(play).toBeGreaterThan(createMap);
     expect(play).toBeGreaterThan(logo);
-    expect(html.indexOf('data-testid="logo"')).toBeGreaterThan(slotStart);
+    expect(html).not.toContain('right-full');
   });
 
-  it('renders the play control beside the strip even without a logo menu', () => {
+  it('renders the play control inside the strip even without a logo menu', () => {
     const html = render(undefined, <span data-testid="play">play</span>);
-    expect(html).toContain('right-full');
-    expect(html).toContain('data-testid="play"');
+    expect(html).not.toContain('right-full');
+    expect(html.indexOf('data-testid="play"')).toBeGreaterThan(html.indexOf('Create new map'));
   });
 
-  it('renders no logo slot when there is no menu or play control to show', () => {
+  it('renders no logo slot when there is no menu to show', () => {
     const html = render();
     expect(html).not.toContain('right-full');
   });

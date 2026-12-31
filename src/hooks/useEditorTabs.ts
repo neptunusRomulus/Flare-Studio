@@ -6,6 +6,11 @@ import type { MapConfig } from '@/editor/mapConfig';
 import { resolveSaveMapName } from '@/editor/mapSaveName';
 import { isTypingOrDialogTarget, matchEditorTabCycleShortcut, nextEditorTabId } from '@/editor/tabCycle';
 import { exportFlareTextFiles } from '@/flare/manualSaveExport';
+import { slugFileName } from '@/adapters/flare/flareAdapter.cjs';
+import {
+  getMapSwitchCacheEnabled,
+  getMapTabHistoryEnabled,
+} from '@/editor/switchPerformanceSettings';
 
 export type EditorTab = {
   id: string;
@@ -22,6 +27,42 @@ type SwitchToTabHelpers = {
   syncMapObjects: () => void;
   updateLayersList: () => void;
   setTabTick?: (fn?: (() => void)) => void;
+};
+
+type TabSessionState = {
+  view?: { zoom: number; panX: number; panY: number };
+  undo?: ReturnType<TileMapEditor['getUndoHistoryState']>;
+};
+
+type PrefetchedMapEntry = {
+  promise: Promise<EditorProjectData | null>;
+  bytes: number;
+  fetchedAt: number;
+};
+
+const PREFETCH_TTL_MS = 15_000;
+const PREFETCH_MAX_BYTES = 96 * 1024 * 1024;
+
+const normalizeProjectPath = (path: string | null | undefined): string =>
+  path ? path.replace(/\\/g, '/').toLowerCase() : '';
+
+const prefetchKey = (projectPath: string | null | undefined, name: string): string =>
+  `${normalizeProjectPath(projectPath)}|${name.toLowerCase()}`;
+
+const estimateMapBytes = (data: unknown): number => {
+  if (!data || typeof data !== 'object') return 0;
+  const record = data as Record<string, unknown>;
+  let bytes = 0;
+  if (record.tilesetImages && typeof record.tilesetImages === 'object') {
+    for (const value of Object.values(record.tilesetImages as Record<string, unknown>)) {
+      if (typeof value === 'string') bytes += value.length;
+    }
+  }
+  if (typeof record.flareMapText === 'string') bytes += record.flareMapText.length;
+  const width = typeof record.width === 'number' ? record.width : 0;
+  const height = typeof record.height === 'number' ? record.height : 0;
+  bytes += width * height * 8;
+  return bytes;
 };
 
 type UseEditorTabsArgs = {
@@ -48,6 +89,10 @@ const useEditorTabs = ({
   tabsRef.current = tabs;
   const activeTabIdRef = useRef(activeTabId);
   activeTabIdRef.current = activeTabId;
+  const [switchingTabId, setSwitchingTabId] = useState<string | null>(null);
+  const switchInFlightRef = useRef(false);
+  const tabSessionStatesRef = useRef(new Map<string, TabSessionState>());
+  const prefetchedMapsRef = useRef(new Map<string, PrefetchedMapEntry>());
 
   const createTabFor = useCallback((name: string, projectPath?: string | null, config?: EditorProjectData | MapConfig | { enemy: MapObject } | null) => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
@@ -70,6 +115,11 @@ const useEditorTabs = ({
     setTabs((prev) => {
       const index = prev.findIndex((tab) => tab.id === tabId);
       if (index === -1) return prev;
+      const closingTab = prev[index];
+      tabSessionStatesRef.current.delete(tabId);
+      if (closingTab?.projectPath && closingTab.name) {
+        prefetchedMapsRef.current.delete(prefetchKey(closingTab.projectPath, closingTab.name));
+      }
       const nextTabs = prev.filter((tab) => tab.id !== tabId);
       if (activeTabId === tabId) {
         const fallback = nextTabs[index] ?? nextTabs[index - 1] ?? nextTabs[0] ?? null;
@@ -81,15 +131,139 @@ const useEditorTabs = ({
     });
   }, [activeTabId, setActiveTabId, setCurrentProjectPath, setTabs]);
 
+  /** Remove any cached prefetched data for a tab (called when that tab's saved data changes). */
+  const invalidatePrefetchedMap = useCallback((projectPath: string | null | undefined, name: string | undefined) => {
+    if (!projectPath || !name) return;
+    prefetchedMapsRef.current.delete(prefetchKey(projectPath, name));
+  }, []);
+
+  /** Read map data, consuming a fresh hover-prefetched entry when available. */
+  const readMapData = useCallback((projectPath: string, name: string, bypassPrefetch = false): Promise<EditorProjectData | null> => {
+    const key = prefetchKey(projectPath, name);
+    if (!bypassPrefetch && getMapSwitchCacheEnabled()) {
+      const entry = prefetchedMapsRef.current.get(key);
+      if (entry) {
+        prefetchedMapsRef.current.delete(key);
+        if (Date.now() - entry.fetchedAt <= PREFETCH_TTL_MS) {
+          return entry.promise;
+        }
+      }
+    }
+    const api = window.electronAPI;
+    if (!api?.openMapProject) return Promise.resolve(null);
+    return Promise.resolve(api.openMapProject(projectPath, name)).catch(() => null);
+  }, []);
+
+  /** Hover/idle prefetch for a tab in the same project; bounded by entry count and byte budget. */
+  const prefetchTab = useCallback((tabId: string) => {
+    if (!getMapSwitchCacheEnabled() || switchInFlightRef.current) return;
+    const tab = tabsRef.current.find(t => t.id === tabId);
+    const active = tabsRef.current.find(t => t.id === activeTabIdRef.current);
+    if (!tab || !active || tab.id === active.id) return;
+    if (tab.tabType === 'enemy' || !tab.projectPath || !tab.name) return;
+    const sameProject = normalizeProjectPath(tab.projectPath) === normalizeProjectPath(active.projectPath);
+    if (!sameProject) return;
+    const api = window.electronAPI;
+    if (!api?.openMapProject) return;
+    const key = prefetchKey(tab.projectPath, tab.name);
+    const existing = prefetchedMapsRef.current.get(key);
+    if (existing && Date.now() - existing.fetchedAt <= PREFETCH_TTL_MS) return;
+    const entry: PrefetchedMapEntry = {
+      promise: Promise.resolve(api.openMapProject(tab.projectPath, tab.name)).catch(() => null),
+      bytes: 0,
+      fetchedAt: Date.now(),
+    };
+    prefetchedMapsRef.current.set(key, entry);
+    void entry.promise.then((data) => {
+      if (prefetchedMapsRef.current.get(key) !== entry) return;
+      if (!data) {
+        // Never keep a transient read failure as a fake "map missing" result.
+        prefetchedMapsRef.current.delete(key);
+        return;
+      }
+      entry.bytes = estimateMapBytes(data);
+      // Evict oldest entries until the cache is back under its byte budget.
+      let total = 0;
+      for (const cached of prefetchedMapsRef.current.values()) total += cached.bytes;
+      while (total > PREFETCH_MAX_BYTES && prefetchedMapsRef.current.size > 0) {
+        let oldestKey: string | null = null;
+        let oldestTime = Infinity;
+        for (const [k, v] of prefetchedMapsRef.current) {
+          if (v.fetchedAt < oldestTime) {
+            oldestTime = v.fetchedAt;
+            oldestKey = k;
+          }
+        }
+        if (!oldestKey) break;
+        const evicted = prefetchedMapsRef.current.get(oldestKey);
+        prefetchedMapsRef.current.delete(oldestKey);
+        total -= evicted?.bytes ?? 0;
+      }
+    });
+  }, []);
+
+  const captureSessionState = useCallback((editorInstance: TileMapEditor | null, tab: EditorTab | undefined) => {
+    if (!editorInstance || !tab) return;
+    const state: TabSessionState = {};
+    if (typeof editorInstance.getViewState === 'function') {
+      state.view = editorInstance.getViewState();
+    }
+    if (getMapTabHistoryEnabled() && typeof editorInstance.getUndoHistoryState === 'function') {
+      state.undo = editorInstance.getUndoHistoryState();
+    }
+    tabSessionStatesRef.current.set(tab.id, state);
+  }, []);
+
+  const restoreSessionState = useCallback((editorInstance: TileMapEditor, tab: EditorTab) => {
+    const state = tabSessionStatesRef.current.get(tab.id);
+    if (state?.view && typeof editorInstance.setViewState === 'function') {
+      editorInstance.setViewState(state.view);
+    }
+    if (getMapTabHistoryEnabled() && state?.undo && typeof editorInstance.setUndoHistoryState === 'function') {
+      editorInstance.setUndoHistoryState(state.undo);
+    } else if (typeof editorInstance.resetUndoHistory === 'function') {
+      // Never leak the previously-open map's undo stack into this tab.
+      editorInstance.resetUndoHistory();
+    }
+  }, []);
+
   const switchToTab = useCallback(async (tabId: string) => {
     const editor = editorRef.current;
     const tabs = tabsRef.current;
     const activeTabId = activeTabIdRef.current;
     if (tabId === activeTabId) return;
+    if (switchInFlightRef.current) return;
     const prevTab = tabs.find(t => t.id === activeTabId);
     const nextTab = tabs.find(t => t.id === tabId);
     console.log(`[TAB SWITCH] FROM: ${prevTab?.name} (${prevTab?.id}) TO: ${nextTab?.name} (${nextTab?.id})`);
+    const switchStart = performance.now();
+    let saveMs = 0;
+    let readMs = 0;
+    let loadMs = 0;
+    switchInFlightRef.current = true;
+    // Show the spinner on the clicked tab right away, before any save/read work.
+    setSwitchingTabId(tabId);
+
+    // Capture this tab's light UI state (and optional undo history) before leaving it.
+    captureSessionState(editor, prevTab);
+
+    const sameProject = !!prevTab && !!nextTab &&
+      normalizeProjectPath(prevTab.projectPath) === normalizeProjectPath(nextTab.projectPath);
+    const canLoadFromDisk = !!nextTab && nextTab.tabType !== 'enemy' && !!nextTab.projectPath && !!nextTab.name;
+    const editorWithSwitch = editor as unknown as { setTabSwitching?: (v: boolean) => void };
+
+    // Start reading the next map while the leaving map saves: disk read overlaps disk write.
+    // Tabs whose names slug to the same file (e.g. "Map 1" / "Map_1") must read AFTER the
+    // save, otherwise they load the pre-save copy and later write it back over the edits.
+    const fileKeyOf = (name: string | undefined) => (name ? slugFileName(name) || name : '').toLowerCase();
+    const sameFile = !!prevTab && !!nextTab && fileKeyOf(prevTab.name) === fileKeyOf(nextTab.name);
+    let nextMapPromise: Promise<EditorProjectData | null> | null = null;
+    if (sameProject && canLoadFromDisk && editor && !sameFile) {
+      nextMapPromise = readMapData(nextTab.projectPath as string, nextTab.name);
+    }
+
     let persistOk = !editor || !prevTab;
+    const saveStart = performance.now();
     try {
       if (editor && prevTab) {
         try {
@@ -127,45 +301,86 @@ const useEditorTabs = ({
         if (persistOk && typeof editor.cancelPendingAutoSave === 'function') {
           editor.cancelPendingAutoSave();
         }
+        if (persistOk) {
+          invalidatePrefetchedMap(prevTab.projectPath, prevTab.name);
+        }
       }
     } catch (e) {
       console.warn('Error during tab switch save:', e);
       persistOk = false;
     }
+    saveMs = performance.now() - saveStart;
     if (editor && prevTab && !persistOk) {
       console.error('Aborting tab switch: the current map could not be saved. The new NPC/objects stay in memory on this tab.');
+      setSwitchingTabId(null);
+      switchInFlightRef.current = false;
       return;
     }
 
     if (!nextTab) {
       setActiveTabId(null);
+      setSwitchingTabId(null);
+      switchInFlightRef.current = false;
       return;
     }
 
+    /** Put everything back on the leaving tab after a failed load. */
+    const revertToPreviousTab = async (reason: unknown) => {
+      console.warn(`[TAB SWITCH] Could not load "${nextTab.name}"; staying on "${prevTab?.name}".`, reason);
+      setActiveTabId(prevTab?.id ?? null);
+      setCurrentProjectPath(prevTab?.projectPath ?? null);
+      if (!editor) return;
+      if (prevTab && prevTab.tabType !== 'enemy' && prevTab.name && typeof editor.setMapName === 'function') {
+        editor.setMapName(prevTab.name);
+      }
+      if (typeof editor.setCurrentProjectPath === 'function') {
+        editor.setCurrentProjectPath(prevTab?.projectPath ?? null);
+      }
+      if (!prevTab || prevTab.tabType === 'enemy' || !prevTab.projectPath || !prevTab.name) return;
+      try {
+        const prevData = await window.electronAPI?.openMapProject?.(prevTab.projectPath, prevTab.name);
+        if (!prevData) return;
+        if (prevData.flareMapText) {
+          editor.setMapName(prevTab.name);
+          editor.loadFlareMapTxt(prevData.flareMapText);
+          await editor.restoreImportedLayerTilesets?.(prevTab.projectPath);
+          await editor.applyPresetRegistry?.(prevTab.projectPath);
+          if (typeof editor.setMapName === 'function') editor.setMapName(prevTab.name);
+          const width = typeof editor.getMapWidth === 'function' ? editor.getMapWidth() : 20;
+          const height = typeof editor.getMapHeight === 'function' ? editor.getMapHeight() : 15;
+          syncMapConfigForTab?.(prevTab.name, width, height);
+        } else {
+          const ok = await switchToTabHelpersRef.current.loadProjectData(editor, prevData);
+          if (!ok) return;
+          if (typeof editor.setMapName === 'function') editor.setMapName(prevTab.name);
+          const width = typeof (prevData as { width?: number }).width === 'number' ? (prevData as { width: number }).width : 20;
+          const height = typeof (prevData as { height?: number }).height === 'number' ? (prevData as { height: number }).height : 15;
+          syncMapConfigForTab?.(prevTab.name, width, height);
+        }
+        restoreSessionState(editor, prevTab);
+        switchToTabHelpersRef.current.setupAutoSave(editor);
+        switchToTabHelpersRef.current.updateLayersList();
+        switchToTabHelpersRef.current.syncMapObjects();
+        try { switchToTabHelpersRef.current.setTabTick?.(); } catch (e) { void e; }
+      } catch (reloadError) {
+        console.error('Tab switch rollback could not reload the previous map:', reloadError);
+      }
+    };
+
+    // Switch the active tab first so UI feedback is immediate; the previous map stays
+    // visible on the canvas until the next map is fully loaded (no blank-grid flash).
     setActiveTabId(tabId);
     setCurrentProjectPath(nextTab.projectPath ?? null);
-    // CRITICAL: Also update the editor's internal currentProjectPath so save operations use the correct path
     if (editor && typeof editor.setCurrentProjectPath === 'function') {
       editor.setCurrentProjectPath(nextTab.projectPath ?? null);
     }
 
-    // Block auto-save for the entire clear→load window so that a periodic timer cannot
-    // fire between clearMapGrid() and loadProjectData() and overwrite the previously-saved
-    // map file with an empty grid (the root-cause of "paintings gone after tab switch").
-    type EditorWithTabSwitch = { setTabSwitching?: (v: boolean) => void };
-    const editorWithSwitch = editor as unknown as EditorWithTabSwitch;
+    // Block auto-save for the entire load window so a periodic timer cannot overwrite
+    // the newly saved map file with a half-loaded grid.
     editorWithSwitch.setTabSwitching?.(true);
+    let switchSucceeded = true;
 
     try {
-      // Ensure the editor shows a fresh/empty grid for the incoming tab
-      try {
-        if (editor && typeof (editor as unknown as { clearMapGrid?: () => void }).clearMapGrid === 'function') {
-          try { (editor as unknown as { clearMapGrid: () => void }).clearMapGrid(); } catch (_err) { void _err; }
-        }
-      } catch (_e) { void _e; }
-
-      try { switchToTabHelpersRef.current.setTabTick?.(); } catch (e) { void e; }
-
       if (nextTab.tabType === 'enemy') {
         return;
       }
@@ -183,115 +398,134 @@ const useEditorTabs = ({
         }
       }
 
-      // ALWAYS load from disk when switching tabs - disable config caching to prevent
-      // state contamination where the latest tileset appears on all tabs
       if (nextTab.projectPath && nextTab.name) {
-        const normalize = (p: string | null | undefined) => (p ? p.replace(/\\/g, '/').toLowerCase() : '');
-        const nextNormalized = normalize(nextTab.projectPath);
-        const prevNormalized = prevTab ? normalize(prevTab.projectPath) : '';
-        const isDifferentProject = nextNormalized !== prevNormalized;
-        
-        console.log(`[TAB LOAD] Loading from disk: ${nextTab.name}, isDifferentProject=${isDifferentProject}`);
-        
+        const isDifferentProject = !sameProject;
+
         if (isDifferentProject) {
           // Different project - need full project load which resets editor
           await switchToTabHelpersRef.current.handleOpenMap(nextTab.projectPath, false, nextTab.name);
-        } else {
-          // Same project - load map without resetting editor to preserve UI state (tabs, etc.)
-          if (editor && typeof switchToTabHelpersRef.current.loadProjectData === 'function') {
-            // Load from disk file directly
-            const mapData = await window.electronAPI?.openMapProject?.(nextTab.projectPath, nextTab.name);
-            if (mapData) {
-              if (mapData.flareMapText) {
-                // Authored maps/*.txt files load from text rather than Studio JSON.
-                editor.loadFlareMapTxt(mapData.flareMapText);
-                try {
-                  await editor.restoreImportedLayerTilesets?.(nextTab.projectPath);
-                } catch (tilesetErr) {
-                  console.warn('Failed to restore tilesets for legacy map:', tilesetErr);
-                }
-                try {
-                  await editor.applyPresetRegistry?.(nextTab.projectPath);
-                } catch (presetErr) {
-                  console.warn('Failed to apply preset registry for legacy map:', presetErr);
-                }
-                if (typeof editor.setMapName === 'function') editor.setMapName(nextTab.name);
-                const width = typeof editor.getMapWidth === 'function' ? editor.getMapWidth() : 20;
-                const height = typeof editor.getMapHeight === 'function' ? editor.getMapHeight() : 15;
-                syncMapConfigForTab?.(nextTab.name, width, height);
-                switchToTabHelpersRef.current.setupAutoSave(editor);
-                switchToTabHelpersRef.current.updateLayersList();
-                switchToTabHelpersRef.current.syncMapObjects();
-                try { switchToTabHelpersRef.current.setTabTick?.(); } catch (e) { void e; }
-              } else {
-                const loaded = await switchToTabHelpersRef.current.loadProjectData(editor, mapData);
-                if (loaded) {
-                  // Keep mapConfig state in sync with the newly-loaded tab so that
-                  // handleMapResize / MapSettingsDialog always operate on the correct map.
-                  const loadedName = (mapData as { name?: string }).name?.trim() || nextTab.name;
-                  const loadedWidth = typeof (mapData as { width?: number }).width === 'number' ? (mapData as { width: number }).width : 20;
-                  const loadedHeight = typeof (mapData as { height?: number }).height === 'number' ? (mapData as { height: number }).height : 15;
-                  syncMapConfigForTab?.(loadedName, loadedWidth, loadedHeight);
-                  switchToTabHelpersRef.current.setupAutoSave(editor);
-                  switchToTabHelpersRef.current.updateLayersList();
-                  switchToTabHelpersRef.current.syncMapObjects();
-                  try { switchToTabHelpersRef.current.setTabTick?.(); } catch (e) { void e; }
-                }
+        } else if (editor && typeof switchToTabHelpersRef.current.loadProjectData === 'function') {
+          const readStart = performance.now();
+          const mapData = await (nextMapPromise ?? readMapData(nextTab.projectPath, nextTab.name, sameFile));
+          readMs = performance.now() - readStart;
+          const loadStart = performance.now();
+          let loadedOk = false;
+
+          if (mapData) {
+            if (mapData.flareMapText) {
+              // Authored maps/*.txt files load from text rather than Studio JSON.
+              if (typeof editor.setMapName === 'function') editor.setMapName(nextTab.name);
+              editor.loadFlareMapTxt(mapData.flareMapText);
+              loadedOk = true;
+              try {
+                await editor.restoreImportedLayerTilesets?.(nextTab.projectPath);
+              } catch (tilesetErr) {
+                console.warn('Failed to restore tilesets for legacy map:', tilesetErr);
               }
-            } else {
-              // File not found for this tab. Update the editor's map name so that any
-              // subsequent save (manual or auto) targets THIS tab's file rather than the
-              // previously-loaded map's file. Without this fix the editor keeps the old
-              // mapName (e.g. "Map 1") and SAVE-SYNC writes the current layer data into
-              // the wrong JSON, causing painting from one map to bleed into another.
-              console.warn(`[TAB SWITCH] Map file not found for tab "${nextTab.name}" — trying maps/*.txt`);
-              const filename = nextTab.name.toLowerCase().endsWith('.txt') ? nextTab.name : `${nextTab.name}.txt`;
-              const text = await window.electronAPI?.readMapFile?.(nextTab.projectPath, filename);
-              if (text && typeof (editor as { loadFlareMapTxt?: (s: string) => void }).loadFlareMapTxt === 'function') {
-                (editor as { loadFlareMapTxt: (s: string) => void }).loadFlareMapTxt(text);
-                await (editor as { restoreImportedLayerTilesets?: (projectPath?: string | null) => Promise<void> })
-                  .restoreImportedLayerTilesets?.(nextTab.projectPath);
+              try {
                 await editor.applyPresetRegistry?.(nextTab.projectPath);
-                if (typeof editor.setMapName === 'function') editor.setMapName(nextTab.name);
-                const width = typeof (editor as { getMapWidth?: () => number }).getMapWidth === 'function'
-                  ? (editor as { getMapWidth: () => number }).getMapWidth()
-                  : 20;
-                const height = typeof (editor as { getMapHeight?: () => number }).getMapHeight === 'function'
-                  ? (editor as { getMapHeight: () => number }).getMapHeight()
-                  : 15;
-                syncMapConfigForTab?.(nextTab.name, width, height);
-                switchToTabHelpersRef.current.setupAutoSave(editor);
-                switchToTabHelpersRef.current.updateLayersList();
-                switchToTabHelpersRef.current.syncMapObjects();
-              } else if (typeof editor.setMapName === 'function') {
-                editor.setMapName(nextTab.name);
+              } catch (presetErr) {
+                console.warn('Failed to apply preset registry for legacy map:', presetErr);
+              }
+              if (typeof editor.setMapName === 'function') editor.setMapName(nextTab.name);
+              const width = typeof editor.getMapWidth === 'function' ? editor.getMapWidth() : 20;
+              const height = typeof editor.getMapHeight === 'function' ? editor.getMapHeight() : 15;
+              syncMapConfigForTab?.(nextTab.name, width, height);
+            } else {
+              loadedOk = await switchToTabHelpersRef.current.loadProjectData(editor, mapData);
+              if (loadedOk) {
+                // Keep mapConfig state in sync with the newly-loaded tab so that
+                // handleMapResize / MapSettingsDialog always operate on the correct map.
+                const loadedName = (mapData as { name?: string }).name?.trim() || nextTab.name;
+                const loadedWidth = typeof (mapData as { width?: number }).width === 'number' ? (mapData as { width: number }).width : 20;
+                const loadedHeight = typeof (mapData as { height?: number }).height === 'number' ? (mapData as { height: number }).height : 15;
+                syncMapConfigForTab?.(loadedName, loadedWidth, loadedHeight);
               }
             }
-          } else {
-            // Fallback to full load if no loadProjectData available
-            await switchToTabHelpersRef.current.handleOpenMap(nextTab.projectPath, false, nextTab.name);
           }
-        }
-        
-        if (editor) {
-          // Ensure currentProjectPath is set after loading the map
-          if (typeof editor.setCurrentProjectPath === 'function') {
-            editor.setCurrentProjectPath(nextTab.projectPath ?? null);
+
+          if (loadedOk) {
+            restoreSessionState(editor, nextTab);
+            switchToTabHelpersRef.current.setupAutoSave(editor);
+            switchToTabHelpersRef.current.updateLayersList();
+            switchToTabHelpersRef.current.syncMapObjects();
+            try { switchToTabHelpersRef.current.setTabTick?.(); } catch (e) { void e; }
+          } else if (!mapData) {
+            // File not found for this tab. Update the editor's map name so that any
+            // subsequent save (manual or auto) targets THIS tab's file rather than the
+            // previously-loaded map's file.
+            console.warn(`[TAB SWITCH] Map file not found for tab "${nextTab.name}" — trying maps/*.txt`);
+            const filename = nextTab.name.toLowerCase().endsWith('.txt') ? nextTab.name : `${nextTab.name}.txt`;
+            const text = await window.electronAPI?.readMapFile?.(nextTab.projectPath, filename);
+            if (text && typeof (editor as { loadFlareMapTxt?: (s: string) => void }).loadFlareMapTxt === 'function') {
+              if (typeof editor.setMapName === 'function') editor.setMapName(nextTab.name);
+              (editor as { loadFlareMapTxt: (s: string) => void }).loadFlareMapTxt(text);
+              await (editor as { restoreImportedLayerTilesets?: (projectPath?: string | null) => Promise<void> })
+                .restoreImportedLayerTilesets?.(nextTab.projectPath);
+              await editor.applyPresetRegistry?.(nextTab.projectPath);
+              if (typeof editor.setMapName === 'function') editor.setMapName(nextTab.name);
+              const width = typeof (editor as { getMapWidth?: () => number }).getMapWidth === 'function'
+                ? (editor as { getMapWidth: () => number }).getMapWidth()
+                : 20;
+              const height = typeof (editor as { getMapHeight?: () => number }).getMapHeight === 'function'
+                ? (editor as { getMapHeight: () => number }).getMapHeight()
+                : 15;
+              syncMapConfigForTab?.(nextTab.name, width, height);
+              restoreSessionState(editor, nextTab);
+              switchToTabHelpersRef.current.setupAutoSave(editor);
+              switchToTabHelpersRef.current.updateLayersList();
+              switchToTabHelpersRef.current.syncMapObjects();
+              loadedOk = true;
+            } else {
+              // No disk file and no authored maps/*.txt: this is a brand-new (or
+              // emptied) tab. Clear the previous map's grid so its tiles/objects
+              // don't bleed into this tab, then stay here rather than reverting —
+              // a new tab legitimately has nothing on disk yet.
+              if (editor && typeof (editor as unknown as { clearMapGrid?: () => void }).clearMapGrid === 'function') {
+                try { (editor as unknown as { clearMapGrid: () => void }).clearMapGrid(); } catch (_err) { void _err; }
+              }
+              if (typeof editor.setMapName === 'function') editor.setMapName(nextTab.name);
+              restoreSessionState(editor, nextTab);
+              switchToTabHelpersRef.current.setupAutoSave(editor);
+              switchToTabHelpersRef.current.updateLayersList();
+              switchToTabHelpersRef.current.syncMapObjects();
+              try { switchToTabHelpersRef.current.setTabTick?.(); } catch (e) { void e; }
+              loadedOk = true;
+            }
           }
+
+          if (!loadedOk) throw new Error(`Map file missing or invalid for tab "${nextTab.name}"`);
+          loadMs = performance.now() - loadStart;
+        } else {
+          // Fallback to full load if no loadProjectData available
+          await switchToTabHelpersRef.current.handleOpenMap(nextTab.projectPath, false, nextTab.name);
         }
       }
+
+    } catch (loadError) {
+      switchSucceeded = false;
+      await revertToPreviousTab(loadError);
     } finally {
       // Always unblock auto-save when the tab switch completes (or fails).
       editorWithSwitch.setTabSwitching?.(false);
+      setSwitchingTabId(null);
+      switchInFlightRef.current = false;
+      console.log(
+        `[TAB SWITCH TIMING] ${prevTab?.name ?? '(none)'} -> ${nextTab.name}`,
+        { saveMs: Math.round(saveMs), readMs: Math.round(readMs), loadMs: Math.round(loadMs), totalMs: Math.round(performance.now() - switchStart), ok: switchSucceeded }
+      );
     }
   }, [
+    captureSessionState,
+    invalidatePrefetchedMap,
+    readMapData,
+    restoreSessionState,
     setActiveTabId,
     setCurrentProjectPath,
     setTabs,
     syncMapConfigForTab,
-    switchToTabHelpersRef
+    switchToTabHelpersRef,
   ]);
-
 
   const openOrCreateMapTab = useCallback(async (name: string, projectPath: string) => {
     const safe = String(name || '').replace(/\.txt$/i, '').trim();
@@ -339,6 +573,8 @@ const useEditorTabs = ({
     closeEditorTab,
     switchToTab,
     openOrCreateMapTab,
+    switchingTabId,
+    prefetchTab,
   };
 };
 export default useEditorTabs;

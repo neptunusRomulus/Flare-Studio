@@ -74,6 +74,8 @@ type EditorContext = {
     onOpenMapSettings: () => void;
     onCloseTab: (tabId: string) => void;
     onCreateNewMap: () => void;
+    switchingTabId?: string | null;
+    onPrefetchTab?: (tabId: string) => void;
   };
 };
 
@@ -81,9 +83,9 @@ type Props = {
   ctx: EditorContext;
   bottomToolbarProps: BottomToolbarProps;
   isDarkMode: boolean;
-  /** Floating logo menu; sits just left of the map-tab strip when the strip is showing. */
+  /** Floating logo menu; sits at the far left inside the map-tab strip when the strip is showing. */
   appMenu?: React.ReactNode;
-  /** Green play control, parked beside the logo menu. */
+  /** Green play control; sits inside the map-tab strip beside the create-map button when tabs show. */
   play?: React.ReactNode;
 };
 
@@ -582,11 +584,25 @@ export default function EditorCanvas(props: Props) {
           onOpenMapSettings={mapTabs.onOpenMapSettings}
           onCloseTab={mapTabs.onCloseTab}
           onCreateNewMap={mapTabs.onCreateNewMap}
+          switchingTabId={mapTabs.switchingTabId}
+          onPrefetchTab={mapTabs.onPrefetchTab}
           appMenu={appMenu}
           play={play}
         />
       ) : null}
 
+
+      {mapTabs?.switchingTabId ? (() => {
+        const switching = mapTabs.tabs.find((tab) => tab.id === mapTabs.switchingTabId);
+        return (
+          <div className="pointer-events-auto absolute inset-0 z-10 flex cursor-wait items-center justify-center bg-background/10" aria-busy="true">
+            <div className="flex items-center gap-2 rounded-md bg-background/85 px-3 py-1.5 text-xs text-foreground shadow-sm">
+              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />
+              Loading {switching?.name ?? 'map'}…
+            </div>
+          </div>
+        );
+      })() : null}
 
       <canvas
         ref={canvasRef}

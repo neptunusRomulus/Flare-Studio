@@ -696,13 +696,3 @@ input[type="number"]::-webkit-outer-spin-button {
 input[type="number"] {
   -moz-appearance: textfield;
 }
-
-
-/* Map tab strip scrolls horizontally without a visible scrollbar; arrows and wheel handle it. */
-.map-tab-scroll {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-}
-.map-tab-scroll::-webkit-scrollbar {
-    display: none;
-}

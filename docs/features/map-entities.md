@@ -15,9 +15,12 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [ ] Creating a new map in a project keeps the project's loaded slots (tilesets, detected tiles, brushes) but
   starts with blank painting.
 - [ ] After a renderer reload (Ctrl+R) Studio reopens the last project with its map tabs and active map.
-- [ ] Many open map tabs stay readable and clickable: tabs keep a fixed readable width in a
-  horizontally scrolling strip, arrow buttons appear when the strip overflows, the active tab is scrolled
-  into view, and an all-open-tabs menu jumps to any tab.
+- [ ] The map tab strip shows only the current tab; clicking that tab opens the list of all open
+  maps and enemy tabs, with no separate list button.
+- [ ] Switching to another map tab shows a spinner on the clicked tab and "Loading <map>…" over the canvas
+  while the previous map stays visible (no blank-grid flash). A save failure aborts the switch and keeps the
+  current tab; a failed load keeps the previous map. Each tab restores its own zoom/pan and undo/redo history
+  (history can be turned off in Engine Settings → General → Map Switching to save memory).
 - [ ] Opening a legacy Flare mod whose maps are authored as `maps/*.txt` lists and opens those maps without
   creating Studio root JSON maps first.
 
@@ -137,6 +140,24 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   `default`. Reference options are deduplicated project-first and sprite loading uses the same roots.
 - Background and Object still share their palette slots as a Studio convenience (see Tileset slots); that is
   UI-only and not an engine requirement.
+
+## Map switching performance
+
+- `src/hooks/useEditorTabs.ts` switches without clearing the canvas: the clicked tab turns active with a
+  spinner, the leaving map saves while the next map is read from disk in parallel (same project only), then the
+  next map loads in place over the old grid. Save failure leaves the old map in memory; load failure reverts
+  the active tab, editor map name/project path and reloads the previous map from disk. Tabs whose names slug to
+  the same file are read after the save, not in parallel. Phase timings are logged as
+  `[TAB SWITCH TIMING]` (saveMs/readMs/loadMs/totalMs/ok).
+- Prefetch: hovering a same-project tab (strip or all-tabs list) calls `openMapProject` ahead of the click and
+  keeps the parsed data in a 15 s, 96 MB-bounded cache (`src/hooks/useEditorTabs.ts`). Settings toggle
+  `Prefetch Maps on Hover` (`flare-studio.mapSwitchCache`).
+- Tileset images: `TileMapEditor.loadImageFromDataUrl` / `getCachedDecodedTilesetImage` keep decoded
+  `HTMLImageElement`s across maps (64 entries / 64 MB cap) plus the existing last-tileset cache (80 entries),
+  so switching back to a map does not re-decode its images.
+- Per-tab state: zoom/pan and undo history are captured on leave and restored after load. History sharing is
+  controlled by the `Keep Undo History per Tab` toggle (`flare-studio.mapTabHistory`); with it off each load
+  resets the undo stack to the loaded map. Loaded JSON data and history are never mutated between tabs.
 
 ## Entities
 

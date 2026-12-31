@@ -29,9 +29,9 @@ type Props = {
   bottomToolbarProps: React.ComponentProps<typeof EditorCanvas>['bottomToolbarProps'];
   isDarkMode: boolean;
   overlay?: React.ReactNode;
-  /** Floating rounded-square logo menu, inset from the top-left of the canvas (replaces the old title bar). */
+  /** Floating rounded-square logo menu; inside the map-tab strip or inset from the top-left of the canvas. */
   appMenu?: React.ReactNode;
-  /** Green play control, parked beside the app icon. */
+  /** Green play control; beside the app icon, or inside the map-tab strip beside + when tabs show. */
   play?: PlayButtonProps;
 };
 
@@ -67,7 +67,7 @@ const EditorArea: React.FC<Props> = ({ topBarProps, canvasCtx, bottomToolbarProp
       />
 
       {overlay}
-      <EditorCanvas ctx={canvasCtx} bottomToolbarProps={bottomToolbarProps} isDarkMode={isDarkMode} appMenu={logoInTabStrip ? appMenu : undefined} play={logoInTabStrip && play ? <PlayButton {...play} /> : undefined} />
+      <EditorCanvas ctx={canvasCtx} bottomToolbarProps={bottomToolbarProps} isDarkMode={isDarkMode} appMenu={logoInTabStrip ? appMenu : undefined} play={logoInTabStrip && play ? <PlayButton {...play} compact /> : undefined} />
     </section>
   );
 };

@@ -12,6 +12,12 @@ import { useDisplayScale } from '@/hooks/useInterfaceScale';
 import { openEngineStudio } from '@/components/studio/engineStudio';
 import { FieldHint, HintLabel } from '@/components/ui/field-hint';
 import {
+  getMapSwitchCacheEnabled,
+  getMapTabHistoryEnabled,
+  setMapSwitchCacheEnabled,
+  setMapTabHistoryEnabled,
+} from '@/editor/switchPerformanceSettings';
+import {
   getPlayButtonMode,
   setPlayButtonMode,
   type PlayButtonMode,
@@ -56,6 +62,8 @@ const EngineSettingsDialog = ({
   initialTab
 }: EngineSettingsDialogProps) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const [mapSwitchCache, setMapSwitchCache] = useState(() => getMapSwitchCacheEnabled());
+  const [mapTabHistory, setMapTabHistory] = useState(() => getMapTabHistoryEnabled());
   const [playButtonMode, setPlayButtonModeState] = useState<PlayButtonMode>(() => getPlayButtonMode());
   const [, setForceRender] = useState(0);
   const { interfaceScale, textScale, setInterfaceScale, setTextScale, stepInterfaceScale, resetInterfaceScale } = useDisplayScale();
@@ -161,6 +169,60 @@ const EngineSettingsDialog = ({
                     {isDarkMode ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
                     Dark Mode
                   </span>
+                </div>
+              </div>
+
+              <div>
+                <Label className="block text-sm font-medium mb-2">Map Switching</Label>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-pressed={mapSwitchCache}
+                      aria-label="Toggle map prefetch cache"
+                      onClick={() => {
+                        const next = !mapSwitchCache;
+                        setMapSwitchCache(next);
+                        setMapSwitchCacheEnabled(next);
+                      }}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full p-0 hover:bg-transparent transition-colors ${
+                        mapSwitchCache ? 'bg-orange-600 hover:bg-orange-600' : 'bg-gray-200 hover:bg-gray-200'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          mapSwitchCache ? 'translate-x-6' : 'translate-x-1'
+                        }`} />
+                    </Button>
+                    <Tooltip content="Prefetch same-project maps on hover and keep decoded tilesets cached while switching." side="top">
+                      <span className="text-sm">Prefetch Maps on Hover</span>
+                    </Tooltip>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-pressed={mapTabHistory}
+                      aria-label="Toggle per-tab undo history"
+                      onClick={() => {
+                        const next = !mapTabHistory;
+                        setMapTabHistory(next);
+                        setMapTabHistoryEnabled(next);
+                      }}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full p-0 hover:bg-transparent transition-colors ${
+                        mapTabHistory ? 'bg-orange-600 hover:bg-orange-600' : 'bg-gray-200 hover:bg-gray-200'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          mapTabHistory ? 'translate-x-6' : 'translate-x-1'
+                        }`} />
+                    </Button>
+                    <Tooltip content="Keep undo/redo history for each open map tab. Turn off to use less memory with large maps." side="top">
+                      <span className="text-sm">Keep Undo History per Tab</span>
+                    </Tooltip>
+                  </div>
                 </div>
               </div>
 

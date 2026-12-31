@@ -228,7 +228,7 @@ export default function useAppMainBuilder() {
     syncMapConfigForTab: mapConfig.syncMapConfigForTab,
     switchToTabHelpersRef: editorRefs.switchToTabHelpersRef
   }) as EditorTabsType;
-  const { tabs, activeTabId, setTabs, setActiveTabId, switchToTab, createTabFor, closeEditorTab, openOrCreateMapTab } = editorTabs as unknown as EditorTabsType;
+  const { tabs, activeTabId, setTabs, setActiveTabId, switchToTab, createTabFor, closeEditorTab, openOrCreateMapTab, switchingTabId, prefetchTab } = editorTabs as unknown as EditorTabsType;
   activeTabForSaveRef.current = (tabs.find((t: { id: string; name: string }) => t.id === activeTabId) as { name: string } | undefined) ?? null;
 
   const handleCloseEditorTab = useCallback(async (tabId: string) => {
@@ -1246,6 +1246,8 @@ export default function useAppMainBuilder() {
           tabs: tabs ?? [],
           activeTabId: activeTabId ?? null,
           onSwitchTab: (id: string) => { void switchToTab(id); },
+          switchingTabId: switchingTabId ?? null,
+          onPrefetchTab: (id: string) => { prefetchTab?.(id); },
           onOpenMapSettings: () => setShowMapSettingsOnly(true),
           onCloseTab: (id: string) => { void handleCloseEditorTab(id); },
           onCreateNewMap: () => { if (typeof mapConfig.setShowCreateMapDialog === 'function') mapConfig.setShowCreateMapDialog(true); },

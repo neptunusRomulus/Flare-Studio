@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { forwardRef, type HTMLAttributes } from 'react';
 import { Button } from '@/components/ui/button';
 import { ToggleGroupItem } from '@/components/ui/toggle-group';
 import Tooltip from '@/components/ui/tooltip';
@@ -17,7 +17,7 @@ type Props = {
   onPrefetch?: (tabId: string) => void;
   /** True while the open-maps list is showing under this tab. */
   listOpen?: boolean;
-};
+} & HTMLAttributes<HTMLDivElement>;
 
 const TabItem = forwardRef<HTMLDivElement, Props>(function TabItem({
   tab,
@@ -27,14 +27,21 @@ const TabItem = forwardRef<HTMLDivElement, Props>(function TabItem({
   loading,
   onPrefetch,
   listOpen,
+  className,
+  onMouseEnter,
+  ...triggerProps
 }, ref) {
   const active = tab.id === activeTabId;
   return (
     <div
       ref={ref}
-      className="flex w-32 shrink-0 items-center"
+      {...triggerProps}
+      className={cn('flex w-32 shrink-0 items-center', className)}
       data-tab-id={tab.id}
-      onMouseEnter={() => onPrefetch?.(tab.id)}
+      onMouseEnter={(event) => {
+        onPrefetch?.(tab.id);
+        onMouseEnter?.(event);
+      }}
     >
       <ToggleGroupItem
         value={tab.id}

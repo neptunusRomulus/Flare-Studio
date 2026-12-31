@@ -1,7 +1,6 @@
 import type { TileLayer, Tool, MapObject } from '@/types';
 import { COLLISION_LAYER_TYPE } from './constants';
-import { drawEventBadge, computeCoarseCacheZoom, computeGroundCacheGeometry, shouldUseGroundCache } from './renderDraw';
-import type { RenderDrawHost } from './renderDraw';
+import { drawEventBadge } from './renderDraw';
 import { MAP_TARGET_CURSOR } from '@/components/mapTargets';
 import { collisionOverlayStyle } from '@/editor/collisionValues';
 import type { CollisionOverlayStyle } from '@/editor/collisionValues';
@@ -12,10 +11,6 @@ import type { VisibleMapBounds } from './viewportBounds';
 // overlay is skipped (it becomes noise and costs O(area) paths). The grid's
 // own threshold lives in gridRender.ts.
 const COLLISION_OVERLAY_LOD_MIN_TILE_PX = 4;
-// Rebuilding the collision path every frame is only worth caching once more
-// than this many cells are on screen; below it the per-cell path is cheaper
-// and the upscaled bitmap would soften the lines.
-const COLLISION_CACHE_MIN_CELLS = 4000;
 
 // Feature switch: while a view interaction (pinch/pan drag) is in progress,
 // zoom-triggered re-bakes of the collision cache are deferred until it settles
@@ -146,66 +141,138 @@ export function draw(host: RenderOverlaysHost): void {
 }
 
 // ---------------------------------------------------------------------------
-// Collision overlay cache. Collision diamonds are static content, so at far
-// zoom-out (where the visible bounds cover most of the map) we bake them once
-// into an offscreen canvas at the coarse-cache zoom and blit a single scaled
-// drawImage per frame instead of rebuilding an O(area) path every frame. The
-// stroke width is baked at `2 / scale` so it stays ~2px on screen after the
-// blit scales it back up.
+// Collision overlay view cache. Collision diamonds are static content, so we
+// bake them at the exact host zoom into an offscreen bitmap that covers the
+// visible cells plus a margin and blit that bitmap 1:1 per frame (no scaling,
+// crisp lines, ~2 ms). A zoom gesture blits the stale bake scaled until the
+// interaction settles (isCollisionDeferEnabled) and then re-bakes once at the
+// final zoom. When a pan leaves the baked margin the bitmap is shifted in
+// place and only the newly exposed cells are painted, so pan frames stay
+// cheap instead of rebuilding an O(area) path every frame.
 // ---------------------------------------------------------------------------
-interface CollisionOverlayCache {
+const COLLISION_VIEW_MARGIN_RATIO = 0.5;
+const COLLISION_VIEW_MAX_PIXELS = 12_000_000;
+const COLLISION_VIEW_PAD_PX = 2;
+
+interface CollisionViewCache {
   canvas: HTMLCanvasElement | null;
   ctx: CanvasRenderingContext2D | null;
   version: number;
   zoom: number;
-  hostZoom: number;
-  worldMinX: number;
-  worldMinY: number;
+  pxMinX: number;
+  pxMinY: number;
+  pxMaxX: number;
+  pxMaxY: number;
 }
 
-const collisionCacheByHost = new WeakMap<object, CollisionOverlayCache>();
+interface CollisionViewRect {
+  pxMinX: number;
+  pxMinY: number;
+  pxMaxX: number;
+  pxMaxY: number;
+}
 
-function getOrCreateCollisionCache(host: RenderOverlaysHost): CollisionOverlayCache {
+const collisionCacheByHost = new WeakMap<object, CollisionViewCache>();
+
+function getOrCreateCollisionCache(host: RenderOverlaysHost): CollisionViewCache {
   let cache = collisionCacheByHost.get(host as object);
   if (!cache) {
-    cache = { canvas: null, ctx: null, version: -1, zoom: -1, hostZoom: -1, worldMinX: 0, worldMinY: 0 };
+    cache = {
+      canvas: null,
+      ctx: null,
+      version: -1,
+      zoom: -1,
+      pxMinX: 0,
+      pxMinY: 0,
+      pxMaxX: -1,
+      pxMaxY: -1,
+    };
     collisionCacheByHost.set(host as object, cache);
   }
   return cache;
 }
 
-function makeCollisionCacheHost(
-  host: RenderOverlaysHost,
-  ctx: CanvasRenderingContext2D,
-  zoom: number,
-  worldMinX: number,
-  worldMinY: number,
-): RenderOverlaysHost {
-  const cacheHost = Object.create(host) as RenderOverlaysHost;
-  cacheHost.ctx = ctx;
-  cacheHost.zoom = zoom;
-  cacheHost.mapToScreen = (mapX: number, mapY: number) => {
-    const screenX = (mapX - mapY) * (host.tileSizeX / 2);
-    const screenY = (mapX + mapY) * (host.tileSizeY / 2);
-    return {
-      x: (screenX - worldMinX) * zoom,
-      y: (screenY - worldMinY) * zoom,
-    };
+function clampCollisionCells(host: RenderOverlaysHost, bounds: VisibleMapBounds | null | undefined): VisibleMapBounds {
+  return {
+    minX: Math.max(0, bounds ? bounds.minX : 0),
+    minY: Math.max(0, bounds ? bounds.minY : 0),
+    maxX: Math.min(host.mapWidth - 1, bounds ? bounds.maxX : host.mapWidth - 1),
+    maxY: Math.min(host.mapHeight - 1, bounds ? bounds.maxY : host.mapHeight - 1),
   };
-  // Bake the whole map so any pan can reuse the same bitmap.
-  cacheHost.getVisibleMapBounds = () => null;
-  return cacheHost;
 }
 
-function drawCollisionDiamonds(host: RenderOverlaysHost, collisionLayer: TileLayer, lineWidth: number): void {
-  const halfTileX = (host.tileSizeX / 2) * host.zoom;
-  const halfTileY = (host.tileSizeY / 2) * host.zoom;
+// Visible viewport in cache pixels (world * zoom) for a cache baked at `zoom`.
+// `zoom` may differ from host.zoom mid-gesture, where a stale bake is blitted
+// scaled.
+function collisionViewportPxRect(host: RenderOverlaysHost, zoom: number): CollisionViewRect {
+  const offsetX = host.mapCanvas.width / 2 + host.panX;
+  const offsetY = 100 + host.panY;
+  const scale = zoom / host.zoom;
+  return {
+    pxMinX: -offsetX * zoom,
+    pxMinY: -offsetY * zoom,
+    pxMaxX: host.mapCanvas.width * scale - offsetX * zoom,
+    pxMaxY: host.mapCanvas.height * scale - offsetY * zoom,
+  };
+}
 
-  const bounds = host.getVisibleMapBounds?.(2);
-  const minY = bounds ? Math.max(0, bounds.minY) : 0;
-  const maxY = bounds ? Math.min(host.mapHeight - 1, bounds.maxY) : host.mapHeight - 1;
-  const minX = bounds ? Math.max(0, bounds.minX) : 0;
-  const maxX = bounds ? Math.min(host.mapWidth - 1, bounds.maxX) : host.mapWidth - 1;
+// Bake rectangle: the visible viewport plus a margin (fraction of each
+// dimension), capped at COLLISION_VIEW_MAX_PIXELS by shrinking the margin.
+// The rectangle is axis-aligned in world pixels — never derived from map-cell
+// bounds, whose rotated iso shape would inflate the canvas ~2x per axis.
+function collisionBakeRect(host: RenderOverlaysHost, zoom: number): CollisionViewRect {
+  const vis = collisionViewportPxRect(host, zoom);
+  const width = vis.pxMaxX - vis.pxMinX;
+  const height = vis.pxMaxY - vis.pxMinY;
+  let marginX = Math.round(width * COLLISION_VIEW_MARGIN_RATIO);
+  let marginY = Math.round(height * COLLISION_VIEW_MARGIN_RATIO);
+  if ((width + marginX * 2) * (height + marginY * 2) > COLLISION_VIEW_MAX_PIXELS) {
+    const grow = Math.sqrt(COLLISION_VIEW_MAX_PIXELS / Math.max(1, width * height));
+    const factor = Math.max(0, (grow - 1) / 2);
+    marginX = Math.floor(width * factor);
+    marginY = Math.floor(height * factor);
+  }
+  return {
+    pxMinX: Math.floor(vis.pxMinX - marginX),
+    pxMinY: Math.floor(vis.pxMinY - marginY),
+    pxMaxX: Math.ceil(vis.pxMaxX + marginX),
+    pxMaxY: Math.ceil(vis.pxMaxY + marginY),
+  };
+}
+
+// Cells whose diamond bounding box intersects the world rectangle behind
+// `rect`; diamond (x, y) has its box at (x - y) * halfTileX ± halfTileX and
+// (x + y) * halfTileY ± halfTileY.
+function collisionCellsForRect(host: RenderOverlaysHost, rect: CollisionViewRect, zoom: number): VisibleMapBounds | null {
+  const halfTileX = host.tileSizeX / 2;
+  const halfTileY = host.tileSizeY / 2;
+  const diffMin = rect.pxMinX / zoom / halfTileX - 1;
+  const diffMax = rect.pxMaxX / zoom / halfTileX + 1;
+  const sumMin = rect.pxMinY / zoom / halfTileY - 1;
+  const sumMax = rect.pxMaxY / zoom / halfTileY + 1;
+  const minX = Math.max(0, Math.ceil((diffMin + sumMin) / 2));
+  const maxX = Math.min(host.mapWidth - 1, Math.floor((diffMax + sumMax) / 2));
+  const minY = Math.max(0, Math.ceil((sumMin - diffMax) / 2));
+  const maxY = Math.min(host.mapHeight - 1, Math.floor((sumMax - diffMin) / 2));
+  if (minX > maxX || minY > maxY) return null;
+  return { minX, minY, maxX, maxY };
+}
+
+function paintCollisionDiamonds(opts: {
+  ctx: CanvasRenderingContext2D;
+  collisionLayer: TileLayer;
+  mapWidth: number;
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  halfTileX: number;
+  halfTileY: number;
+  mapToScreen: (mapX: number, mapY: number) => { x: number; y: number };
+  lineWidth: number;
+  skip?: (mapX: number, mapY: number) => boolean;
+}): void {
+  const { ctx, collisionLayer, mapWidth, minX, minY, maxX, maxY, halfTileX, halfTileY, mapToScreen, lineWidth, skip } = opts;
 
   // Group diamonds by overlay style so the whole overlay is rasterized with a
   // handful of path batches instead of a beginPath/fill/stroke per cell.
@@ -214,8 +281,9 @@ function drawCollisionDiamonds(host: RenderOverlaysHost, collisionLayer: TileLay
 
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {
-      const gid = collisionLayer.data[y * host.mapWidth + x];
+      const gid = collisionLayer.data[y * mapWidth + x];
       if (gid <= 0) continue;
+      if (skip && skip(x, y)) continue;
       const style = collisionOverlayStyle(gid);
       const key = `${style.stroke}\u0000${style.fill ?? ''}\u0000${style.dash.join(',')}`;
       let batch = batches.get(key);
@@ -227,72 +295,174 @@ function drawCollisionDiamonds(host: RenderOverlaysHost, collisionLayer: TileLay
     }
   }
 
-  host.ctx.save();
-  host.ctx.globalAlpha = 1;
-  host.ctx.lineWidth = lineWidth;
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = lineWidth;
 
   for (const batch of batches.values()) {
-    host.ctx.beginPath();
+    ctx.beginPath();
     for (const [x, y] of batch.cells) {
-      const p = host.mapToScreen(x, y);
-      host.ctx.moveTo(p.x, p.y - halfTileY);
-      host.ctx.lineTo(p.x + halfTileX, p.y);
-      host.ctx.lineTo(p.x, p.y + halfTileY);
-      host.ctx.lineTo(p.x - halfTileX, p.y);
-      host.ctx.closePath();
+      const p = mapToScreen(x, y);
+      ctx.moveTo(p.x, p.y - halfTileY);
+      ctx.lineTo(p.x + halfTileX, p.y);
+      ctx.lineTo(p.x, p.y + halfTileY);
+      ctx.lineTo(p.x - halfTileX, p.y);
+      ctx.closePath();
     }
 
     const style = batch.style;
-    host.ctx.fillStyle = style.fill ?? 'rgba(0, 0, 0, 0)';
-    host.ctx.strokeStyle = style.stroke;
-    host.ctx.setLineDash(style.dash);
-    if (style.fill) host.ctx.fill();
-    host.ctx.stroke();
+    ctx.fillStyle = style.fill ?? 'rgba(0, 0, 0, 0)';
+    ctx.strokeStyle = style.stroke;
+    ctx.setLineDash(style.dash);
+    if (style.fill) ctx.fill();
+    ctx.stroke();
   }
-  host.ctx.setLineDash([]);
-  host.ctx.restore();
+  ctx.setLineDash([]);
+  ctx.restore();
 }
 
-function renderCollisionCache(host: RenderOverlaysHost, cache: CollisionOverlayCache, collisionLayer: TileLayer): void {
-  const coarseZoom = computeCoarseCacheZoom(host as unknown as RenderDrawHost);
-  const geo = computeGroundCacheGeometry(host as unknown as RenderDrawHost, coarseZoom);
-  cache.version = host.getContentVersion?.() ?? -1;
-  cache.zoom = coarseZoom;
-  cache.hostZoom = host.zoom;
-  cache.worldMinX = geo.worldMinX;
-  cache.worldMinY = geo.worldMinY;
+function drawCollisionDiamonds(host: RenderOverlaysHost, collisionLayer: TileLayer, lineWidth: number): void {
+  const cells = clampCollisionCells(host, host.getVisibleMapBounds?.(2));
+  paintCollisionDiamonds({
+    ctx: host.ctx,
+    collisionLayer,
+    mapWidth: host.mapWidth,
+    minX: cells.minX,
+    minY: cells.minY,
+    maxX: cells.maxX,
+    maxY: cells.maxY,
+    halfTileX: (host.tileSizeX / 2) * host.zoom,
+    halfTileY: (host.tileSizeY / 2) * host.zoom,
+    mapToScreen: host.mapToScreen,
+    lineWidth,
+  });
+}
 
-  if (cache.canvas && cache.canvas.width === geo.width && cache.canvas.height === geo.height && cache.ctx) {
-    cache.ctx.clearRect(0, 0, geo.width, geo.height);
+function bakeCollisionViewCache(
+  host: RenderOverlaysHost,
+  cache: CollisionViewCache,
+  collisionLayer: TileLayer,
+  reuseOld: boolean,
+): void {
+  const zoom = host.zoom;
+  const rect = collisionBakeRect(host, zoom);
+  const width = rect.pxMaxX - rect.pxMinX;
+  const height = rect.pxMaxY - rect.pxMinY;
+  const oldCanvas = reuseOld ? cache.canvas : null;
+  const oldPxMinX = cache.pxMinX;
+  const oldPxMinY = cache.pxMinY;
+  const oldPxMaxX = cache.pxMaxX;
+  const oldPxMaxY = cache.pxMaxY;
+  const oldZoom = cache.zoom;
+  const canShift = oldCanvas !== null && Math.abs(oldZoom - zoom) <= 1e-6;
+
+  let canvas: HTMLCanvasElement;
+  if (
+    !canShift &&
+    cache.canvas &&
+    cache.ctx &&
+    cache.canvas.width === width &&
+    cache.canvas.height === height
+  ) {
+    canvas = cache.canvas;
+    cache.ctx.clearRect(0, 0, width, height);
   } else {
-    const canvas = document.createElement('canvas');
-    canvas.width = geo.width;
-    canvas.height = geo.height;
-    cache.canvas = canvas;
-    cache.ctx = canvas.getContext('2d');
+    canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
   }
-  if (!cache.ctx) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
 
-  const cacheHost = makeCollisionCacheHost(host, cache.ctx, coarseZoom, geo.worldMinX, geo.worldMinY);
-  // Bake the stroke width so it lands at ~2px after the blit scales by
-  // host.zoom / coarseZoom.
-  drawCollisionDiamonds(cacheHost, collisionLayer, 2 / (host.zoom / coarseZoom));
+  const halfTileX = host.tileSizeX / 2;
+  const halfTileY = host.tileSizeY / 2;
+  const mapToScreen = (mapX: number, mapY: number) => ({
+    x: (mapX - mapY) * halfTileX * zoom - rect.pxMinX,
+    y: (mapX + mapY) * halfTileY * zoom - rect.pxMinY,
+  });
+
+  let skip: ((mapX: number, mapY: number) => boolean) | undefined;
+  if (canShift && oldCanvas) {
+    // Shift the previous bitmap by an integer pixel offset (cheap copy), then
+    // paint only the cells whose diamonds are not fully inside the copied area.
+    const shiftX = oldPxMinX - rect.pxMinX;
+    const shiftY = oldPxMinY - rect.pxMinY;
+    ctx.drawImage(oldCanvas, shiftX, shiftY);
+    const pad = COLLISION_VIEW_PAD_PX / zoom;
+    const sMinX = Math.max(oldPxMinX / oldZoom, rect.pxMinX / zoom) + pad;
+    const sMaxX = Math.min(oldPxMaxX / oldZoom, rect.pxMaxX / zoom) - pad;
+    const sMinY = Math.max(oldPxMinY / oldZoom, rect.pxMinY / zoom) + pad;
+    const sMaxY = Math.min(oldPxMaxY / oldZoom, rect.pxMaxY / zoom) - pad;
+    if (sMaxX > sMinX && sMaxY > sMinY) {
+      // A diamond of cell (x, y) has its bounding box at
+      // (x - y) * halfTileX ± halfTileX and (x + y) * halfTileY ± halfTileY.
+      const loDiff = Math.ceil(sMinX / halfTileX + 1);
+      const hiDiff = Math.floor(sMaxX / halfTileX - 1);
+      const loSum = Math.ceil(sMinY / halfTileY + 1);
+      const hiSum = Math.floor(sMaxY / halfTileY - 1);
+      skip = (mapX: number, mapY: number) => {
+        const diff = mapX - mapY;
+        const sum = mapX + mapY;
+        return diff >= loDiff && diff <= hiDiff && sum >= loSum && sum <= hiSum;
+      };
+    }
+  }
+
+  const cells = collisionCellsForRect(host, rect, zoom);
+  if (cells) {
+    paintCollisionDiamonds({
+      ctx,
+      collisionLayer,
+      mapWidth: host.mapWidth,
+      minX: cells.minX,
+      minY: cells.minY,
+      maxX: cells.maxX,
+      maxY: cells.maxY,
+      halfTileX: halfTileX * zoom,
+      halfTileY: halfTileY * zoom,
+      mapToScreen,
+      lineWidth: 2,
+      skip,
+    });
+  }
+
+  cache.canvas = canvas;
+  cache.ctx = ctx;
+  cache.zoom = zoom;
+  cache.pxMinX = rect.pxMinX;
+  cache.pxMinY = rect.pxMinY;
+  cache.pxMaxX = rect.pxMaxX;
+  cache.pxMaxY = rect.pxMaxY;
 }
 
-function blitCollisionCache(host: RenderOverlaysHost, cache: CollisionOverlayCache): void {
+function blitCollisionViewCache(host: RenderOverlaysHost, cache: CollisionViewCache): void {
   if (!cache.canvas) return;
   host.ctx.globalAlpha = 1;
   const offsetX = host.mapCanvas.width / 2 + host.panX;
   const offsetY = 100 + host.panY;
-  const originX = (cache.worldMinX + offsetX) * host.zoom;
-  const originY = (cache.worldMinY + offsetY) * host.zoom;
+  // The bitmap covers cache pixels [pxMinX, pxMaxX] x [pxMinY, pxMaxY], each
+  // cache pixel being 1 / cache.zoom world units.
   const scale = host.zoom / cache.zoom;
+  const originX = cache.pxMinX * scale + offsetX * host.zoom;
+  const originY = cache.pxMinY * scale + offsetY * host.zoom;
   host.ctx.drawImage(
     cache.canvas,
     originX,
     originY,
     cache.canvas.width * scale,
     cache.canvas.height * scale,
+  );
+}
+
+function collisionCacheCovers(host: RenderOverlaysHost, cache: CollisionViewCache): boolean {
+  if (!cache.canvas) return false;
+  const vis = collisionViewportPxRect(host, cache.zoom);
+  const eps = 0.5;
+  return (
+    cache.pxMinX <= vis.pxMinX + eps &&
+    cache.pxMaxX >= vis.pxMaxX - eps &&
+    cache.pxMinY <= vis.pxMinY + eps &&
+    cache.pxMaxY >= vis.pxMaxY - eps
   );
 }
 
@@ -303,36 +473,53 @@ export function drawCollisionOverlay(host: RenderOverlaysHost): void {
   // Below this on-screen tile width the collision diamonds turn into noise.
   if (host.tileSizeX * host.zoom < COLLISION_OVERLAY_LOD_MIN_TILE_PX) return;
 
-  // The cache only pays off once enough cells are visible that rebuilding the
-  // path every frame is the bottleneck; with few cells the per-cell path is
-  // cheaper and sharper (the cached bitmap is baked at the coarse zoom and
-  // upscaled in the blur range).
-  const bounds = host.getVisibleMapBounds?.(2);
-  const visibleCells = bounds
-    ? (bounds.maxX - bounds.minX + 1) * (bounds.maxY - bounds.minY + 1)
-    : host.mapWidth * host.mapHeight;
-  const useCache = visibleCells > COLLISION_CACHE_MIN_CELLS && shouldUseGroundCache(host as unknown as RenderDrawHost);
-
-  if (useCache) {
-    const cache = getOrCreateCollisionCache(host);
-    const version = host.getContentVersion?.() ?? -1;
-    const zoomChanged = Math.abs(cache.hostZoom - host.zoom) > 1e-6;
-    // Content edits and the first build always re-bake. Zoom-triggered re-bakes
-    // are deferred while the view interaction is in progress (isCollisionDeferEnabled):
-    // a pinch emits a continuous zoom stream, and one full-map bake per frame
-    // froze the UI on dense maps. The stale bake is blitted scaled meanwhile —
-    // the stroke fatten/blur slightly, exactly like the ground cache — and
-    // markInteractionActive schedules a settled redraw (~120 ms idle) that
-    // re-bakes once at the final zoom so the ~2px stroke width never drifts.
-    const settled = host.isInteractionSettled?.() ?? true;
-    if (cache.canvas === null || cache.version !== version || (zoomChanged && (settled || !isCollisionDeferEnabled()))) {
-      renderCollisionCache(host, cache, collisionLayer);
-    }
-    blitCollisionCache(host, cache);
+  const visibleBounds = host.getVisibleMapBounds?.(2);
+  if (!visibleBounds) {
+    // No viewport query (stubs/tests): draw the visible path directly.
+    drawCollisionDiamonds(host, collisionLayer, 2);
     return;
   }
 
-  drawCollisionDiamonds(host, collisionLayer, 2);
+  const cache = getOrCreateCollisionCache(host);
+  const version = host.getContentVersion?.() ?? -1;
+  const settled = host.isInteractionSettled?.() ?? true;
+  const deferEnabled = isCollisionDeferEnabled();
+  const zoomChanged = cache.canvas === null || Math.abs(cache.zoom - host.zoom) > 1e-6;
+
+  if (cache.canvas === null || cache.version !== version) {
+    // First build or content edit: bake immediately at the current zoom.
+    bakeCollisionViewCache(host, cache, collisionLayer, false);
+    cache.version = version;
+    blitCollisionViewCache(host, cache);
+    return;
+  }
+
+  if (zoomChanged) {
+    if (settled || !deferEnabled) {
+      // Interaction settled (or deferral disabled): re-bake once at the final zoom.
+      bakeCollisionViewCache(host, cache, collisionLayer, false);
+      cache.version = version;
+      blitCollisionViewCache(host, cache);
+      return;
+    }
+    if (collisionCacheCovers(host, cache)) {
+      // Mid-zoom: blit the stale bake scaled so the zoom stays smooth.
+      blitCollisionViewCache(host, cache);
+      return;
+    }
+    // Mid-zoom and the stale bake no longer covers the view: fall back to the
+    // direct path for this frame.
+    drawCollisionDiamonds(host, collisionLayer, 2);
+    return;
+  }
+
+  if (!collisionCacheCovers(host, cache)) {
+    // Panned past the baked margin: shift the bitmap and paint only the newly
+    // exposed cells so every pan frame stays cheap.
+    bakeCollisionViewCache(host, cache, collisionLayer, true);
+    cache.version = version;
+  }
+  blitCollisionViewCache(host, cache);
 }
 
 export function drawDebugInfo(host: RenderOverlaysHost): void {

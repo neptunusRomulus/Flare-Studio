@@ -30,9 +30,10 @@ instance's **Edit preset** button.
   cards search their project files while still allowing free text.
 - Add engine keys the form has no field for, through the searchable extra-property palette.
 - Pick a `script=` target from the same suggestion list books and NPC dialogue use. Script targets are shown
-  as events, not engine paths: the step card is labeled **Calls event**, shows the human event name
-  (`Check Resources`), and the picker and datalist suggestions use event names too (search still matches the
-  path). The stored path is revealed while a field is focused so free-text edits still work.
+  as events, not engine paths: the step card is labeled **Calls event** and has a visible event picker that
+  lists every event in the project by name (search still matches the path). A pencil button switches to
+  manual path entry. In the instance window the same picker sits in the **Event** card with **Edit event**,
+  **Make unique** and **Delete event** actions; there is no separate "Actions" field.
 - Create a beginner **Random dungeon** from an event: Studio writes the host map, its hidden openings map and
   the rules file, links the event to the host, and lets the user draw entrance, normal and exit rooms.
 
@@ -73,9 +74,8 @@ Written before the split below, one line per provable outcome; each is true toda
 - [x] The event-script window is titled with the human event name (`Open Gate` for `scripts/open_gate.txt`),
   not its path. Enforced by `src/components/EventDialog.test.tsx` and `src/editor/eventScripts.test.ts`.
 - [x] A script reference in a step card reads as an event, not a path: the card is labeled **Calls event**,
-  the card value shows the human event name, and the picker lists events (searching by path still works).
-  Focusing a script field shows the stored path for free-text edits. Enforced by
-  `src/components/events/EventComponentsEditor.test.tsx`.
+  the visible picker lists all events by name (searching by path still works), and a pencil button switches
+  to manual path entry. Enforced by `src/components/events/EventComponentsEditor.test.tsx`.
 - [x] The Events rail creates a script from the same inline name-first card as NPCs and enemies, and refuses a
   duplicate instead of overwriting the existing file. Enforced by `tests/e2e/event-creation-edit.spec.ts` and
   `tests/e2e/event-placement.spec.ts`.
@@ -94,7 +94,7 @@ Written before the split below, one line per provable outcome; each is true toda
   the advanced procgen editor. Enforced by `RandomDungeonDialog.test.tsx`.
 - [x] `script=` suggestions come from one shared list (`EVENT_SCRIPT_LIST_ID`), so a script created for a book
   or NPC dialogue shows up in the event inspector — no second Events tab. One app-wide datalist is mounted in
-  `src/components/AppMain.tsx`; `EventActionsSection`, enemy story, item, power and dialogue fields all use the
+  `src/components/AppMain.tsx`; enemy story, item, power and dialogue fields all use the
   same id (`src/components/events/EventScriptDatalist.tsx`, `src/components/powers/powerEditor.test.tsx`).
 - [x] Deleting a script/preset asks first with its instance count, removes every event placement, and goes through
   the `delete-project-file` IPC, never a direct unlink from the renderer. Enforced by

@@ -163,8 +163,8 @@ describe('EventComponentsEditor smart values', () => {
       />,
     );
 
-    expect(screen.getByLabelText('Calls event value 1')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Browse Calls event 1' }));
+    expect(screen.getByRole('button', { name: 'Calls event value 1' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Calls event value 1' }));
     fireEvent.change(screen.getByLabelText('Search events'), { target: { value: 'door' } });
     fireEvent.click(screen.getByRole('button', { name: /Door/ }));
     expect(onChange).toHaveBeenCalledWith([{ key: 'script', value: 'scripts/door.txt' }]);

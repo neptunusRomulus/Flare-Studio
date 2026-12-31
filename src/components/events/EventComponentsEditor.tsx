@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ChoicePopover from '@/components/ui/choice-popover';
+import EventScriptPicker from '@/components/events/EventScriptPicker';
 import { FieldHint } from '@/components/ui/field-hint';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -20,7 +21,7 @@ import {
 } from '@/editor/eventComponentValues';
 import { STORY_FLAG_LIST_ID } from '@/editor/powers/storyFlags';
 import { PROCGEN_RULES_LIST_ID } from '@/editor/procgenRules';
-import { eventScriptDisplayName, type EventScriptComponent } from '@/editor/eventScripts';
+import type { EventScriptComponent } from '@/editor/eventScripts';
 
 type Props = {
   components: EventScriptComponent[];
@@ -41,7 +42,6 @@ const isOn = (value: string) => /^(true|1)$/i.test(String(value || '').trim());
 const stemOf = (path: string) => (String(path || '').replace(/\\/g, '/').split('/').pop() || '').replace(/\.[^.]+$/, '');
 
 const searchLabelFor = (entry: EventComponentCatalogEntry) => {
-  if (entry.list === 'script') return 'events';
   if (entry.list === 'book') return 'books';
   if (entry.list === 'cutscene') return 'cutscenes';
   if (entry.list === 'procgen') return 'procgen files';
@@ -165,18 +165,13 @@ function FileValueField({
   options,
   index,
   onChange,
-  format,
 }: {
   entry: EventComponentCatalogEntry;
   value: string;
   options: EventChoiceOption[];
   index: number;
   onChange: (_value: string) => void;
-  /** Human label shown when the field is not focused; focusing exposes the stored value. */
-  format?: (_value: string) => string;
 }) {
-  const [focused, setFocused] = useState(false);
-  const shown = focused || !format ? value : value ? format(value) : '';
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1">
       <Input
@@ -184,9 +179,7 @@ function FileValueField({
         width="full"
         className="h-7 min-w-0 flex-1 text-xs"
         placeholder={entry.placeholder}
-        value={shown}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        value={value}
         onChange={(event) => onChange(event.target.value)}
       />
       {options.length ? (
@@ -233,12 +226,6 @@ export default function EventComponentsEditor({
 
   const mapChoices = useMemo(() => mapOptionsFromProject(maps || []), [maps]);
   const randomListChoices = useMemo(() => fileOptions(randomMapLists || []), [randomMapLists]);
-  const scriptChoices = useMemo(
-    () => [...new Set((scripts || []).map((path) => String(path).replace(/\\/g, '/')))].filter(Boolean)
-      .map((path) => ({ value: path, label: eventScriptDisplayName(path) }))
-      .sort((a, b) => a.label.localeCompare(b.label)),
-    [scripts],
-  );
   const bookChoices = useMemo(
     () => [{ value: 'close', label: 'Close the book', hint: 'close' }, ...fileOptions(books || [])],
     [books],
@@ -247,7 +234,6 @@ export default function EventComponentsEditor({
   const procgenChoices = useMemo(() => fileOptions(procgenRules || []), [procgenRules]);
 
   const choicesFor = (entry: EventComponentCatalogEntry): EventChoiceOption[] => {
-    if (entry.list === 'script') return scriptChoices;
     if (entry.list === 'book') return bookChoices;
     if (entry.list === 'cutscene') return cutsceneChoices;
     if (entry.list === 'procgen') return procgenChoices;
@@ -333,13 +319,20 @@ export default function EventComponentsEditor({
                       )}
                     />
                   </div>
-                ) : entry.list === 'script' || entry.list === 'book' || entry.list === 'cutscene' || entry.list === 'procgen' ? (
+                ) : entry.list === 'script' ? (
+                  <EventScriptPicker
+                    ariaLabel={`${entry.label} value ${index + 1}`}
+                    value={row.value}
+                    scripts={scripts}
+                    onChange={(value) => update(index, { value })}
+                    placeholder={entry.placeholder}
+                  />
+                ) : entry.list === 'book' || entry.list === 'cutscene' || entry.list === 'procgen' ? (
                   <FileValueField
                     entry={entry}
                     value={row.value}
                     options={fileChoices}
                     index={index}
-                    format={entry.list === 'script' ? eventScriptDisplayName : undefined}
                     onChange={(value) => update(index, { value })}
                   />
                 ) : (

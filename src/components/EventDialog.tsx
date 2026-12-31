@@ -18,7 +18,7 @@ import { buildEventInstanceProps } from '@/components/events/eventInstanceProps'
 import { buildEventInstanceUpdate } from '@/components/events/eventInstanceUpdate';
 import { writeEventScript } from '@/components/events/eventScriptSave';
 import { eventDataFromObject } from '@/components/events/eventDataFromObject';
-import EventActionsSection from '@/components/events/EventActionsSection';
+import EventScriptPicker from '@/components/events/EventScriptPicker';
 import { planScriptRescue } from '@/components/events/eventScriptRescue';
 import {
   withItemRequirementAdded,
@@ -553,17 +553,19 @@ const EventDialog: React.FC<EventDialogProps> = ({
           <div className="px-1">
             <PresetReference
               kind="Event"
-              name={scriptPreset ? eventScriptDisplayName(scriptPreset) : 'No action preset'}
+              name={scriptPreset ? eventScriptDisplayName(scriptPreset) : 'No event'}
               onEditPreset={scriptPreset ? () => onEditScript?.(scriptPreset) : undefined}
               onMakeUnique={isEditing && scriptPreset ? () => { void handleMakeUnique(); } : undefined}
               onDeletePreset={scriptPreset ? () => { void handleDeleteEventPreset?.(scriptPreset, editingEventId); } : undefined}
-            />
+            >
+              <EventScriptPicker
+                ariaLabel="Event"
+                value={eventData.engine.script}
+                scripts={scripts}
+                onChange={(script) => setEventData((prev) => ({ ...prev, engine: { ...prev.engine, script } }))}
+              />
+            </PresetReference>
           </div>
-
-          <EventActionsSection
-            script={eventData.engine.script}
-            onScriptChange={(script) => setEventData((prev) => ({ ...prev, engine: { ...prev.engine, script } }))}
-          />
 
           <div className="px-1">
             <FieldHint hint="Creates a dungeon, links this event to it, and lets you draw the rooms.">

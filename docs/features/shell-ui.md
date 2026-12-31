@@ -94,6 +94,10 @@ implementation detail. Verify against `src/` before trusting a line here — the
   per-cell. The grid is baked into the cache only when it is crisp; on a downscaled cache it is stroked crisp on
   top after the interaction settles (`TileMapEditor.shouldDrawLiveGrid`), and below a few pixels per tile the grid
   and collision overlay are skipped (`GRID_LOD_MIN_TILE_PX`, `COLLISION_OVERLAY_LOD_MIN_TILE_PX`).
+- The collision overlay cache (`src/editor/tileMap/renderOverlays.ts`) mirrors the ground cache: while a view
+  interaction is in progress its zoom-triggered re-bake is deferred and the previous bake is blitted scaled, then it
+  re-bakes once when the interaction settles — a pinch costs blits instead of one whole-map bake per frame
+  (`window.__FLARE_COLLISION_DEFER__ = false` restores the old re-bake-per-frame behavior for A/B testing).
 
 ## Where it lives
 

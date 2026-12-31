@@ -17,6 +17,19 @@ const COLLISION_OVERLAY_LOD_MIN_TILE_PX = 4;
 // and the upscaled bitmap would soften the lines.
 const COLLISION_CACHE_MIN_CELLS = 4000;
 
+// Feature switch: while a view interaction (pinch/pan drag) is in progress,
+// zoom-triggered re-bakes of the collision cache are deferred until it settles
+// — the same soften-then-sharpen cycle the ground cache already has
+// (renderDraw.ts renderGroundCacheIfNeeded). Zoom used to re-bake the whole map
+// on every zoom-change frame, which froze the UI for one full-map bake per
+// frame on dense maps. A/B at runtime without rebuilding:
+// `window.__FLARE_COLLISION_DEFER__ = false` restores the old behavior.
+function isCollisionDeferEnabled(): boolean {
+  if (typeof window === 'undefined') return true;
+  const override = (window as unknown as { __FLARE_COLLISION_DEFER__?: boolean }).__FLARE_COLLISION_DEFER__;
+  return override === undefined ? true : override;
+}
+
 export interface RenderOverlaysHost {
   activeEventPreview: { x: number; y: number; width: number; height: number } | null;
   activeHotspotPreview: { x: number; y: number; width: number; height: number } | null;
@@ -303,11 +316,16 @@ export function drawCollisionOverlay(host: RenderOverlaysHost): void {
   if (useCache) {
     const cache = getOrCreateCollisionCache(host);
     const version = host.getContentVersion?.() ?? -1;
-    // Re-bake the border stroke whenever the zoom changes so its ~2px width
-    // never drifts — otherwise, in the blur range, the cache is baked once at
-    // the coarse zoom and its stroke fatten/blur as the blit scale grows.
     const zoomChanged = Math.abs(cache.hostZoom - host.zoom) > 1e-6;
-    if (cache.canvas === null || cache.version !== version || zoomChanged) {
+    // Content edits and the first build always re-bake. Zoom-triggered re-bakes
+    // are deferred while the view interaction is in progress (isCollisionDeferEnabled):
+    // a pinch emits a continuous zoom stream, and one full-map bake per frame
+    // froze the UI on dense maps. The stale bake is blitted scaled meanwhile —
+    // the stroke fatten/blur slightly, exactly like the ground cache — and
+    // markInteractionActive schedules a settled redraw (~120 ms idle) that
+    // re-bakes once at the final zoom so the ~2px stroke width never drifts.
+    const settled = host.isInteractionSettled?.() ?? true;
+    if (cache.canvas === null || cache.version !== version || (zoomChanged && (settled || !isCollisionDeferEnabled()))) {
       renderCollisionCache(host, cache, collisionLayer);
     }
     blitCollisionCache(host, cache);

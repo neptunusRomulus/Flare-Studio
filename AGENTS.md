@@ -19,12 +19,12 @@ demand (see the map at the bottom). Do not paste implementation detail back into
   give a short numbered plan, then wait for the owner's "go" before starting work. Trivial, unambiguous instructions
   ("add this rule", a typo fix) proceed directly. The gate is on starting a task; the commit/push autonomy below stands.
 - Work on branch `main-dev2`. No PRs or extra branches unless asked; a risky change may go in a worktree, but only when the owner asks for one.
+- `../flare-engine/` is read-only reference: never focus on its files, never read/edit/format/commit them as part of Studio work. Work only in `Flare-Studio/`; the engine tree is the source of truth for engine claims as-is.
 - Commit and push small, verified changes without asking (the owner asked for this on 2026-11-22). Still ask before the
   irreversible ones: `--force`, tag, release, `git reset --hard`, deleting files or branches.
 - Never stage/commit the owner's uncommitted `package.json` change or untracked `IDEA.md`. Always `git add <explicit paths>`, never `git add -A` / `.`.
 - Commit author is configured repo-locally; don't change git config.
-- Before committing run: `npx tsc --noEmit`, `npm test` (= `vitest run`), `npm run build` (= `vite build`). The pre-commit hook (`.husky/pre-commit`) also runs lint-staged, tsc and vitest; it must pass (never `--no-verify`).
-- Test first: a behavioural change starts with the failing test; a bug fix ships with the test that reproduces it.
+- Before committing run `npx tsc --noEmit` and `npm run build` (= `vite build`). Do not write new tests or run the test suite yourself; instead ask the owner to run the tests (`npm test` = `vitest run`) and any smoke tests. The pre-commit hook (`.husky/pre-commit`) also runs lint-staged, tsc and vitest; it must pass (never `--no-verify`).
 - Read `git diff --staged` before every commit — every line explainable in one sentence, otherwise split the commit.
 - Deletions, force-pushes, tags, releases and bulk rewrites are irreversible: confirm with the owner first. A normal
   `git push` of a verified commit is not.
@@ -33,7 +33,7 @@ demand (see the map at the bottom). Do not paste implementation detail back into
 - Small, focused commits. The owner is near usage limits: prefer cheap, targeted changes; ask before large rewrites.
 
 ## Rituals (details in `docs/process/rituals.md`)
-- Per feature: acceptance criteria in `docs/features/<area>.md` (template: `docs/features/TEMPLATE.md`), failing test first, diff read, small commit, and its doc updated in the same commit.
+- Per feature: acceptance criteria in `docs/features/<area>.md` (template: `docs/features/TEMPLATE.md`), diff read, small commit, and its doc updated in the same commit. Tests are run by the owner, not the agent.
 - Weekly: `npm run radar -- --since 7`. Monthly: `npm run radar -- --since 30 --threshold 5`, `node tools/generate-attribute-notes.cjs --check`, the gates by hand, `npm run shots`.
 - A file in the churn top five is a boundary to move, not a file to edit again.
 

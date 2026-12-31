@@ -6,7 +6,9 @@
 import { includesFromEnemyText } from '@/adapters/flare/flareAdapter.cjs';
 import { propertyText } from '@/editor/propertyText';
 import type { MapObject } from '@/types';
-import { enemyCategoryForObject } from '@/editor/enemyReadiness';
+import { enemyCategoryForObject, enemyRequiredIssues } from '@/editor/enemyReadiness';
+import { loadTextFiles } from '@/editor/powers/powerFiles';
+import { projectRoot } from '@/editor/projectFiles';
 
 const text = (v: unknown): string => (Array.isArray(v) ? String(v[0] ?? '') : v == null ? '' : String(v));
 
@@ -153,11 +155,77 @@ export function hydrateEnemyObject(object: MapObject, fileText: string): MapObje
   };
 }
 
-export function enemyFilePath(projectPath: string, object: Pick<MapObject, 'name' | 'properties'>): string {
+function enemyRelativePath(object: Pick<MapObject, 'name' | 'properties'>): string {
   const props = (object.properties || {}) as Record<string, unknown>;
   const raw = propertyText(props.enemyFilename as string | string[] | undefined) || propertyText(props.sourcePath as string | string[] | undefined) || `enemies/${object.name || 'enemy'}.txt`;
   const rel = raw.replace(/\\/g, '/').replace(/^\//, '');
   const withDir = rel.includes('/') ? rel : `enemies/${rel}`;
   const withExt = withDir.toLowerCase().endsWith('.txt') ? withDir : `${withDir}.txt`;
-  return `${projectPath.replace(/\\/g, '/')}/${withExt.replace(/^.*\/enemies\//, 'enemies/')}`;
+  return withExt.replace(/^.*\/enemies\//, 'enemies/');
+}
+
+export function enemyFilePath(projectPath: string, object: Pick<MapObject, 'name' | 'properties'>): string {
+  return `${projectPath.replace(/\\/g, '/')}/${enemyRelativePath(object)}`;
+}
+
+/** A Studio-generated enemies/enemy_57.txt placeholder: name/categories/level only. */
+export function isBareGeneratedEnemyFile(content: string): boolean {
+  const lines = String(content || '').replace(/\r/g, '').split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
+  return lines.length > 0 && lines.every((line) => /^(name|categories|level)\s*=/.test(line));
+}
+
+/** Every enemies/*.txt in the project keyed by project-relative path. */
+export async function loadEnemyDefinitionFiles(projectPath: string | null): Promise<Record<string, string>> {
+  if (!projectPath || !window.electronAPI?.readDir || !window.electronAPI?.readFile) return {};
+  const files = await loadTextFiles(window.electronAPI, projectRoot(projectPath), ['enemies']);
+  return Object.fromEntries(files.map((file) => [file.path, file.text]));
+}
+
+/**
+ * The definition text a map enemy placement should be checked against.
+ * Explicit filename/sourcePath wins. Flare map category spawns (no explicit
+ * definition) resolve by the enemy definition's categories and spawn level,
+ * the same way the map renderer picks their sprite; the bare generated
+ * enemies/enemy_N.txt stubs are never mistaken for real definitions.
+ */
+export function resolveEnemyDefinitionText(
+  object: Pick<MapObject, 'name' | 'category' | 'level' | 'properties'>,
+  files: Record<string, string>,
+): string | null {
+  const props = (object.properties || {}) as Record<string, unknown>;
+  const explicit = propertyText(props.enemyFilename as string | string[] | undefined) || propertyText(props.sourcePath as string | string[] | undefined);
+  if (explicit) {
+    const rel = enemyRelativePath(object).toLowerCase();
+    const found = Object.entries(files).find(([path]) => path.replace(/\\/g, '/').toLowerCase() === rel);
+    return found ? found[1] : null;
+  }
+
+  const category = text(props.category) || text(object.category)
+    || text(props.categories).split(/[,\n]/)[0].trim();
+  if (!category) return null;
+  const rawLevel = text(props.map_level) || text(props.level) || (object.level != null ? String(object.level) : '');
+  const levels = rawLevel.split(',').map((part) => parseInt(part.trim(), 10)).filter((n) => Number.isFinite(n));
+  const min = levels.length ? levels[0] : null;
+  const max = levels.length > 1 ? Math.max(levels[0], levels[1]) : min;
+
+  const candidates = Object.entries(files)
+    .filter(([path]) => /^enemies\/.*\.txt$/i.test(path))
+    .filter(([, content]) => !isBareGeneratedEnemyFile(content))
+    .filter(([, content]) => {
+      const fileProps = propertiesFromEnemyFile(content);
+      const categories = text(fileProps.categories).split(',').map((part) => part.trim()).filter(Boolean);
+      if (!categories.includes(category)) return false;
+      if (min == null) return true;
+      const fileLevel = parseInt(text(fileProps.level), 10);
+      return Number.isFinite(fileLevel) && fileLevel >= min && (max == null || fileLevel <= max);
+    })
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (!candidates.length) return null;
+  const ready = candidates.find(([, content]) => enemyRequiredIssues({
+    ...object,
+    properties: { ...(object.properties || {}), ...propertiesFromEnemyFile(content) },
+  }).length === 0);
+  return (ready ?? candidates[0])[1];
 }

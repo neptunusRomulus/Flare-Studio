@@ -53,8 +53,9 @@ import useHelpNavigation from '@/hooks/useHelpNavigation';
 import { toast } from '@/hooks/use-toast';
 import type { HelpTarget } from '@/help/helpTopics';
 import type { MapObject } from '@/types';
-import { enemyCategoryForObject, enemyRequiredIssues, enemyRequiredMessage, enemyRequiredSummary } from '@/editor/enemyReadiness';
-import { enemyFilePath, propertiesFromEnemyFile } from '@/utils/enemyFileHydrate';
+import { enemyRequiredIssues, enemyRequiredMessage, enemyRequiredSummary } from '@/editor/enemyReadiness';
+import { displayActorName } from '@/editor/actorNaming';
+import { enemyFilePath, loadEnemyDefinitionFiles, propertiesFromEnemyFile, resolveEnemyDefinitionText } from '@/utils/enemyFileHydrate';
 
 export default function AppMain() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -267,33 +268,29 @@ export default function AppMain() {
   useEffect(() => {
     const projectPath = controls?.currentProjectPath as string | undefined;
     const enemies = ((mapObjects ?? []) as MapObject[]).filter((object) => object?.type === 'enemy');
-    if (!enemies.length || !projectPath || !window.electronAPI?.readFile) {
+    if (!enemies.length || !projectPath || !window.electronAPI?.readDir || !window.electronAPI?.readFile) {
       setPlayWarnings([]);
       return;
     }
-    const readFile = window.electronAPI.readFile;
     let cancelled = false;
     void (async () => {
       const warnings: string[] = [];
       const seenPaths = new Set<string>();
       const seenWarnings = new Set<string>();
+      const definitionFiles = await loadEnemyDefinitionFiles(projectPath);
       for (const object of enemies) {
         const path = enemyFilePath(projectPath, object);
         if (seenPaths.has(path)) continue;
         seenPaths.add(path);
         let source = object;
-        try {
-          const text = await readFile(path);
-          if (text) {
-            const fileProps = propertiesFromEnemyFile(text);
-            source = { ...object, properties: { ...(object.properties || {}), ...fileProps } };
-          }
-        } catch {
-          /* keep the in-memory props when the definition cannot be read */
+        const text = resolveEnemyDefinitionText(object, definitionFiles);
+        if (text) {
+          const fileProps = propertiesFromEnemyFile(text);
+          source = { ...object, properties: { ...(object.properties || {}), ...fileProps } };
         }
         const issues = enemyRequiredIssues(source);
         if (!issues.length) continue;
-        const name = String(source.name || '').trim() || enemyCategoryForObject(source);
+        const name = displayActorName(source);
         const warning = `${name} cannot spawn or display correctly. ${enemyRequiredMessage(issues)}`;
         const key = `${name}:${enemyRequiredSummary(issues)}`;
         if (seenWarnings.has(key)) continue;

@@ -19,7 +19,7 @@ import useListReorder from '@/hooks/useListReorder';
 import SidebarDraftCard from '@/components/SidebarDraftCard';
 import { presetInstanceDescription, type PresetInstance } from '@/editor/presetUsage';
 import { enemyRequiredIssues, enemyRequiredMessage, enemyRequiredSummary, type EnemyRequirementIssue } from '@/editor/enemyReadiness';
-import { enemyFilePath, propertiesFromEnemyFile } from '@/utils/enemyFileHydrate';
+import { loadEnemyDefinitionFiles, propertiesFromEnemyFile, resolveEnemyDefinitionText } from '@/utils/enemyFileHydrate';
 
 type ActorEntriesPanelProps = {
   isNpcLayer: boolean;
@@ -116,27 +116,23 @@ const SidebarActorEntries = ({
   // blocked just because its placement has not been hydrated into the editor.
   const [definitionIssues, setDefinitionIssues] = useState<Record<number, EnemyRequirementIssue[]>>({});
   useEffect(() => {
-    if (!isEnemyLayer || !projectPath || !window.electronAPI?.readFile) {
+    if (!isEnemyLayer || !projectPath || !window.electronAPI?.readDir || !window.electronAPI?.readFile) {
       setDefinitionIssues({});
       return;
     }
-    const readFile = window.electronAPI.readFile;
     let cancelled = false;
     void (async () => {
       const next: Record<number, EnemyRequirementIssue[]> = {};
+      const definitionFiles = await loadEnemyDefinitionFiles(projectPath);
       await Promise.all(actorEntries.map(async (actor) => {
         if (actor.type !== 'enemy') return;
-        try {
-          const text = await readFile(`${projectPath.replace(/\\/g, '/')}/${enemyFilePath('', actor).replace(/\\/g, '/').replace(/^\/+/, '')}`);
-          if (text) {
-            const fileProps = propertiesFromEnemyFile(text);
-            next[actor.id] = enemyRequiredIssues({
-              ...actor,
-              properties: { ...(actor.properties || {}), ...fileProps },
-            });
-          }
-        } catch {
-          /* fall back to the in-memory props below */
+        const text = resolveEnemyDefinitionText(actor, definitionFiles);
+        if (text) {
+          const fileProps = propertiesFromEnemyFile(text);
+          next[actor.id] = enemyRequiredIssues({
+            ...actor,
+            properties: { ...(actor.properties || {}), ...fileProps },
+          });
         }
       }));
       if (!cancelled) setDefinitionIssues(next);

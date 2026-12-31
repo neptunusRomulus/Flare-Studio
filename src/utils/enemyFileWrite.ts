@@ -107,6 +107,11 @@ export async function writeEnemyDefinition(projectPath: string, object: MapObjec
   } catch {
     existing = '';
   }
+  const props = propertyRecord(object.properties as Record<string, string | string[]> | undefined);
+  const explicit = propertyText(props.enemyFilename).trim() || propertyText(props.sourcePath).trim();
+  // Map imports name category spawns enemy_57, enemy_58... but those placements
+  // use a shared enemies/*.txt chosen by category + level. Never invent a stub.
+  if (!existing && !explicit && /^enemy_\d+(?:_\d+)?$/i.test(String(object.name || '').trim())) return true;
   const { text } = enemyFileTextFromObject(object, existing);
   return writeProjectFiles(projectPath, [{ path: rel, content: text }]);
 }

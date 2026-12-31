@@ -149,10 +149,28 @@ export function draw(host: RenderOverlaysHost): void {
 // final zoom. When a pan leaves the baked margin the bitmap is shifted in
 // place and only the newly exposed cells are painted, so pan frames stay
 // cheap instead of rebuilding an O(area) path every frame.
+//
+// The diamond geometry itself is cached in world space as Path2D batches per
+// 64-cell chunk (built lazily, invalidated with the content version). A full
+// bake fills those cached paths under a pan/zoom transform instead of walking
+// every visible cell and issuing moveTo/lineTo per diamond on every bake.
 // ---------------------------------------------------------------------------
 const COLLISION_VIEW_MARGIN_RATIO = 0.5;
 const COLLISION_VIEW_MAX_PIXELS = 12_000_000;
 const COLLISION_VIEW_PAD_PX = 2;
+const COLLISION_PATH_CHUNK = 64;
+
+interface CollisionPathChunk {
+  batches: Array<{ style: CollisionOverlayStyle; path: Path2D }>;
+}
+
+interface CollisionPathCache {
+  version: number;
+  data: ArrayLike<number>;
+  mapWidth: number;
+  mapHeight: number;
+  chunks: Map<number, CollisionPathChunk>;
+}
 
 interface CollisionViewCache {
   canvas: HTMLCanvasElement | null;
@@ -163,6 +181,7 @@ interface CollisionViewCache {
   pxMinY: number;
   pxMaxX: number;
   pxMaxY: number;
+  paths: CollisionPathCache | null;
 }
 
 interface CollisionViewRect {
@@ -186,6 +205,7 @@ function getOrCreateCollisionCache(host: RenderOverlaysHost): CollisionViewCache
       pxMinY: 0,
       pxMaxX: -1,
       pxMaxY: -1,
+      paths: null,
     };
     collisionCacheByHost.set(host as object, cache);
   }
@@ -321,8 +341,147 @@ function paintCollisionDiamonds(opts: {
   ctx.restore();
 }
 
+function collisionPathsAvailable(): boolean {
+  return typeof Path2D !== 'undefined';
+}
+
+function getCollisionPathCache(
+  cache: CollisionViewCache,
+  host: RenderOverlaysHost,
+  collisionLayer: TileLayer,
+  version: number,
+): CollisionPathCache {
+  const existing = cache.paths;
+  if (
+    existing &&
+    existing.version === version &&
+    existing.data === collisionLayer.data &&
+    existing.mapWidth === host.mapWidth &&
+    existing.mapHeight === host.mapHeight
+  ) {
+    return existing;
+  }
+  const created: CollisionPathCache = {
+    version,
+    data: collisionLayer.data,
+    mapWidth: host.mapWidth,
+    mapHeight: host.mapHeight,
+    chunks: new Map(),
+  };
+  cache.paths = created;
+  return created;
+}
+
+function getCollisionPathChunk(
+  pathCache: CollisionPathCache,
+  collisionLayer: TileLayer,
+  chunkX: number,
+  chunkY: number,
+  halfTileX: number,
+  halfTileY: number,
+): CollisionPathChunk {
+  const key = chunkY * 65536 + chunkX;
+  let chunk = pathCache.chunks.get(key);
+  if (chunk) return chunk;
+
+  const batches = new Map<string, { style: CollisionOverlayStyle; path: Path2D }>();
+  const minX = chunkX * COLLISION_PATH_CHUNK;
+  const minY = chunkY * COLLISION_PATH_CHUNK;
+  const maxX = Math.min(pathCache.mapWidth - 1, minX + COLLISION_PATH_CHUNK - 1);
+  const maxY = Math.min(pathCache.mapHeight - 1, minY + COLLISION_PATH_CHUNK - 1);
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const gid = collisionLayer.data[y * pathCache.mapWidth + x];
+      if (gid <= 0) continue;
+      const style = collisionOverlayStyle(gid);
+      const styleKey = `${style.stroke}|${style.fill ?? ''}|${style.dash.join(',')}`;
+      let batch = batches.get(styleKey);
+      if (!batch) {
+        batch = { style, path: new Path2D() };
+        batches.set(styleKey, batch);
+      }
+      const cx = (x - y) * halfTileX;
+      const cy = (x + y) * halfTileY;
+      batch.path.moveTo(cx, cy - halfTileY);
+      batch.path.lineTo(cx + halfTileX, cy);
+      batch.path.lineTo(cx, cy + halfTileY);
+      batch.path.lineTo(cx - halfTileX, cy);
+      batch.path.closePath();
+    }
+  }
+  chunk = { batches: Array.from(batches.values()) };
+  pathCache.chunks.set(key, chunk);
+  return chunk;
+}
+
+function paintCollisionPathChunks(opts: {
+  ctx: CanvasRenderingContext2D;
+  pathCache: CollisionPathCache;
+  collisionLayer: TileLayer;
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  halfTileX: number;
+  halfTileY: number;
+  zoom: number;
+  offsetX: number;
+  offsetY: number;
+  lineWidth: number;
+}): void {
+  const {
+    ctx, pathCache, collisionLayer, minX, minY, maxX, maxY,
+    halfTileX, halfTileY, zoom, offsetX, offsetY, lineWidth,
+  } = opts;
+  ctx.save();
+  ctx.translate(offsetX, offsetY);
+  ctx.scale(zoom, zoom);
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = lineWidth / zoom;
+  const chunkMinX = Math.floor(minX / COLLISION_PATH_CHUNK);
+  const chunkMaxX = Math.floor(maxX / COLLISION_PATH_CHUNK);
+  const chunkMinY = Math.floor(minY / COLLISION_PATH_CHUNK);
+  const chunkMaxY = Math.floor(maxY / COLLISION_PATH_CHUNK);
+  for (let cy = chunkMinY; cy <= chunkMaxY; cy++) {
+    for (let cx = chunkMinX; cx <= chunkMaxX; cx++) {
+      const chunk = getCollisionPathChunk(pathCache, collisionLayer, cx, cy, halfTileX, halfTileY);
+      for (const batch of chunk.batches) {
+        const style = batch.style;
+        ctx.fillStyle = style.fill ?? 'rgba(0, 0, 0, 0)';
+        ctx.strokeStyle = style.stroke;
+        ctx.setLineDash(style.dash.map(d => d / zoom));
+        if (style.fill) ctx.fill(batch.path);
+        ctx.stroke(batch.path);
+      }
+    }
+  }
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
 function drawCollisionDiamonds(host: RenderOverlaysHost, collisionLayer: TileLayer, lineWidth: number): void {
   const cells = clampCollisionCells(host, host.getVisibleMapBounds?.(2));
+  if (collisionPathsAvailable()) {
+    const cache = getOrCreateCollisionCache(host);
+    const version = host.getContentVersion?.() ?? -1;
+    const pathCache = getCollisionPathCache(cache, host, collisionLayer, version);
+    paintCollisionPathChunks({
+      ctx: host.ctx,
+      pathCache,
+      collisionLayer,
+      minX: cells.minX,
+      minY: cells.minY,
+      maxX: cells.maxX,
+      maxY: cells.maxY,
+      halfTileX: host.tileSizeX / 2,
+      halfTileY: host.tileSizeY / 2,
+      zoom: host.zoom,
+      offsetX: host.mapCanvas.width / 2 + host.panX,
+      offsetY: 100 + host.panY,
+      lineWidth,
+    });
+    return;
+  }
   paintCollisionDiamonds({
     ctx: host.ctx,
     collisionLayer,
@@ -410,20 +569,40 @@ function bakeCollisionViewCache(
 
   const cells = collisionCellsForRect(host, rect, zoom);
   if (cells) {
-    paintCollisionDiamonds({
-      ctx,
-      collisionLayer,
-      mapWidth: host.mapWidth,
-      minX: cells.minX,
-      minY: cells.minY,
-      maxX: cells.maxX,
-      maxY: cells.maxY,
-      halfTileX: halfTileX * zoom,
-      halfTileY: halfTileY * zoom,
-      mapToScreen,
-      lineWidth: 2,
-      skip,
-    });
+    if (skip || !collisionPathsAvailable()) {
+      paintCollisionDiamonds({
+        ctx,
+        collisionLayer,
+        mapWidth: host.mapWidth,
+        minX: cells.minX,
+        minY: cells.minY,
+        maxX: cells.maxX,
+        maxY: cells.maxY,
+        halfTileX: halfTileX * zoom,
+        halfTileY: halfTileY * zoom,
+        mapToScreen,
+        lineWidth: 2,
+        skip,
+      });
+    } else {
+      const version = host.getContentVersion?.() ?? -1;
+      const pathCache = getCollisionPathCache(cache, host, collisionLayer, version);
+      paintCollisionPathChunks({
+        ctx,
+        pathCache,
+        collisionLayer,
+        minX: cells.minX,
+        minY: cells.minY,
+        maxX: cells.maxX,
+        maxY: cells.maxY,
+        halfTileX,
+        halfTileY,
+        zoom,
+        offsetX: -rect.pxMinX,
+        offsetY: -rect.pxMinY,
+        lineWidth: 2,
+      });
+    }
   }
 
   cache.canvas = canvas;

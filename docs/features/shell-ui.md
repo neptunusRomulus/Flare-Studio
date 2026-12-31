@@ -102,7 +102,9 @@ implementation detail. Verify against `src/` before trusting a line here — the
   visible diamonds plus a 50% margin at the exact host zoom (capped at 12 MP by shrinking the margin) and every pan
   frame blits it 1:1 with `drawImage` instead of building O(area) paths. When a drag leaves the baked rectangle the
   bitmap is shifted by an integer pixel offset and only the newly exposed cells are stroked; content edits re-bake
-  immediately. While a zoom gesture is in progress its re-bake is deferred and the previous bake is blitted scaled,
+  immediately. The diamond geometry itself is cached per 64-cell chunk as world-space `Path2D` batches (built
+  lazily, invalidated by the content version) and filled under the pan/zoom transform, so a re-bake no longer
+  rebuilds an `O(cells)` path. While a zoom gesture is in progress its re-bake is deferred and the previous bake is blitted scaled,
   then it re-bakes once when the interaction settles (`window.__FLARE_COLLISION_DEFER__ = false` restores the old
   re-bake-per-frame behavior for A/B testing).
 

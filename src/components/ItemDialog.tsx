@@ -141,7 +141,7 @@ const ItemDialog = ({
 
           <div>
             <div className="flex items-center justify-between gap-4 mb-2">
-              <Label className="block text-sm font-medium">Category</Label>
+              <Label className="block text-sm font-medium">Role</Label>
               {selectedRoleMeta?.description ? (
                 <span className="text-xs text-muted-foreground">{selectedRoleMeta.description}</span>
               ) : null}

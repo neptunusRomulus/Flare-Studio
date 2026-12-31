@@ -290,7 +290,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                 />
               </div>
               <div className="pt-2">
-                <Label className="text-xs text-muted-foreground block mb-2 font-normal">Category (Role)</Label>
+                <Label className="text-xs text-muted-foreground block mb-2 font-normal">Role</Label>
                 <div className="flex flex-wrap gap-1.5">
                   {ITEM_ROLE_SELECTIONS.filter((roleOpt) => roleOpt.id !== 'loot_groups').map((roleOpt) => {
                     const isActive = (editingItem.role || 'unspecified') === roleOpt.id;

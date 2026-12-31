@@ -46,6 +46,11 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - The Items sidebar mirrors the NPC/Enemy/Event lists: an `Items` header with a compact `Types` button and
   icon-only `+`, and flat rows with a tooltip/context menu. Roles are plain title headings, always visible,
   and empty roles are hidden.
+- An explicit `# role=` comment wins. Without one, the Role shown in the sidebar and editor is Studio-only:
+  inferred at read time from Flare fields and their INCLUDE chain (book, quest_item/key/relic, equipment
+  fields, resource/crafting types, power/consumable, currency), never written back to the item file. The
+  editor labels this field `Role`; saving preserves the engine `item_type` and only writes `# role=` when the
+  user changes the role, so opening and saving an inferred item stays byte-clean.
 - Animation definitions in `animations/*.txt` are edited from Engine data → Animations. Unpacked sections use
   `render_size` and `position` on an 8-direction sheet; packed sections list `frame=` rows. The editor previews
   the selected section and direction from the project image.

@@ -8,7 +8,7 @@ const ITEM_ROLE_META: Record<ItemRole, { label: string; badgeClass: string; desc
   resource: { label: 'Resource', badgeClass: 'bg-purple-500/20 text-purple-600 dark:text-purple-400 border-purple-500/30', description: 'Currency or crafting mats' },
   book: { label: 'Book / Lore', badgeClass: 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border-blue-500/30', description: 'Readable lore items' },
   loot_groups: { label: 'Item Groups', badgeClass: 'bg-gradient-to-r from-orange-300 via-lime-300 to-sky-300 text-white border border-transparent shadow-sm', description: 'Shared item group definitions' },
-  unspecified: { label: 'Unspecified', badgeClass: 'bg-gray-500/20 text-gray-600 dark:text-gray-400 border-gray-500/30', description: 'No role set' }
+  unspecified: { label: 'Unspecified', badgeClass: 'bg-gray-500/20 text-gray-600 dark:text-gray-400 border-gray-500/30', description: 'No explicit role and no matching engine fields' }
 };
 
 const ITEM_ROLE_SELECTIONS: Array<{ id: ItemRole; label: string; description: string }> = [

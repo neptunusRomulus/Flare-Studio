@@ -1,5 +1,7 @@
 "use strict";
 
+const { createItemRoleInference } = require("./itemRoleInference.cjs");
+
 /**
  * Item IPC: the items/ and items/categories/ files plus the item list.
  * Registered from main.cjs; the channel names are part of the preload API and
@@ -14,6 +16,8 @@ module.exports = function registerItemIpc({
   rememberProjectRoot,
   isAllowedProjectPath,
 }) {
+  const { inferItemRole } = createItemRoleInference({ fs, path });
+
 // ============================================================================
 // Item helpers
 // ============================================================================
@@ -45,6 +49,12 @@ function parseItemsInCategoryFile(filePath) {
         const resMatch = trimmed.match(/^#\s*resource_subtype=(.+)$/i);
         if (resMatch) {
           item._resourceSubtype = resMatch[1].trim().toLowerCase();
+          continue;
+        }
+        const includeMatch = trimmed.match(/^INCLUDE\s+(.+)$/i);
+        if (includeMatch) {
+          if (!Array.isArray(item._includes)) item._includes = [];
+          item._includes.push(includeMatch[1].trim());
           continue;
         }
         if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("[")) continue;
@@ -608,6 +618,7 @@ ipcMain.handle("list-items", async (event, projectPath) => {
     const itemsDir = path.join(projectPath, "items");
     const categoriesDir = path.join(itemsDir, "categories");
     const items = [];
+    const roleIncludeCache = new Map();
 
     /**
      * Read a category .txt, extract every [item] block, return normalized summaries.
@@ -622,7 +633,7 @@ ipcMain.handle("list-items", async (event, projectPath) => {
           category,
           filePath: `${filePath}#item_${item.id}`,
           fileName: path.basename(categoryFilePath),
-          role: item._role || "unspecified",
+          role: inferItemRole(item, filePath, projectPath, roleIncludeCache),
           resourceSubtype: item._resourceSubtype || "",
         });
       }

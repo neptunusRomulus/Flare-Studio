@@ -243,6 +243,7 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
         if (result.success && result.data) {
               const d = result.data as Record<string, unknown>;
           const itemRole = (typeof item.role === 'string' ? item.role : 'unspecified') as ItemRole;
+          const explicitRole = typeof d._role === 'string' ? d._role.trim().toLowerCase() : '';
           const isQuestRole = itemRole === 'quest';
           const roleDefaultMaxQuantity = (() => {
             if (itemRole === 'consumable') return 10;
@@ -253,6 +254,8 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
             id: (typeof d.id === 'number' ? d.id : item.id),
             name: (typeof d.name === 'string' ? d.name : item.name),
             role: itemRole,
+            _role: explicitRole,
+            _initialRole: itemRole,
             resourceSubtype: (typeof item.resourceSubtype === 'string' ? item.resourceSubtype : '') as ItemResourceSubtype,
             flavor: (typeof d.flavor === 'string' ? d.flavor : ''),
             level: (typeof d.level === 'number' ? d.level : 1),
@@ -316,6 +319,8 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
             id: item.id,
             name: item.name,
             role: fallbackRole,
+            _role: '',
+            _initialRole: fallbackRole,
             resourceSubtype: (typeof item.resourceSubtype === 'string' ? item.resourceSubtype : '') as ItemResourceSubtype,
             flavor: '',
             level: 1,
@@ -492,7 +497,10 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
 
   const handleSaveItemEdit = useCallback(async () => {
     if (!editingItem || !window.electronAPI?.writeItemFile) return;
-    const payload = { ...editingItem, item_type: editingItem.role || editingItem.item_type };
+    const { role, _role, _initialRole, ...rest } = editingItem;
+    const payload: Record<string, unknown> = { ...rest };
+    if (role !== _initialRole) payload._role = role;
+    else if (typeof _role === 'string' && _role) payload._role = _role;
     try {
       const result = await window.electronAPI.writeItemFile(editingItem.filePath, payload);
       if (result.success) {

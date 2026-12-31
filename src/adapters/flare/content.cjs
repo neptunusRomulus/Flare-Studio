@@ -1083,11 +1083,29 @@ function blockId(block) {
   return "";
 }
 
+function setItemRoleComment(block, role) {
+  const text = `# role=${role}`;
+  const at = block.findIndex((entry) => entry && entry.kind === "comment" && /^#\s*role\s*=/i.test(entry.text || ""));
+  if (at >= 0) {
+    block[at] = { kind: "comment", text };
+    return;
+  }
+  const section = block.findIndex((entry) => entry && entry.kind === "section" && String(entry.name).toLowerCase() === "item");
+  block.splice(section >= 0 ? section + 1 : 0, 0, { kind: "comment", text });
+}
+
+function itemRoleComment(item) {
+  if (!item || typeof item._role !== "string") return "";
+  return item._role.trim().toLowerCase();
+}
+
 function applyItemToBlock(block, item) {
   const { ITEM_KEYS } = require("./attributeKeys.cjs");
   const next = (block && block.length ? block : [{ kind: "section", name: "item" }]).map((entry) => (entry && typeof entry === "object" ? { ...entry } : entry));
   if (!next[0] || next[0].kind !== "section") next.unshift({ kind: "section", name: "item" });
   const source = item || {};
+  const role = itemRoleComment(source);
+  if (role) setItemRoleComment(next, role);
   for (const key of ITEM_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
     const raw = source[key];
@@ -1101,6 +1119,8 @@ function newItemBlock(item) {
   const { ITEM_KEYS } = require("./attributeKeys.cjs");
   const block = [{ kind: "section", name: "item" }];
   const source = item || {};
+  const role = itemRoleComment(source);
+  if (role) block.push({ kind: "comment", text: `# role=${role}` });
   for (const key of ITEM_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
     const raw = source[key];

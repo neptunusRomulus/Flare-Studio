@@ -1,6 +1,5 @@
 import type React from 'react';
 import type { MapObject, TileLayer } from '../types';
-import type { ItemRole } from '../editor/itemRoles';
 import type { PresetInstance } from '@/editor/presetUsage';
 
 type RulesListItem = { id: string; name: string; startType: string; triggerId: string };
@@ -35,8 +34,6 @@ export type ActorsSidebarParams = {
 
   isItemsLayer: boolean;
   itemsList: unknown[];
-  expandedItemCategories: Set<ItemRole>;
-  setExpandedItemCategories: React.Dispatch<React.SetStateAction<Set<ItemRole>>>;
   handleOpenItemEdit: (item: unknown) => void;
   handleOpenItemDialog: () => void;
 
@@ -63,7 +60,6 @@ export type ActorsSidebarParams = {
 export default function useActorsSidebar(params?: Partial<ActorsSidebarParams>) {
   const noopBooleanDispatch: React.Dispatch<React.SetStateAction<boolean>> = () => {};
   const noopNullableNumberDispatch: React.Dispatch<React.SetStateAction<number | null>> = () => {};
-  const noopItemCategoriesDispatch: React.Dispatch<React.SetStateAction<Set<ItemRole>>> = () => {};
   const noopHandleNumber = (_id: number) => {};
   const noopInstance = (_instance: PresetInstance) => {};
   const noopTwoArgs = (_id: number, _delta: number) => {};
@@ -102,8 +98,6 @@ export default function useActorsSidebar(params?: Partial<ActorsSidebarParams>) 
     handleEditRule: noopNode,
     isItemsLayer: false,
     itemsList: [],
-    expandedItemCategories: new Set<ItemRole>(),
-    setExpandedItemCategories: noopItemCategoriesDispatch,
     handleOpenItemEdit: noopItemEdit,
     handleOpenItemDialog: noopNode,
     layers: [],
@@ -149,8 +143,6 @@ export default function useActorsSidebar(params?: Partial<ActorsSidebarParams>) 
   const items = {
     isItemsLayer: p.isItemsLayer,
     itemsList: p.itemsList,
-    expandedItemCategories: p.expandedItemCategories,
-    setExpandedItemCategories: p.setExpandedItemCategories,
     handleOpenItemEdit: p.handleOpenItemEdit,
     handleOpenItemDialog: p.handleOpenItemDialog
   };

@@ -44,8 +44,6 @@ export default function useAssembledSidebar(params: unknown) {
     handleEditRule: rulesData?.['handleEditRule'] as any | undefined,
     isItemsLayer: itemsData?.['isItemsLayer'] as boolean | undefined,
     itemsList: itemsData?.['itemsList'] as any | undefined,
-    expandedItemCategories: itemsData?.['expandedItemCategories'] as any | undefined,
-    setExpandedItemCategories: itemsData?.['setExpandedItemCategories'] as any | undefined,
     handleOpenItemEdit: itemsData?.['handleOpenItemEdit'] as any | undefined,
     handleOpenItemDialog: itemsData?.['handleOpenItemDialog'] as any | undefined
   };

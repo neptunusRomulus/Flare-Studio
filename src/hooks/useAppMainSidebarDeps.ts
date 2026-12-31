@@ -64,8 +64,6 @@ export type AppMainSidebarDepsInput = {
   handleOpenStatusDialog: () => void;
   isItemsLayer: boolean;
   itemsList: AppMainState['itemsHook']['itemsList'];
-  expandedItemCategories: AppMainState['itemsHook']['expandedItemCategories'];
-  setExpandedItemCategories: AppMainState['itemsHook']['setExpandedItemCategories'];
   handleOpenItemEdit: AppMainState['itemsHook']['handleOpenItemEdit'];
   handleDuplicateItem: (item: { id: number; name: string; category: string; filePath: string; fileName: string; role?: string; resourceSubtype?: string }) => Promise<void>;
   handleDeleteItem: (item: { id: number; name: string; filePath: string }) => Promise<boolean | void>;
@@ -131,8 +129,6 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
     handleOpenStatusDialog,
     isItemsLayer,
     itemsList,
-    expandedItemCategories,
-    setExpandedItemCategories,
     handleOpenItemEdit,
     handleDuplicateItem,
     handleDeleteItem,
@@ -266,8 +262,6 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
       items: {
         isItemsLayer,
         itemsList: itemsList,
-        expandedItemCategories,
-        setExpandedItemCategories,
         handleOpenItemEdit: handleOpenItemEdit,
         handleDuplicateItem,
         handleDeleteItem,
@@ -407,8 +401,6 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
     isRulesLayer,
     isItemsLayer,
     itemsList,
-    expandedItemCategories,
-    setExpandedItemCategories,
     editor,
     activeLayer,
     appState.tabTick,

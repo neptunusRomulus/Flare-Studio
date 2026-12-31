@@ -99,7 +99,7 @@ export default function useAppMainBuilder() {
   } = useAppMainState();
 
   const { isDarkMode, setIsDarkMode } = preferences;
-  const { itemsList, expandedItemCategories, setExpandedItemCategories, handleOpenItemEdit, handleOpenItemDialog } = itemsHook;
+  const { itemsList, handleOpenItemEdit, handleOpenItemDialog } = itemsHook;
 
   const dialogsCtx = useDialogsCtx({
     showQuestDialog,
@@ -1010,8 +1010,6 @@ export default function useAppMainBuilder() {
     handleOpenStatusDialog,
     isItemsLayer,
     itemsList,
-    expandedItemCategories,
-    setExpandedItemCategories,
     handleOpenItemEdit,
     handleDuplicateItem,
     handleDeleteItem,
@@ -1130,8 +1128,6 @@ export default function useAppMainBuilder() {
     const defaultItems = {
       isItemsLayer: false,
       itemsList: [],
-      expandedItemCategories: new Set(),
-      setExpandedItemCategories: () => {},
       handleOpenItemEdit: () => {},
       handleDuplicateItem: () => {},
       handleDeleteItem: () => {},

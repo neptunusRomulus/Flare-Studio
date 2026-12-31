@@ -47,7 +47,6 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
   const [pendingDuplicateItem, setPendingDuplicateItem] = useState<PendingDuplicate>(null);
 
   const [itemsList, setItemsList] = useState<ItemSummary[]>([]);
-  const [expandedItemCategories, setExpandedItemCategories] = useState<Set<ItemRole>>(new Set());
 
   const [showItemEditDialog, setShowItemEditDialog] = useState(false);
   const [editingItem, setEditingItem] = useState<ItemEdit>(null);
@@ -570,8 +569,6 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
   return {
     itemsList,
     setItemsList,
-    expandedItemCategories,
-    setExpandedItemCategories,
     itemDialogState,
     setItemDialogState,
     itemDialogError,

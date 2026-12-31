@@ -10,6 +10,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   merge helpers, fixtures in `tests/fixtures/`).
 - [ ] A power `script=` is written as `trigger,filename` and resolves against an existing `scripts/*.txt`.
 - [ ] Editing a randomizer definition does not detach the items that reference it by `randomizer_def`.
+- [ ] The Items sidebar lists items as flat rows grouped under plain role headings (no collapsible
+  accordions), matching the NPC/Enemy/Event list style; the header keeps `Types` beside the icon-only `+`.
 - [x] Project references stay searchable: quest rewards pick loot tables and items, quest step status/class
   chips pick project values, enemies pick power IDs, powers pick animation/sound files, items pick post
   effects, crafting sounds, powers and sound FX, books pick header sounds plus block statuses, and cutscenes
@@ -41,6 +43,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 - `items/random/*.txt` randomizer definitions are edited on the Items Random tab; `randomizer_def` on an item
   points at one of those files.
+- The Items sidebar mirrors the NPC/Enemy/Event lists: an `Items` header with a compact `Types` button and
+  icon-only `+`, and flat rows with a tooltip/context menu. Roles are plain title headings, always visible,
+  and empty roles are hidden.
 - Animation definitions in `animations/*.txt` are edited from Engine data → Animations. Unpacked sections use
   `render_size` and `position` on an 8-direction sheet; packed sections list `frame=` rows. The editor previews
   the selected section and direction from the project image.

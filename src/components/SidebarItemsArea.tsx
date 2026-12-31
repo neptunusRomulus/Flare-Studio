@@ -14,8 +14,6 @@ type ItemSummary = {
 
 type Props = {
   itemsList: ItemSummary[];
-  expandedItemCategories: Set<ItemRole>;
-  setExpandedItemCategories: React.Dispatch<React.SetStateAction<Set<ItemRole>>>;
   handleOpenItemEdit: (item: ItemSummary) => void;
   handleDuplicateItem: (item: ItemSummary) => void;
   handleDeleteItem: (item: ItemSummary) => void;
@@ -24,8 +22,6 @@ type Props = {
 
 const SidebarItemsArea: React.FC<Props> = ({
   itemsList,
-  expandedItemCategories,
-  setExpandedItemCategories,
   handleOpenItemEdit,
   handleDuplicateItem,
   handleDeleteItem,
@@ -34,8 +30,6 @@ const SidebarItemsArea: React.FC<Props> = ({
   return (
     <SidebarItemsPanel
       itemsList={itemsList}
-      expandedItemCategories={expandedItemCategories}
-      setExpandedItemCategories={setExpandedItemCategories}
       onOpenItemEdit={handleOpenItemEdit}
       onDuplicateItem={handleDuplicateItem}
       onDeleteItem={handleDeleteItem}

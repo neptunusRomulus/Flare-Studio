@@ -93,6 +93,13 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   (`stash`, `save_game`, `repeat`, `show_on_minimap`) are added as `true`. Raw Flare keys stay in tooltips;
   parity with the engine event catalogue is enforced by `src/editor/dialogActionChips.test.ts`.
 
+## Instances across maps
+
+Every sidebar NPC/enemy preset row expands to its project-wide placements (`instances`, built by
+`src/hooks/usePresetInstances.ts` from the live map and saved map files). Clicking a placement opens its edit
+window, switching to that map first when needed (`useAppMainBuilder.handleEditInstance`); the instance dialog
+header shows a map tag (`ObjectManagementDialog.instanceMapName`).
+
 ## Deleting a preset
 
 Deleting a preset from a sidebar row (right-click → **Delete**) removes it everywhere. It first shows an inline

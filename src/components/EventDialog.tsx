@@ -497,6 +497,7 @@ const EventDialog: React.FC<EventDialogProps> = ({
     <>
       <EventDialogFrame
         title={isScript ? (scriptPath ? eventScriptDisplayName(scriptPath) : 'Event') : isEditing ? 'Event instance' : 'Event'}
+        mapTag={isEditing ? currentMapName : undefined}
         position={position}
         size={size}
         dialogRef={dialogRef}

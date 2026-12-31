@@ -1,6 +1,7 @@
 import React from 'react';
 import SidebarActorEntries from '@/components/SidebarActorEntries';
 import type { MapObject } from '@/types';
+import type { PresetInstance } from '@/editor/presetUsage';
 
 type Props = {
   isNpcLayer: boolean;
@@ -8,6 +9,10 @@ type Props = {
   actorEntries: MapObject[];
   /** Every NPC placement on the live map, including duplicates of one preset. */
   instanceObjects?: MapObject[];
+  /** Every npc/enemy placement across the project (live + saved). */
+  instances: PresetInstance[];
+  /** Open an instance's edit window (switching maps when needed). */
+  onEditInstance: (instance: PresetInstance) => void;
   draggingNpcId: number | null;
   handleEditObjectPreset: (id: number) => void;
   handleEditEnemyTemplate: (id: number) => void;
@@ -27,6 +32,8 @@ const SidebarActorArea: React.FC<Props> = ({
   isEnemyLayer,
   actorEntries,
   instanceObjects,
+  instances,
+  onEditInstance,
   draggingNpcId,
   handleEditObjectPreset,
   handleEditEnemyTemplate,
@@ -46,6 +53,8 @@ const SidebarActorArea: React.FC<Props> = ({
       isEnemyLayer={isEnemyLayer}
       actorEntries={actorEntries}
       instanceObjects={instanceObjects}
+      instances={instances}
+      onEditInstance={onEditInstance}
       draggingNpcId={draggingNpcId}
       onEditObjectPreset={handleEditObjectPreset}
       onEditEnemyTemplate={handleEditEnemyTemplate}

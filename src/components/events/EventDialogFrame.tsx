@@ -1,11 +1,13 @@
 import type { MouseEvent as ReactMouseEvent, ReactNode, Ref } from 'react';
-import { Save, X } from 'lucide-react';
+import { MapPin, Save, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import Tooltip from '@/components/ui/tooltip';
 import ResizeHandle from '@/components/ResizeHandle';
 
 type Props = {
   title: string;
+  /** Optional map tag shown beside the title (event instance placement). */
+  mapTag?: string;
   position: { x: number; y: number };
   size: { width: number; height: number };
   dialogRef: Ref<HTMLDivElement>;
@@ -18,7 +20,7 @@ type Props = {
 
 /** The floating window around every event form: drag bar, scrolling body, save button, resize grip. */
 export default function EventDialogFrame({
-  title, position, size, dialogRef, onHeaderMouseDown, onResizeMouseDown, onClose, onSave, children,
+  title, mapTag, position, size, dialogRef, onHeaderMouseDown, onResizeMouseDown, onClose, onSave, children,
 }: Props) {
   return (
     <div
@@ -39,7 +41,15 @@ export default function EventDialogFrame({
         className="sticky top-0 z-10 border-b border-border/50 bg-background px-6 py-3 flex items-center justify-between cursor-move select-none"
         onMouseDown={onHeaderMouseDown}
       >
-        <h3 className="text-lg font-semibold flex-1">{title}</h3>
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <h3 className="text-lg font-semibold">{title}</h3>
+          {mapTag ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground whitespace-nowrap">
+              <MapPin className="w-3 h-3 shrink-0" />
+              {mapTag}
+            </span>
+          ) : null}
+        </div>
         <Button
           size="icon"
           variant="ghost"

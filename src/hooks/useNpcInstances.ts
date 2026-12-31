@@ -21,7 +21,8 @@ type Params = {
 const scanCache = new Map<string, NpcInstance[]>();
 
 const LOCAL_MAP_FILE = '__current_map__';
-const INSTANCES_CHANGED_EVENT = 'flare:npc-instances-changed';
+/** Dispatched after any write that changes placements; consumers re-scan on it. */
+export const INSTANCES_CHANGED_EVENT = 'flare:npc-instances-changed';
 
 /** Drop a project's cached scan after a write that changes placements. */
 export function invalidateNpcInstances(projectPath?: string | null) {

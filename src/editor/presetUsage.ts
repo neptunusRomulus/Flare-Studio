@@ -5,7 +5,14 @@ import {
   npcInstancesFromMapText,
   type NpcInstance,
 } from '@/editor/npcInstances';
-import { presetIdentityKey, presetMatchesMapRecord, presetMatchesObject } from '@/editor/presetDeletion';
+import {
+  presetIdentityKey,
+  presetIdentityOfObject,
+  presetIdentityOfRecord,
+  presetMatchesMapRecord,
+  presetMatchesObject,
+} from '@/editor/presetDeletion';
+import { enemyPresetIdentityOfValues } from '@/editor/actorPresetIdentity';
 
 export type PresetKind = 'npc' | 'enemy' | 'event';
 
@@ -170,4 +177,218 @@ export function presetImpactMessage(placements: PresetPlacement[]): string {
   const maps = titles.length || new Set(placements.map((placement) => placement.mapFile)).size;
   const named = titles.slice(0, 4).join(', ') + (titles.length > 4 ? ', …' : '');
   return `This preset has ${placements.length} placement${placements.length === 1 ? '' : 's'} across ${maps} map${maps === 1 ? '' : 's'}${named ? ` (${named})` : ''}. Saving will update every one of them.`;
+}
+
+/** One placement of one preset, uniform across NPC / enemy / event. */
+export type PresetInstance = {
+  kind: PresetKind;
+  /** Canonical preset identity this placement points at (`npcFileForActor`, enemy preset identity, or normalized script path). */
+  file: string;
+  /** Map file the placement lives in; `__current_map__` for the live editor map. */
+  mapFile: string;
+  /** Display title of that map. */
+  mapTitle: string;
+  x: number;
+  y: number;
+  /** Editor object id when the instance is a live object on the current map. */
+  objectId?: number;
+  /** Name the placement carries on the map, when the map stores one. */
+  name?: string;
+  /** Short descriptor that explains the placement: event activation, enemy level. */
+  detail?: string;
+};
+
+function textOf(value: unknown): string {
+  if (Array.isArray(value)) return textOf(value[0]);
+  return value == null ? '' : String(value);
+}
+
+const EVENT_ACTIVATION_LABELS: Record<string, string> = {
+  on_interact: 'Interact',
+  on_trigger: 'Trigger',
+  on_leave: 'Leave',
+  on_load: 'Load',
+  on_mapexit: 'MapExit',
+  on_clear: 'MapClear',
+  static: 'Loop',
+};
+
+function eventActivationLabel(value: unknown): string {
+  return EVENT_ACTIVATION_LABELS[textOf(value).trim().toLowerCase()] ?? '';
+}
+
+function instanceFieldsOfObject(
+  kind: PresetKind,
+  obj: Record<string, unknown>,
+): { name?: string; detail?: string } {
+  const properties = (obj.properties && typeof obj.properties === 'object'
+    ? obj.properties
+    : {}) as Record<string, unknown>;
+  const name = textOf(obj.name).trim();
+  let detail = '';
+  if (kind === 'event') {
+    detail = eventActivationLabel(obj.activate ?? properties.activate);
+  } else if (kind === 'enemy') {
+    const level = textOf(obj.level ?? properties.level).trim();
+    if (level) detail = `Lv ${level}`;
+  }
+  return { name: name || undefined, detail: detail || undefined };
+}
+
+function instanceFieldsOfRecord(
+  kind: PresetKind,
+  record: Record<string, unknown>,
+): { name?: string; detail?: string } {
+  const name = textOf(record.name).trim();
+  let detail = '';
+  if (kind === 'event') {
+    detail = eventActivationLabel(record.activate);
+  } else if (kind === 'enemy') {
+    const level = textOf(record.level).trim();
+    if (level) detail = `Lv ${level}`;
+  }
+  return { name: name || undefined, detail: detail || undefined };
+}
+
+/** Full placement summary for tooltips: name, map, detail, instance number and coordinates. */
+export function presetInstanceDescription(instance: PresetInstance): string {
+  return [
+    instance.name,
+    instance.mapTitle,
+    instance.detail,
+    instance.objectId != null ? `Instance ${instance.objectId}` : '',
+    `${instance.x}, ${instance.y}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function enemyIdentityOfObject(obj: Record<string, unknown>): string {
+  const properties = (obj.properties && typeof obj.properties === 'object'
+    ? obj.properties
+    : {}) as Record<string, unknown>;
+  return enemyPresetIdentityOfValues({
+    enemyFilename: properties.enemyFilename,
+    sourcePath: properties.sourcePath,
+    category: properties.category ?? obj.category,
+    name: obj.name || obj.id,
+  });
+}
+
+function enemyIdentityOfRecord(record: Record<string, unknown>): string {
+  return enemyPresetIdentityOfValues({
+    enemyFilename: record.enemyFilename,
+    sourcePath: record.sourcePath,
+    category: record.category,
+    name: record.name,
+  });
+}
+
+/** Canonical preset identity of a Studio-style map object (JSON map / live map). */
+export function presetInstanceIdentityOfObject(kind: PresetKind, obj: Record<string, unknown>): string {
+  if (kind === 'enemy') return enemyIdentityOfObject(obj);
+  return presetIdentityOfObject(kind, obj);
+}
+
+/** Canonical preset identity of a parsed Flare text-map section. */
+export function presetInstanceIdentityOfRecord(kind: PresetKind, record: Record<string, unknown>): string {
+  if (kind === 'enemy') return enemyIdentityOfRecord(record);
+  return presetIdentityOfRecord(kind, record);
+}
+
+const LIVE_MAP_FILE = '__current_map__';
+
+/** Every placement of any preset on the live (current) map. */
+export function collectLivePresetInstances(
+  currentMapName: string | null | undefined,
+  currentObjects: Array<Record<string, unknown>> = [],
+): PresetInstance[] {
+  const title = String(currentMapName ?? '').trim() || 'Current map';
+  const out: PresetInstance[] = [];
+  for (const obj of currentObjects) {
+    const kind = textOf(obj.type) as PresetKind;
+    if (kind !== 'npc' && kind !== 'enemy' && kind !== 'event') continue;
+    const xy = placementXY(obj);
+    if (xy.x < 0 || xy.y < 0) continue;
+    const file = presetInstanceIdentityOfObject(kind, obj);
+    if (!file) continue;
+    out.push({
+      kind,
+      file,
+      mapFile: LIVE_MAP_FILE,
+      mapTitle: title,
+      x: xy.x,
+      y: xy.y,
+      objectId: typeof obj.id === 'number' ? obj.id : undefined,
+      ...instanceFieldsOfObject(kind, obj),
+    });
+  }
+  return out;
+}
+
+/** Every placement in one JSON map file (`objects` list of Studio-style objects). */
+export function presetInstancesFromMapProject(text: string, file: string): PresetInstance[] {
+  const parsed = JSON.parse(text) as {
+    name?: unknown;
+    title?: unknown;
+    objects?: Array<Record<string, unknown>>;
+  };
+  const title = String(parsed.name ?? parsed.title ?? file.replace(/\.(json|txt)$/i, ''));
+  const out: PresetInstance[] = [];
+  for (const [index, obj] of (parsed.objects ?? []).entries()) {
+    const kind = textOf(obj.type) as PresetKind;
+    if (kind !== 'npc' && kind !== 'enemy' && kind !== 'event') continue;
+    const identity = presetInstanceIdentityOfObject(kind, obj);
+    if (!identity) continue;
+    const xy = placementXY(obj);
+    const objectId = typeof obj.id === 'number' && Number.isFinite(obj.id) ? Math.trunc(obj.id) : index + 1;
+    out.push({
+      kind,
+      file: identity,
+      mapFile: file,
+      mapTitle: title,
+      x: xy.x,
+      y: xy.y,
+      objectId,
+      ...instanceFieldsOfObject(kind, obj),
+    });
+  }
+  return out;
+}
+
+/** Every placement in one Flare text map (`[npc]` / `[enemy]` / `[event]` sections). */
+export function presetInstancesFromMapText(text: string, file: string): PresetInstance[] {
+  const parsed = importMapText(text) as {
+    title?: string;
+    npcs?: Array<Record<string, unknown>>;
+    enemies?: Array<Record<string, unknown>>;
+    events?: Array<Record<string, unknown>>;
+  };
+  const title = String(parsed.title ?? file.replace(/\.(json|txt)$/i, ''));
+  const out: PresetInstance[] = [];
+  // Editor instance ids are assigned in the same order the map loader places
+  // sections (events, enemies, npcs) starting from 1.
+  let nextId = 1;
+  const collect = (kind: PresetKind, records: Array<Record<string, unknown>> | undefined) => {
+    for (const record of records ?? []) {
+      const objectId = nextId++;
+      const identity = presetInstanceIdentityOfRecord(kind, record);
+      if (!identity) continue;
+      const xy = placementXY(record);
+      out.push({
+        kind,
+        file: identity,
+        mapFile: file,
+        mapTitle: title,
+        x: xy.x,
+        y: xy.y,
+        objectId,
+        ...instanceFieldsOfRecord(kind, record),
+      });
+    }
+  };
+  collect('event', parsed.events);
+  collect('enemy', parsed.enemies);
+  collect('npc', parsed.npcs);
+  return out;
 }

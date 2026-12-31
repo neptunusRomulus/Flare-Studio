@@ -1,10 +1,15 @@
 import React from 'react';
 import SidebarEventEntries from '@/components/SidebarEventEntries';
 import type { EventScriptEntry } from '@/editor/eventScripts';
+import type { PresetInstance } from '@/editor/presetUsage';
 
 type Props = {
   isEventLayer: boolean;
   eventEntries: EventScriptEntry[];
+  /** Every event placement across the project (live + saved). */
+  instances: PresetInstance[];
+  /** Open an instance's edit window (switching maps when needed). */
+  onEditInstance: (instance: PresetInstance) => void;
   draggingEventId: string | null;
   handleEditEvent: (scriptPath: string) => void;
   handleDuplicateEvent: (scriptPath: string) => void;
@@ -18,6 +23,8 @@ type Props = {
 const SidebarEventArea: React.FC<Props> = ({
   isEventLayer,
   eventEntries,
+  instances,
+  onEditInstance,
   draggingEventId,
   handleEditEvent,
   handleDuplicateEvent,
@@ -31,6 +38,8 @@ const SidebarEventArea: React.FC<Props> = ({
     <SidebarEventEntries
       isEventLayer={isEventLayer}
       eventEntries={eventEntries}
+      instances={instances}
+      onEditInstance={onEditInstance}
       draggingEventId={draggingEventId}
       onEditEvent={handleEditEvent}
       onDuplicateEvent={handleDuplicateEvent}

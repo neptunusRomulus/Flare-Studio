@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ItemSummary } from '@/utils/items';
-import { AlertTriangle, Save, Trash2, User, X } from 'lucide-react';
+import { AlertTriangle, MapPin, Save, Trash2, User, X } from 'lucide-react';
 import { useDraggableResizable } from '@/hooks/useDraggableResizable';
 import NpcEditDialog from '@/components/NpcEditDialog';
 import NpcInstanceFields from '@/components/actor/NpcInstanceFields';
@@ -26,6 +26,8 @@ import { useRegisterDirty } from '@/context/SaveHealthContext';
 type ObjectManagementDialogProps = {
   showObjectDialog: boolean;
   objectDialogMode: 'instance' | 'preset';
+  /** Map this instance lives on, shown as a tag in the header. */
+  instanceMapName?: string;
   editingObject: MapObject | null;
   objectValidationErrors: string[];
   setEditingObject: (obj: MapObject | null) => void;
@@ -76,6 +78,7 @@ type ObjectManagementDialogProps = {
 const ObjectManagementDialog = ({
   showObjectDialog,
   objectDialogMode,
+  instanceMapName,
   editingObject,
   objectValidationErrors,
   setEditingObject,
@@ -215,7 +218,7 @@ const ObjectManagementDialog = ({
         className="sticky top-0 z-10 border-b border-border/50 bg-background px-6 py-3 flex items-center justify-between cursor-move select-none rounded-t-lg"
         onMouseDown={handleHeaderMouseDown}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           {editingObject?.type === 'enemy' ? (
             'Enemy Instance'
           ) : editingObject?.type === 'npc' ? (
@@ -226,6 +229,12 @@ const ObjectManagementDialog = ({
           ) : (
             editingObject ? `Edit ${editingObject.type.toUpperCase()}` : 'Add Object'
           )}
+          {objectDialogMode === 'instance' && instanceMapName ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground whitespace-nowrap">
+              <MapPin className="w-3 h-3 shrink-0" />
+              {instanceMapName}
+            </span>
+          ) : null}
         </div>
         <Button
           size="icon"

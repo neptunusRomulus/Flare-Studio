@@ -24,6 +24,7 @@ import { useSaveHealth } from '@/context/SaveHealthContext';
 import type { ScriptUsageLiveMap } from '@/editor/eventScripts';
 import { normalizeEventScriptPath } from '@/editor/eventScripts';
 import { presetPathForObject } from '@/editor/presetRegistry';
+import { presetInstanceIdentityOfObject, type PresetInstance } from '@/editor/presetUsage';
 import { usePresetDeletion } from './usePresetDeletion';
 import { npcFilePath } from '@/utils/npcFileHydrate';
 import { enemyFilePath } from '@/utils/enemyFileHydrate';
@@ -31,6 +32,7 @@ import useObjectEditing from './useObjectEditing';
 import useAppMainObjectCommands from './useAppMainObjectCommands';
 import { useMapInstanceActions } from './useMapInstanceActions';
 import useAppMainSidebarDeps, { type ProjectManagerView } from './useAppMainSidebarDeps';
+import usePresetInstances from './usePresetInstances';
 import useVendorDialogs from './useVendorDialogs';
 import useClearLayerHandler from './useClearLayerHandler';
 import { normalizeItemsForState } from '@/utils/items';
@@ -630,6 +632,44 @@ export default function useAppMainBuilder() {
     liveMaps: eventLiveMaps as unknown as import('@/editor/presetUsage').PresetLiveMap[],
   });
 
+  const presetInstances = usePresetInstances({
+    projectPath: currentProjectPath,
+    currentMapName: String(mapConfig.mapName || '').trim(),
+    objects: appState.mapObjects,
+  });
+
+  const handleEditInstance = useCallback(async (instance: PresetInstance) => {
+    const openEditor = (objectId: number) => {
+      if (instance.kind === 'event') handleEditEvent(objectId);
+      else objectEditing.handleEditObject(objectId);
+    };
+
+    // Live placement on the current map: edit directly.
+    if (instance.objectId != null) {
+      openEditor(instance.objectId);
+      return;
+    }
+
+    // Cross-map: open the map tab, then edit the matching placement.
+    const mapName = String(instance.mapFile || '')
+      .replace(/\\/g, '/')
+      .split('/')
+      .pop()!
+      .replace(/\.(json|txt)$/i, '');
+    if (!mapName || !currentProjectPath) return;
+    await openOrCreateMapTab(mapName, currentProjectPath);
+
+    const objects = typeof editor?.getMapObjects === 'function' ? editor.getMapObjects() : [];
+    const matches = objects.filter(
+      (obj) => obj.type === instance.kind
+        && presetInstanceIdentityOfObject(instance.kind, obj as unknown as Record<string, unknown>) === instance.file,
+    );
+    const match = matches.find(
+      (obj) => Math.trunc(Number(obj.x) || 0) === instance.x && Math.trunc(Number(obj.y) || 0) === instance.y,
+    ) ?? matches[0];
+    if (match) openEditor(match.id);
+  }, [objectEditing, handleEditEvent, openOrCreateMapTab, currentProjectPath, editor]);
+
   const vendorDialogs = useVendorDialogs({
     editingObject: objectEditing.editingObject,
     setEditingObject: objectEditing.setEditingObject,
@@ -843,6 +883,8 @@ export default function useAppMainBuilder() {
     showNpcActorArea,
     showEnemyActorArea,
     objectEditing,
+    presetInstances: presetInstances.instances,
+    onEditInstance: handleEditInstance,
     handleDuplicateObject,
     handleDeleteObject: handleDeletePresetForObject,
     handleReorderActors,
@@ -1398,6 +1440,7 @@ export default function useAppMainBuilder() {
           // Object management dialog state and handlers
           showObjectDialog: objectEditing.showObjectDialog,
           objectDialogMode: objectEditing.objectDialogMode,
+          instanceMapName: String(mapConfig.mapName || '').trim(),
           showEnemyEditor: objectEditing.showEnemyEditor,
           setShowEnemyEditor: objectEditing.setShowEnemyEditor,
           editingObject: objectEditing.editingObject,

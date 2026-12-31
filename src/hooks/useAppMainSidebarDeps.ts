@@ -4,6 +4,7 @@ import { toast } from '@/hooks/use-toast';
 import { clearProjectForReload } from './useProjectSession';
 import { npcFileForActor } from '@/editor/npcInstances';
 import { enemyPresetIdentity } from '@/editor/actorPresetIdentity';
+import type { PresetInstance } from '@/editor/presetUsage';
 
 /** The slice of the project manager that the sidebar reads. */
 export type ProjectManagerView = {
@@ -36,6 +37,8 @@ export type AppMainSidebarDepsInput = {
   showNpcActorArea: boolean;
   showEnemyActorArea: boolean;
   objectEditing: ObjectEditing;
+  presetInstances: PresetInstance[];
+  onEditInstance: (instance: PresetInstance) => void;
   handleDuplicateObject: (objectId: number) => void;
   handleDeleteObject: (objectId: number) => void;
   handleReorderActors: (fromIndex: number, toIndex: number) => void;
@@ -98,6 +101,8 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
     showNpcActorArea,
     showEnemyActorArea,
     objectEditing,
+    presetInstances,
+    onEditInstance,
     handleDuplicateObject,
     handleDeleteObject,
     handleReorderActors,
@@ -221,6 +226,8 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
         handleNpcDragEnd,
         handleOpenActorDialog: objectEditing.handleOpenActorDialog,
         handleCreateActorShell: objectEditing.handleCreateActorShell,
+        instances: presetInstances.filter((instance) => instance.kind === 'npc' || instance.kind === 'enemy'),
+        onEditInstance,
       },
       events: {
         isEventLayer: activeLayer?.type === 'event',
@@ -234,6 +241,8 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
         handleEventDragStart,
         handleEventDragEnd,
         handleCreateEvent,
+        instances: presetInstances.filter((instance) => instance.kind === 'event'),
+        onEditInstance,
       },
       rules: {
         isRulesLayer,
@@ -407,6 +416,8 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
     mapConfig.isPreparingNewMap,
     setShowSettings,
     objectEditing,
+    presetInstances,
+    onEditInstance,
     handleOpenItemEdit,
     handleOpenItemDialog,
     handleOpenQuestDialog,

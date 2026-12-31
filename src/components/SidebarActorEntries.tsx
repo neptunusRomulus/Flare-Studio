@@ -2,24 +2,22 @@ import type { DragEvent } from 'react';
 import React, { useEffect, useState } from 'react';
 import NpcAssetThumb from '@/components/NpcAssetThumb';
 import { npcListThumbPath, resolveNpcPreviewPaths } from '@/flare/npcPreviewPaths';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import Tooltip from '@/components/ui/tooltip';
 import { entityPlacement } from '@/components/entityPlacement';
-import { AlertTriangle, GripVertical, Skull, User } from 'lucide-react';
+import { AlertTriangle, GripVertical, MapPin, Skull, User } from 'lucide-react';
 import ListAddButton from '@/components/ListAddButton';
 import type { MapObject } from '@/types';
 import { propertyRecord, propertyText } from '@/editor/propertyText';
-import { ENEMY_ROLE_META_LOOKUP, NPC_ROLE_META_LOOKUP, NPC_STATIC_BADGE_CLASS } from '@/editor/actorRoles';
+import { ENEMY_ROLE_META_LOOKUP, NPC_ROLE_META_LOOKUP } from '@/editor/actorRoles';
 import { checkActorDraftName } from '@/editor/npcDraft';
-import { npcFileForActor, npcInstanceCounts, npcInstancesForFile } from '@/editor/npcInstances';
+import { npcFileForActor } from '@/editor/npcInstances';
+import { enemyPresetIdentity } from '@/editor/actorPresetIdentity';
 import { displayActorName } from '@/editor/actorNaming';
 import ElementContextMenu from '@/components/ElementContextMenu';
 import ListItemTooltip from '@/components/ListItemTooltip';
-import NpcInstancesDialog from '@/components/NpcInstancesDialog';
 import useListReorder from '@/hooks/useListReorder';
-import useNpcInstances from '@/hooks/useNpcInstances';
 import SidebarDraftCard from '@/components/SidebarDraftCard';
+import { presetInstanceDescription, type PresetInstance } from '@/editor/presetUsage';
 import { enemyRequiredIssues, enemyRequiredMessage, enemyRequiredSummary, type EnemyRequirementIssue } from '@/editor/enemyReadiness';
 import { enemyFilePath, propertiesFromEnemyFile } from '@/utils/enemyFileHydrate';
 
@@ -27,8 +25,12 @@ type ActorEntriesPanelProps = {
   isNpcLayer: boolean;
   isEnemyLayer: boolean;
   actorEntries: MapObject[];
-  /** All NPC placements; used for the instance count when rows are deduped per preset. */
+  /** All NPC placements; kept for the live-map instance list. */
   instanceObjects?: MapObject[];
+  /** Every npc/enemy placement across the project (live + saved), grouped under its preset. */
+  instances: PresetInstance[];
+  /** Open an instance's edit window (switching maps when needed). */
+  onEditInstance: (instance: PresetInstance) => void;
   draggingNpcId: number | null;
   onEditObjectPreset: (actorId: number) => void;
   onEditEnemyTemplate: (actorId: number) => void;
@@ -41,9 +43,9 @@ type ActorEntriesPanelProps = {
   onAddEnemy: () => void;
   /** Creates an NPC from the inline draft row and returns its id (null on failure). */
   onCreateActorShell?: (name: string, type?: 'npc' | 'enemy') => Promise<number | null>;
-  /** Project root, needed to count this NPC's instances across all maps. */
+  /** Project root, needed to resolve thumbnails. */
   projectPath?: string | null;
-  /** Current map name; its live objects are used instead of the saved map file. */
+  /** Current map name. */
   mapName?: string;
 };
 
@@ -72,7 +74,8 @@ const SidebarActorEntries = ({
   isNpcLayer,
   isEnemyLayer,
   actorEntries,
-  instanceObjects,
+  instances,
+  onEditInstance,
   draggingNpcId,
   onEditObjectPreset,
   onEditEnemyTemplate,
@@ -84,8 +87,7 @@ const SidebarActorEntries = ({
   onAddNpc,
   onAddEnemy,
   onCreateActorShell,
-  projectPath = null,
-  mapName = '',
+  projectPath,
 }: ActorEntriesPanelProps) => {
   const armed = React.useSyncExternalStore(entityPlacement.subscribe, entityPlacement.get, entityPlacement.get);
   const { getItemDropProps, startReorder, endReorder, reorderClass } = useListReorder(
@@ -93,17 +95,21 @@ const SidebarActorEntries = ({
     (a) => a.id,
     onReorderActors,
   );
-  const { instances, loading: instancesLoading, refresh: refreshInstances } = useNpcInstances({
-    projectPath,
-    currentMapName: mapName,
-    objects: isNpcLayer ? (instanceObjects ?? actorEntries) : [],
-  });
-  const instanceCounts = React.useMemo(() => npcInstanceCounts(instances), [instances]);
-  const [instancesNpc, setInstancesNpc] = React.useState<MapObject | null>(null);
-  const instanceList = React.useMemo(
-    () => (instancesNpc ? npcInstancesForFile(instances, npcFileForActor(instancesNpc)) : []),
-    [instancesNpc, instances],
-  );
+
+  const activeKind: 'npc' | 'enemy' = isEnemyLayer ? 'enemy' : 'npc';
+  const instancesByFile = React.useMemo(() => {
+    const byFile = new Map<string, PresetInstance[]>();
+    for (const instance of instances) {
+      if (instance.kind !== activeKind) continue;
+      const list = byFile.get(instance.file);
+      if (list) list.push(instance);
+      else byFile.set(instance.file, [instance]);
+    }
+    return byFile;
+  }, [instances, activeKind]);
+
+  const actorKey = (actor: MapObject) =>
+    activeKind === 'enemy' ? enemyPresetIdentity(actor) : npcFileForActor(actor);
 
   // A placed enemy's map record does not carry its definition's appearance or
   // stats. Read each preset's definition file so a valid shared enemy is not
@@ -212,7 +218,7 @@ const SidebarActorEntries = ({
             {isNpcLayer ? 'No NPCs added yet. Use the Add control to create your first NPC.' : 'No enemies added yet. Use the Add control to create your first enemy.'}
           </div>
         ) : (
-          <div className="flex flex-col gap-2 overflow-y-auto pr-1">
+          <div className="flex flex-col gap-0.5 overflow-y-auto pr-1">
             {draftName !== null && (
               <SidebarDraftCard
                 icon={draftType === 'enemy'
@@ -248,13 +254,34 @@ const SidebarActorEntries = ({
               };
               const hasEnemyRole = Object.values(enemyRoles).some(Boolean);
               const isPlacedOnMap = actor.x >= 0 && actor.y >= 0;
-              const instanceCount = instanceCounts.get(npcFileForActor(actor)) ?? 0;
               const label = displayActorName(actor);
+              const childInstances = instancesByFile.get(actorKey(actor)) ?? [];
+              const armedHere = armed != null && armed.type !== 'event' && armed.id === actor.id;
               const enemyIssues = isEnemyLayer ? (definitionIssues[actor.id] ?? enemyRequiredIssues(actor)) : [];
               const missingEnemyRequirements = enemyIssues.length > 0;
+              const roleSummary = isEnemyLayer
+                ? (hasEnemyRole
+                    ? [
+                        enemyRoles.melee && ENEMY_ROLE_META_LOOKUP.isMelee.label,
+                        enemyRoles.ranged && ENEMY_ROLE_META_LOOKUP.isRanged.label,
+                        enemyRoles.caster && ENEMY_ROLE_META_LOOKUP.isCaster.label,
+                        enemyRoles.summoner && ENEMY_ROLE_META_LOOKUP.isSummoner.label,
+                        enemyRoles.boss && ENEMY_ROLE_META_LOOKUP.isBoss.label,
+                        enemyRoles.passive && ENEMY_ROLE_META_LOOKUP.isPassive.label,
+                        enemyRoles.stationary && ENEMY_ROLE_META_LOOKUP.isStationary.label,
+                      ].filter(Boolean).join(' · ')
+                    : 'Unassigned')
+                : (hasNpcRole
+                    ? [
+                        isTalker && NPC_ROLE_META_LOOKUP.isTalker.label,
+                        isVendor && NPC_ROLE_META_LOOKUP.isVendor.label,
+                        isQuestGiver && NPC_ROLE_META_LOOKUP.isQuestGiver.label,
+                      ].filter(Boolean).join(' · ')
+                    : 'Static');
 
               return (
-                <ListItemTooltip key={actor.id} item={{ id: actor.id, name: label }}>
+                <React.Fragment key={actor.id}>
+                <ListItemTooltip item={{ id: actor.id, name: label, description: roleSummary }}>
                 <ElementContextMenu
                   elementType={isNpcLayer ? 'npc' : 'enemy'}
                   onEdit={() => isEnemyLayer ? onEditEnemyTemplate(actor.id) : onEditObjectPreset(actor.id)}
@@ -273,171 +300,80 @@ const SidebarActorEntries = ({
                   }}
                   onDragEnd={onDragEnd}
                   {...getItemDropProps(index)}
-                  className={`w-full box-border rounded-md px-2 py-2 hover:bg-background transition-colors cursor-grab active:cursor-grabbing select-none border border-dashed border-gray-400 dark:border-gray-600 flex ${
-                    isPlacedOnMap ? 'bg-background/50' : 'bg-muted/20'
+                  className={`group w-full box-border rounded px-1.5 py-1 hover:bg-background transition-colors cursor-grab active:cursor-grabbing select-none flex items-center gap-1.5 text-xs ${
+                    isPlacedOnMap ? 'text-foreground' : 'text-muted-foreground'
                   } ${draggingNpcId === actor.id ? 'opacity-50' : ''} ${reorderClass(index)}`}
                   onClick={() => isEnemyLayer ? onEditEnemyTemplate(actor.id) : onEditObjectPreset(actor.id)}
                 >
-                  <div className="flex items-center gap-2 w-full">
-                    <div className={`flex-shrink-0 w-10 h-10 rounded border bg-muted/50 flex items-center justify-center overflow-hidden ${
-                      isPlacedOnMap ? 'border-border' : 'border-dashed border-muted-foreground/40'
-                    }`}
-                    >
-                      <div className={`w-full h-full ${!isPlacedOnMap ? 'opacity-50' : ''}`} draggable={false}>
-                        <NpcListThumb actor={actor} projectPath={projectPath} />
+                  <span className="flex-1 min-w-0 truncate">{label}</span>
+                  {missingEnemyRequirements && (
+                    <Tooltip content={`Cannot place this enemy yet. Missing: ${enemyRequiredSummary(enemyIssues)}. ${enemyRequiredMessage(enemyIssues)}`}>
+                      <span className="inline-flex shrink-0 text-amber-500" aria-label="Missing required enemy fields">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                      </span>
+                    </Tooltip>
+                  )}
+                  {(isNpcLayer || isEnemyLayer) && (
+                    <Tooltip content={missingEnemyRequirements ? `Fill in ${enemyRequiredSummary(enemyIssues)} before placing this enemy. Drag to reorder.` : 'Drag to reorder. Click to arm placement, then click the map.'}>
+                      <div
+                        draggable
+                        onDragStart={(event) => {
+                          // Reorder only: keep this drag away from the row's map-placement drag.
+                          event.stopPropagation();
+                          startReorder(event, index);
+                        }}
+                        onDragEnd={(event) => {
+                          event.stopPropagation();
+                          endReorder();
+                        }}
+                        className={`w-5 h-5 flex items-center justify-center cursor-grab active:cursor-grabbing transition-opacity flex-shrink-0 rounded ${
+                          armedHere
+                            ? 'opacity-100 text-primary ring-1 ring-primary'
+                            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-muted-foreground hover:text-foreground'
+                        }`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (missingEnemyRequirements) return;
+                          entityPlacement.toggle({ id: actor.id, type: (isNpcLayer ? 'npc' : 'enemy') });
+                        }}
+                        data-armed={armedHere ? 'true' : undefined}
+                      >
+                        <GripVertical className="w-3.5 h-3.5" />
                       </div>
-                    </div>
-                    <div className="space-y-1 text-sm flex-1 min-w-0">
-                      <div className="font-medium text-foreground truncate flex items-center gap-1">
-                        <span>{label}</span>
-                        {missingEnemyRequirements && (
-                          <Tooltip content={`Cannot place this enemy yet. Missing: ${enemyRequiredSummary(enemyIssues)}. ${enemyRequiredMessage(enemyIssues)}`}>
-                            <span className="inline-flex shrink-0 text-amber-500" aria-label="Missing required enemy fields">
-                              <AlertTriangle className="w-3.5 h-3.5" />
-                            </span>
-                          </Tooltip>
-                        )}
-                      </div>
-                      {isNpcLayer && (
-                        <div className="flex flex-wrap gap-1 mt-1">
-                          {isTalker && (
-                            <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium border ${NPC_ROLE_META_LOOKUP.isTalker.badgeClass}`}>
-                              {NPC_ROLE_META_LOOKUP.isTalker.label}
-                            </span>
-                          )}
-                          {isVendor && (
-                            <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium border ${NPC_ROLE_META_LOOKUP.isVendor.badgeClass}`}>
-                              {NPC_ROLE_META_LOOKUP.isVendor.label}
-                            </span>
-                          )}
-                          {isQuestGiver && (
-                            <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium border ${NPC_ROLE_META_LOOKUP.isQuestGiver.badgeClass}`}>
-                              {NPC_ROLE_META_LOOKUP.isQuestGiver.label}
-                            </span>
-                          )}
-                          {!hasNpcRole && (
-                            <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium border ${NPC_STATIC_BADGE_CLASS}`}>
-                              Static
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      {isEnemyLayer && (
-                        <div className="flex flex-wrap gap-1 mt-1">
-                          {enemyRoles.melee && (
-                            <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium border ${ENEMY_ROLE_META_LOOKUP.isMelee.badgeClass}`}>
-                              {ENEMY_ROLE_META_LOOKUP.isMelee.label}
-                            </span>
-                          )}
-                          {enemyRoles.ranged && (
-                            <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium border ${ENEMY_ROLE_META_LOOKUP.isRanged.badgeClass}`}>
-                              {ENEMY_ROLE_META_LOOKUP.isRanged.label}
-                            </span>
-                          )}
-                          {enemyRoles.caster && (
-                            <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium border ${ENEMY_ROLE_META_LOOKUP.isCaster.badgeClass}`}>
-                              {ENEMY_ROLE_META_LOOKUP.isCaster.label}
-                            </span>
-                          )}
-                          {enemyRoles.summoner && (
-                            <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium border ${ENEMY_ROLE_META_LOOKUP.isSummoner.badgeClass}`}>
-                              {ENEMY_ROLE_META_LOOKUP.isSummoner.label}
-                            </span>
-                          )}
-                          {enemyRoles.boss && (
-                            <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium border ${ENEMY_ROLE_META_LOOKUP.isBoss.badgeClass}`}>
-                              {ENEMY_ROLE_META_LOOKUP.isBoss.label}
-                            </span>
-                          )}
-                          {enemyRoles.passive && (
-                            <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium border ${ENEMY_ROLE_META_LOOKUP.isPassive.badgeClass}`}>
-                              {ENEMY_ROLE_META_LOOKUP.isPassive.label}
-                            </span>
-                          )}
-                          {enemyRoles.stationary && (
-                            <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium border ${ENEMY_ROLE_META_LOOKUP.isStationary.badgeClass}`}>
-                              {ENEMY_ROLE_META_LOOKUP.isStationary.label}
-                            </span>
-                          )}
-                          {!hasEnemyRole && (
-                            <span className="inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium bg-gray-500/20 text-gray-600 dark:text-gray-400 border border-gray-500/30">
-                              Unassigned
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    {isNpcLayer && (
-                      <Tooltip content="Number of NPC instances total" side="left">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`${instanceCount} NPC instances total`}
-                          className="h-auto w-auto shrink-0 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                          draggable={false}
-                          onDragStart={(event) => event.preventDefault()}
-                          onMouseDown={(event) => event.stopPropagation()}
-                          onClick={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            setInstancesNpc(actor);
-                            refreshInstances();
-                          }}
-                        >
-                          <Badge
-                            variant="secondary"
-                            className={`h-5 min-w-5 justify-center px-1.5 text-[10px] font-semibold ${
-                              instanceCount === 0 ? 'text-muted-foreground' : ''
-                            }`}
-                          >
-                            {instanceCount}
-                          </Badge>
-                        </Button>
-                      </Tooltip>
-                    )}
-                    {(isNpcLayer || isEnemyLayer) && (
-                      <Tooltip content={missingEnemyRequirements ? `Fill in ${enemyRequiredSummary(enemyIssues)} before placing this enemy. Drag to reorder.` : 'Drag to reorder. Click to arm placement, then click the map.'}>
-                        <div
-                          draggable
-                          onDragStart={(event) => {
-                            // Reorder only: keep this drag away from the row's map-placement drag.
-                            event.stopPropagation();
-                            startReorder(event, index);
-                          }}
-                          onDragEnd={(event) => {
-                            event.stopPropagation();
-                            endReorder();
-                          }}
-                          className={`w-8 h-8 flex items-center justify-center cursor-grab active:cursor-grabbing transition-colors flex-shrink-0 rounded ${armed != null && armed.type !== 'event' && armed.id === actor.id ? 'text-primary ring-1 ring-primary' : 'text-muted-foreground hover:text-foreground'}`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            if (missingEnemyRequirements) return;
-                            entityPlacement.toggle({ id: actor.id, type: (isNpcLayer ? 'npc' : 'enemy') });
-                          }}
-                          data-armed={armed != null && armed.type !== 'event' && armed.id === actor.id ? 'true' : undefined}
-                        >
-                          <GripVertical className="w-5 h-5" />
-                        </div>
-                      </Tooltip>
-                    )}
-                  </div>
+                    </Tooltip>
+                  )}
                 </div>
                 </ElementContextMenu>
                 </ListItemTooltip>
+                {childInstances.length > 0 && (
+                  <div className="ml-4 pl-2 border-l border-dashed border-border flex flex-col gap-0.5">
+                    {childInstances.map((instance) => (
+                      <Tooltip key={`${instance.mapFile}:${instance.x},${instance.y}:${instance.name ?? ''}`} content={presetInstanceDescription(instance)}>
+                        <button
+                          type="button"
+                          className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer text-left min-w-0 w-full"
+                          onClick={() => onEditInstance(instance)}
+                        >
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          {instance.name && <span className="truncate text-foreground/90">{instance.name}</span>}
+                          <span className="truncate">{instance.mapTitle}</span>
+                          {instance.detail && <span className="shrink-0 text-[10px] opacity-70">{instance.detail}</span>}
+                          {instance.objectId != null && (
+                            <span className="shrink-0 text-[10px] opacity-70">Instance {instance.objectId}</span>
+                          )}
+                          <span className="ml-auto font-mono text-[10px] shrink-0">{instance.x}, {instance.y}</span>
+                        </button>
+                      </Tooltip>
+                    ))}
+                  </div>
+                )}
+                </React.Fragment>
               );
             })}
           </div>
         )}
       </div>
     )}
-    <NpcInstancesDialog
-      isOpen={instancesNpc !== null}
-      onClose={() => setInstancesNpc(null)}
-      npcName={instancesNpc?.name || ''}
-      instances={instanceList}
-      loading={instancesLoading}
-    />
   </>
   );
 };

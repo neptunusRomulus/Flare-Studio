@@ -33,6 +33,8 @@ export default function useAssembledSidebar(params: unknown) {
     handleNpcDragEnd: actorsData?.['handleNpcDragEnd'] as any | undefined,
     handleOpenActorDialog: actorsData?.['handleOpenActorDialog'] as any | undefined,
     handleCreateActorShell: actorsData?.['handleCreateActorShell'] as any | undefined,
+    instances: actorsData?.['instances'] as any | undefined,
+    onEditInstance: actorsData?.['onEditInstance'] as any | undefined,
     isRulesLayer: rulesData?.['isRulesLayer'] as boolean | undefined,
     rulesList: rulesData?.['rulesList'] as any | undefined,
     handleAddRule: rulesData?.['handleAddRule'] as any | undefined,

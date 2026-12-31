@@ -100,6 +100,45 @@ export function presetMatchesMapRecord(
   return presetIdentityKey('event', properties.script ?? record.script) === wanted;
 }
 
+/** Canonical identity of the preset a Studio map object places (empty if not this kind). */
+export function presetIdentityOfObject(kind: PresetKind, object: LooseObject): string {
+  if (text(object.type) !== kind) return '';
+  const properties = (object.properties && typeof object.properties === 'object'
+    ? object.properties
+    : {}) as LooseObject;
+  if (kind === 'npc') {
+    return presetIdentityKey('npc', npcFileForActor({
+      name: text(object.name),
+      properties: properties as MapObject['properties'],
+    }));
+  }
+  if (kind === 'enemy') {
+    return presetIdentityKey(
+      'enemy',
+      properties.enemyFilename ?? properties.sourcePath ?? properties.category ?? object.category ?? object.name,
+    );
+  }
+  return presetIdentityKey('event', properties.script ?? object.script);
+}
+
+/** Canonical identity of the preset a parsed Flare text-map section places. */
+export function presetIdentityOfRecord(kind: PresetKind, record: LooseObject): string {
+  const properties = (record.properties && typeof record.properties === 'object'
+    ? record.properties
+    : {}) as LooseObject;
+  if (kind === 'npc') {
+    return presetIdentityKey('npc', properties.filename ?? properties.npcFilename ?? record.filename ?? record.npcFilename);
+  }
+  if (kind === 'enemy') {
+    return presetIdentityKey(
+      'enemy',
+      properties.category ?? properties.enemyFilename ?? properties.sourcePath
+        ?? record.category ?? record.enemyFilename ?? record.sourcePath ?? record.name,
+    );
+  }
+  return presetIdentityKey('event', properties.script ?? record.script);
+}
+
 const SECTION_HEADER = /^\s*\[([^\]]+)\]\s*$/;
 
 type MapSection = { name: string; lines: string[] };

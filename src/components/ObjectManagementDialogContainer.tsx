@@ -8,6 +8,7 @@ import type { ItemSummary } from '@/utils/items';
 type ObjMgmtCtx = {
   showObjectDialog?: boolean;
   objectDialogMode?: 'instance' | 'preset';
+  instanceMapName?: string;
   editingObject?: MapObject | null;
   objectValidationErrors?: string[] | null;
   setEditingObject?: (obj: MapObject | null) => void;
@@ -56,6 +57,7 @@ export default function ObjectManagementDialogContainer({ ctx }: { ctx: unknown 
     <ObjectManagementDialog
       showObjectDialog={!!c.showObjectDialog}
       objectDialogMode={c.objectDialogMode ?? 'instance'}
+      instanceMapName={c.instanceMapName}
       editingObject={c.editingObject ?? null}
       objectValidationErrors={c.objectValidationErrors ?? []}
       setEditingObject={(obj) => (c.setEditingObject ? c.setEditingObject(obj) : undefined)}

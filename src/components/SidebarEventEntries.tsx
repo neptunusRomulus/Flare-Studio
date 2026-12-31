@@ -3,16 +3,21 @@ import React, { useState } from 'react';
 import Tooltip from '@/components/ui/tooltip';
 import { FieldHint } from '@/components/ui/field-hint';
 import { entityPlacement } from '@/components/entityPlacement';
-import { FileText, GripVertical } from 'lucide-react';
+import { FileText, GripVertical, MapPin } from 'lucide-react';
 import ListAddButton from '@/components/ListAddButton';
 import ElementContextMenu from '@/components/ElementContextMenu';
 import ListItemTooltip from '@/components/ListItemTooltip';
 import SidebarDraftCard, { type DraftHeadsUp } from '@/components/SidebarDraftCard';
-import { eventScriptRelPath, type EventScriptEntry } from '@/editor/eventScripts';
+import { eventScriptRelPath, normalizeEventScriptPath, type EventScriptEntry } from '@/editor/eventScripts';
+import { presetInstanceDescription, type PresetInstance } from '@/editor/presetUsage';
 
 type EventEntriesPanelProps = {
   isEventLayer: boolean;
   eventEntries: EventScriptEntry[];
+  /** Every event placement across the project (live + saved), grouped under its script. */
+  instances: PresetInstance[];
+  /** Open an instance's edit window (switching maps when needed). */
+  onEditInstance: (instance: PresetInstance) => void;
   draggingEventId: string | null;
   onEditEvent: (scriptPath: string) => void;
   onDuplicateEvent: (scriptPath: string) => void;
@@ -28,6 +33,8 @@ type EventEntriesPanelProps = {
 const SidebarEventEntries = ({
   isEventLayer,
   eventEntries,
+  instances,
+  onEditInstance,
   draggingEventId,
   onEditEvent,
   onDuplicateEvent,
@@ -42,6 +49,18 @@ const SidebarEventEntries = ({
   const [draftName, setDraftName] = useState<string | null>(null);
   const [draftBusy, setDraftBusy] = useState(false);
   const [draftHeadsUp, setDraftHeadsUp] = useState<DraftHeadsUp | null>(null);
+
+  const instancesByFile = React.useMemo(() => {
+    const byFile = new Map<string, PresetInstance[]>();
+    for (const instance of instances) {
+      if (instance.kind !== 'event') continue;
+      const list = byFile.get(instance.file);
+      if (list) list.push(instance);
+      else byFile.set(instance.file, [instance]);
+    }
+    return byFile;
+  }, [instances]);
+
   const openDraft = () => {
     setDraftName('');
     setDraftHeadsUp(null);
@@ -97,7 +116,7 @@ const SidebarEventEntries = ({
               No events yet. Add one, then drag it onto the map or link it with script=.
             </div>
           ) : (
-            <div className="flex flex-col gap-2 overflow-y-auto pr-1">
+            <div className="flex flex-col gap-0.5 overflow-y-auto pr-1">
               {draftName !== null && (
                 <SidebarDraftCard
                   icon={<FileText className="w-5 h-5 text-muted-foreground" />}
@@ -116,8 +135,11 @@ const SidebarEventEntries = ({
               )}
               {eventEntries.map((event) => {
                 const armedHere = armed?.type === 'event' && armed.script === event.path;
+                const eventKey = normalizeEventScriptPath(event.path);
+                const childInstances = instancesByFile.get(eventKey) ?? [];
                 return (
-                  <ListItemTooltip key={event.path} item={{ id: event.path, name: event.name }}>
+                  <React.Fragment key={event.path}>
+                  <ListItemTooltip item={{ id: event.path, name: event.name }}>
                     <ElementContextMenu
                       elementType="event"
                       onEdit={() => onEditEvent(event.path)}
@@ -128,48 +150,63 @@ const SidebarEventEntries = ({
                         draggable
                         onDragStart={(dragEvent) => onDragStart(dragEvent, event.path)}
                         onDragEnd={onDragEnd}
-                        className={`w-full box-border rounded-md px-2 py-2 hover:bg-background transition-colors cursor-grab active:cursor-grabbing select-none border border-dashed border-gray-400 dark:border-gray-600 flex bg-background/50 ${
+                        className={`group w-full box-border rounded px-1.5 py-1 hover:bg-background transition-colors cursor-grab active:cursor-grabbing select-none flex items-center gap-1.5 text-xs ${
                           draggingEventId === event.path ? 'opacity-50' : ''
                         }`}
                         onClick={() => onEditEvent(event.path)}
                         onMouseMove={(eventElem) => onHover({ x: eventElem.clientX, y: eventElem.clientY })}
                         onMouseLeave={onHoverEnd}
                       >
-                        <div className="flex items-center gap-2 w-full">
-                          <div className="flex-shrink-0 w-10 h-10 rounded border border-dashed border-muted-foreground/40 bg-muted/50 flex items-center justify-center">
-                            <FileText className="w-5 h-5 text-muted-foreground" />
+                        <span className="flex-1 min-w-0 truncate text-foreground">{event.name}</span>
+                        <Tooltip content="Drag to the map, or click then drag an area on the map to place an instance">
+                          <div
+                            draggable
+                            onDragStart={(dragEvent) => {
+                              // Keep the handle drag from also starting the row's drag.
+                              dragEvent.stopPropagation();
+                              onDragStart(dragEvent, event.path);
+                            }}
+                            onDragEnd={(dragEvent) => {
+                              dragEvent.stopPropagation();
+                              onDragEnd();
+                            }}
+                            className={`w-5 h-5 flex items-center justify-center cursor-grab active:cursor-grabbing transition-opacity flex-shrink-0 rounded ${
+                              armedHere
+                                ? 'opacity-100 text-primary ring-1 ring-primary'
+                                : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-muted-foreground hover:text-foreground'
+                            }`}
+                            onClick={(clickEvent) => { clickEvent.stopPropagation(); entityPlacement.toggle({ type: 'event', script: event.path }); }}
+                            data-armed={armedHere ? 'true' : undefined}
+                          >
+                            <GripVertical className="w-3.5 h-3.5" />
                           </div>
-                          <div className="space-y-1 text-sm flex-1 min-w-0">
-                            <div className="font-medium text-foreground truncate">
-                              <span>{event.name}</span>
-                            </div>
-                            <div className="text-[11px] text-muted-foreground">
-                              used in {event.usage} {event.usage === 1 ? 'place' : 'places'}
-                            </div>
-                          </div>
-                          <Tooltip content="Drag to the map, or click then drag an area on the map to place an instance">
-                            <div
-                              draggable
-                              onDragStart={(dragEvent) => {
-                                // Keep the handle drag from also starting the row's drag.
-                                dragEvent.stopPropagation();
-                                onDragStart(dragEvent, event.path);
-                              }}
-                              onDragEnd={(dragEvent) => {
-                                dragEvent.stopPropagation();
-                                onDragEnd();
-                              }}
-                              className={`w-8 h-8 flex items-center justify-center cursor-grab active:cursor-grabbing transition-colors flex-shrink-0 rounded ${armedHere ? 'text-primary ring-1 ring-primary' : 'text-muted-foreground hover:text-foreground'}`}
-                              onClick={(clickEvent) => { clickEvent.stopPropagation(); entityPlacement.toggle({ type: 'event', script: event.path }); }}
-                              data-armed={armedHere ? 'true' : undefined}
-                            >
-                              <GripVertical className="w-5 h-5" />
-                            </div>
-                          </Tooltip>
-                        </div>
+                        </Tooltip>
                       </div>
                     </ElementContextMenu>
                   </ListItemTooltip>
+                  {childInstances.length > 0 && (
+                    <div className="ml-4 pl-2 border-l border-dashed border-border flex flex-col gap-0.5">
+                      {childInstances.map((instance) => (
+                        <Tooltip key={`${instance.mapFile}:${instance.x},${instance.y}:${instance.name ?? ''}`} content={presetInstanceDescription(instance)}>
+                          <button
+                            type="button"
+                            className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer text-left min-w-0 w-full"
+                            onClick={() => onEditInstance(instance)}
+                          >
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            {instance.name && <span className="truncate text-foreground/90">{instance.name}</span>}
+                            <span className="truncate">{instance.mapTitle}</span>
+                            {instance.detail && <span className="shrink-0 text-[10px] opacity-70">{instance.detail}</span>}
+                            {instance.objectId != null && (
+                              <span className="shrink-0 text-[10px] opacity-70">Instance {instance.objectId}</span>
+                            )}
+                            <span className="ml-auto font-mono text-[10px] shrink-0">{instance.x}, {instance.y}</span>
+                          </button>
+                        </Tooltip>
+                      ))}
+                    </div>
+                  )}
+                  </React.Fragment>
                 );
               })}
             </div>

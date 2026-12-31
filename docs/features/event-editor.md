@@ -15,6 +15,9 @@ instance's **Edit preset** button.
 - Left-clicking a placed event opens **Edit instance**, **Clone on this map**, **Clone to ▸ <map>**, and
   **Delete**. Cloning keeps the same script/action preset and instance keys; Clone to writes the target map in
   the background.
+- Each sidebar event row expands to every placement of that script across the project (live map plus saved map
+  files); clicking a placement opens its dialog, switching to that map first when needed, and the dialog header
+  shows a map tag (`mapTag`). Instances come from `src/hooks/usePresetInstances.ts`.
 - **Edit instance** on a placed event opens this full **EventDialog**, never the retired three-field
   Activate/Hotspot/Tooltip editor. `ObjectManagementDialog` ignores event objects, so NPC/enemy placement
   inspection and event editing stay on separate paths. Enforced by

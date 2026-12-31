@@ -1,6 +1,7 @@
 import type React from 'react';
 import type { MapObject, TileLayer } from '../types';
 import type { ItemRole } from '../editor/itemRoles';
+import type { PresetInstance } from '@/editor/presetUsage';
 
 type RulesListItem = { id: string; name: string; startType: string; triggerId: string };
 
@@ -13,6 +14,8 @@ export type ActorsSidebarParams = {
   handleEditObject: (id: number) => void;
   handleEditObjectPreset: (id: number) => void;
   handleEditEnemyTemplate: (id: number) => void;
+  instances?: PresetInstance[];
+  onEditInstance?: (instance: PresetInstance) => void;
   handleDuplicateObject: (id: number) => void;
   handleDeleteObject: (id: number) => void;
   handleReorderActors: (fromIndex: number, toIndex: number) => void;
@@ -59,6 +62,7 @@ export default function useActorsSidebar(params?: Partial<ActorsSidebarParams>) 
   const noopNullableNumberDispatch: React.Dispatch<React.SetStateAction<number | null>> = () => {};
   const noopItemCategoriesDispatch: React.Dispatch<React.SetStateAction<Set<ItemRole>>> = () => {};
   const noopHandleNumber = (_id: number) => {};
+  const noopInstance = (_instance: PresetInstance) => {};
   const noopTwoArgs = (_id: number, _delta: number) => {};
   const noopDrag = (_e: React.DragEvent, _actorId: number) => {};
   const noopNode = () => {};
@@ -76,6 +80,8 @@ export default function useActorsSidebar(params?: Partial<ActorsSidebarParams>) 
     handleEditObject: noopHandleNumber,
     handleEditObjectPreset: noopHandleNumber,
     handleEditEnemyTemplate: noopHandleNumber,
+    instances: [],
+    onEditInstance: noopInstance,
     handleDuplicateObject: noopHandleNumber,
     handleDeleteObject: noopHandleNumber,
     handleReorderActors: noopTwoArgs,
@@ -124,7 +130,9 @@ export default function useActorsSidebar(params?: Partial<ActorsSidebarParams>) 
     handleNpcDragStart: p.handleNpcDragStart,
     handleNpcDragEnd: p.handleNpcDragEnd,
     handleOpenActorDialog: p.handleOpenActorDialog,
-    handleCreateActorShell: p.handleCreateActorShell ?? noopCreateActorShell
+    handleCreateActorShell: p.handleCreateActorShell ?? noopCreateActorShell,
+    instances: p.instances ?? [],
+    onEditInstance: p.onEditInstance ?? noopInstance
   };
 
   const rules = { isRulesLayer: p.isRulesLayer, rulesList: p.rulesList, handleAddRule: p.handleAddRule, handleEditRule: p.handleEditRule };

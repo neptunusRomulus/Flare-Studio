@@ -1,4 +1,5 @@
 import type { MapObject } from '@/types';
+import { titleFromKey } from '@/flare/templateActors';
 
 /** Names Studio used to generate for blank actors (`npc_9_9`, `npc_12`, `enemy_3_4`). */
 const GENERATED_ACTOR_NAME = /^(npc|enemy|event)_(\d+)(?:_(\d+))?$/i;
@@ -36,20 +37,44 @@ export function defaultActorName(
   return `${base} ${suffix}`;
 }
 
+function firstCategory(value: unknown): string {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return String(raw ?? '')
+    .split(/[,\n]/)
+    .map((part) => part.trim())
+    .find(Boolean) ?? '';
+}
+
+/** Enemy placements imported from Flare maps carry a category (antlion, antlion_hatchling) instead of a name. */
+export function enemyCategoryDisplayName(
+  object: Partial<Pick<MapObject, 'category' | 'properties'>>,
+): string {
+  const props = (object.properties || {}) as Record<string, unknown>;
+  const category = firstCategory(props.category) || String(object.category ?? '').trim() || firstCategory(props.categories);
+  return category ? titleFromKey(category) : '';
+}
+
 /**
  * The rail label for an actor. Older maps still carry placeholder names, so
  * render those as "New NPC (9, 9)" / "New NPC #12" without rewriting the file.
+ * Named enemy types (imported Flare maps use `enemy_57` plus a category) show
+ * their category name, e.g. "Antlion", instead of the placeholder.
  */
 export function displayActorName(
-  object: Pick<MapObject, 'name' | 'type' | 'x' | 'y' | 'id'>,
+  object: Pick<MapObject, 'name' | 'type' | 'x' | 'y' | 'id'> &
+    Partial<Pick<MapObject, 'category' | 'properties'>>,
 ): string {
   const name = String(object.name ?? '').trim();
   const kind = actorKind(String(object.type ?? 'npc'));
   const base = ACTOR_LABEL[kind];
+  const generated = name ? GENERATED_ACTOR_NAME.exec(name) : null;
+  if (name && !generated) return name;
+  if (kind === 'enemy') {
+    const categoryName = enemyCategoryDisplayName(object);
+    if (categoryName) return categoryName;
+  }
   if (!name) return `${base} #${object.id}`;
-  const match = GENERATED_ACTOR_NAME.exec(name);
-  if (!match) return name;
-  const hasCoordinates = match[3] !== undefined;
+  const hasCoordinates = generated?.[3] !== undefined;
   const x = Number(object.x);
   const y = Number(object.y);
   if (hasCoordinates && Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0) {

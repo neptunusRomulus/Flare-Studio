@@ -39,6 +39,7 @@ Feature detail for the enemy preset editor and the enemy placement inspector. Ru
 
 ## Preset and placement
 
+- Imported Flare map enemy placements keep their placeholder name (`enemy_57`) but carry a category; the rail label shows the category's title-case name (e.g. `antlion` → Antlion, `antlion_hatchling` → Antlion Hatchling) instead of "New Enemy #57".
 - The rail row opens the shared enemy preset (`src/components/EditEnemyWindow.tsx`); a placed enemy opens the
   instance inspector (`ObjectManagementDialog` instance mode). Saving the inspector writes only map data.
 - The engine definition's `[stats]` keys are loaded into the editor by `src/utils/enemyFileHydrate.ts`; the 32

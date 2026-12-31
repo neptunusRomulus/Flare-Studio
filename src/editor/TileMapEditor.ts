@@ -528,6 +528,7 @@ export class TileMapEditor {
   private selectedObject: MapObject | null = null;
   private nextObjectId: number = 1;
   private selectedObjectId: number | null = null;
+  private hiddenObjectIds = new Set<number>();
   private isDraggingActor: boolean = false;
   private draggingActorId: number | null = null;
   private actorDragOrigin: { x: number; y: number } | null = null;
@@ -2187,9 +2188,21 @@ export class TileMapEditor {
     return this.tileLayers.find(layer => layer.type === type) || null;
   }
 
+  /** Sets which enemy instances are hidden from the grid without touching map data. */
+  public setHiddenObjectIds(ids: Iterable<number>): void {
+    this.hiddenObjectIds = new Set(ids);
+    this.bumpContentVersion();
+    this.scheduleDraw();
+  }
+
+  public isObjectHidden(object: MapObject): boolean {
+    return this.getActorLayerType(object) === 'enemy' && this.hiddenObjectIds.has(object.id);
+  }
+
   private actorUsesPlaceholder(object: MapObject): boolean {
     const actorLayerType = this.getActorLayerType(object);
     if (!actorLayerType) return false;
+    if (this.isObjectHidden(object)) return false;
     // Don't show placeholder for unplaced actors (x < 0 or y < 0)
     if (object.x < 0 || object.y < 0) return false;
     const layer = this.getActorLayerByType(actorLayerType);

@@ -4,7 +4,7 @@ import NpcAssetThumb from '@/components/NpcAssetThumb';
 import { npcListThumbPath, resolveNpcPreviewPaths } from '@/flare/npcPreviewPaths';
 import Tooltip from '@/components/ui/tooltip';
 import { entityPlacement } from '@/components/entityPlacement';
-import { AlertTriangle, GripVertical, MapPin, Skull, User } from 'lucide-react';
+import { AlertTriangle, Eye, EyeOff, GripVertical, MapPin, Skull, User } from 'lucide-react';
 import ListAddButton from '@/components/ListAddButton';
 import type { MapObject } from '@/types';
 import { propertyRecord, propertyText } from '@/editor/propertyText';
@@ -17,7 +17,7 @@ import ElementContextMenu from '@/components/ElementContextMenu';
 import ListItemTooltip from '@/components/ListItemTooltip';
 import useListReorder from '@/hooks/useListReorder';
 import SidebarDraftCard from '@/components/SidebarDraftCard';
-import { presetInstanceDescription, type PresetInstance } from '@/editor/presetUsage';
+import { LIVE_MAP_FILE, presetInstanceDescription, type PresetInstance } from '@/editor/presetUsage';
 import { enemyRequiredIssues, enemyRequiredMessage, enemyRequiredSummary, type EnemyRequirementIssue } from '@/editor/enemyReadiness';
 import { loadEnemyDefinitionFiles, propertiesFromEnemyFile, resolveEnemyDefinitionText } from '@/utils/enemyFileHydrate';
 
@@ -31,6 +31,12 @@ type ActorEntriesPanelProps = {
   instances: PresetInstance[];
   /** Open an instance's edit window (switching maps when needed). */
   onEditInstance: (instance: PresetInstance) => void;
+  /** Live map enemy instance ids hidden from the grid. */
+  hiddenInstanceIds?: Set<number>;
+  /** Hide or show a live enemy instance on the grid. */
+  onToggleInstanceVisibility?: (instance: PresetInstance) => void;
+  /** Center the camera on an instance (opening its map when needed). */
+  onFocusInstance?: (instance: PresetInstance) => void;
   draggingNpcId: number | null;
   onEditObjectPreset: (actorId: number) => void;
   onEditEnemyTemplate: (actorId: number) => void;
@@ -76,6 +82,9 @@ const SidebarActorEntries = ({
   actorEntries,
   instances,
   onEditInstance,
+  hiddenInstanceIds,
+  onToggleInstanceVisibility,
+  onFocusInstance,
   draggingNpcId,
   onEditObjectPreset,
   onEditEnemyTemplate,
@@ -343,24 +352,55 @@ const SidebarActorEntries = ({
                 </ListItemTooltip>
                 {childInstances.length > 0 && (
                   <div className="ml-4 pl-2 border-l border-dashed border-border flex flex-col gap-0.5">
-                    {childInstances.map((instance) => (
-                      <Tooltip key={`${instance.mapFile}:${instance.x},${instance.y}:${instance.name ?? ''}`} content={presetInstanceDescription(instance)}>
-                        <button
-                          type="button"
-                          className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer text-left min-w-0 w-full"
-                          onClick={() => onEditInstance(instance)}
-                        >
-                          <MapPin className="w-3 h-3 shrink-0" />
-                          {instance.name && <span className="truncate text-foreground/90">{instance.name}</span>}
-                          <span className="truncate">{instance.mapTitle}</span>
-                          {instance.detail && <span className="shrink-0 text-[10px] opacity-70">{instance.detail}</span>}
-                          {instance.objectId != null && (
-                            <span className="shrink-0 text-[10px] opacity-70">Instance {instance.objectId}</span>
-                          )}
-                          <span className="ml-auto font-mono text-[10px] shrink-0">{instance.x}, {instance.y}</span>
-                        </button>
-                      </Tooltip>
-                    ))}
+                    {childInstances.map((instance) => {
+                      const isLiveEnemy = instance.kind === 'enemy' && instance.mapFile === LIVE_MAP_FILE && instance.objectId != null;
+                      const isHidden = isLiveEnemy && hiddenInstanceIds?.has(instance.objectId as number);
+                      return (
+                        <Tooltip key={`${instance.mapFile}:${instance.x},${instance.y}:${instance.name ?? ''}`} content={presetInstanceDescription(instance)}>
+                          <div className="flex items-center gap-0.5 rounded px-1 py-0.5 text-[11px] text-muted-foreground hover:bg-background min-w-0 w-full">
+                            {isLiveEnemy && (
+                              <button
+                                type="button"
+                                className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+                                title={isHidden ? 'Show enemy' : 'Hide enemy'}
+                                aria-label={isHidden ? 'Show enemy' : 'Hide enemy'}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  onToggleInstanceVisibility?.(instance);
+                                }}
+                              >
+                                {isHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+                              title="Focus on map"
+                              aria-label="Focus on map"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onFocusInstance?.(instance);
+                              }}
+                            >
+                              <MapPin className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              className="truncate rounded px-0.5 text-left text-foreground/90 hover:text-foreground cursor-pointer min-w-0"
+                              onClick={() => onEditInstance(instance)}
+                            >
+                              {instance.name || instance.mapTitle}
+                            </button>
+                            {instance.name && <span className="truncate">{instance.mapTitle}</span>}
+                            {instance.detail && <span className="shrink-0 text-[10px] opacity-70">{instance.detail}</span>}
+                            {instance.objectId != null && (
+                              <span className="shrink-0 text-[10px] opacity-70">Instance {instance.objectId}</span>
+                            )}
+                            <span className="ml-auto font-mono text-[10px] shrink-0">{instance.x}, {instance.y}</span>
+                          </div>
+                        </Tooltip>
+                      );
+                    })}
                   </div>
                 )}
                 </React.Fragment>

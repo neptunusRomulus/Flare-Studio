@@ -296,7 +296,7 @@ export function presetInstanceIdentityOfRecord(kind: PresetKind, record: Record<
   return presetIdentityOfRecord(kind, record);
 }
 
-const LIVE_MAP_FILE = '__current_map__';
+export const LIVE_MAP_FILE = '__current_map__';
 
 /** Every placement of any preset on the live (current) map. */
 export function collectLivePresetInstances(

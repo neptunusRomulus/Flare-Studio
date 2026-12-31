@@ -13,6 +13,12 @@ type Props = {
   instances: PresetInstance[];
   /** Open an instance's edit window (switching maps when needed). */
   onEditInstance: (instance: PresetInstance) => void;
+  /** Live map enemy instance ids hidden from the grid. */
+  hiddenInstanceIds?: Set<number>;
+  /** Hide or show a live enemy instance on the grid. */
+  onToggleInstanceVisibility?: (instance: PresetInstance) => void;
+  /** Center the camera on an instance (opening its map when needed). */
+  onFocusInstance?: (instance: PresetInstance) => void;
   draggingNpcId: number | null;
   handleEditObjectPreset: (id: number) => void;
   handleEditEnemyTemplate: (id: number) => void;
@@ -34,6 +40,9 @@ const SidebarActorArea: React.FC<Props> = ({
   instanceObjects,
   instances,
   onEditInstance,
+  hiddenInstanceIds,
+  onToggleInstanceVisibility,
+  onFocusInstance,
   draggingNpcId,
   handleEditObjectPreset,
   handleEditEnemyTemplate,
@@ -55,6 +64,9 @@ const SidebarActorArea: React.FC<Props> = ({
       instanceObjects={instanceObjects}
       instances={instances}
       onEditInstance={onEditInstance}
+      hiddenInstanceIds={hiddenInstanceIds}
+      onToggleInstanceVisibility={onToggleInstanceVisibility}
+      onFocusInstance={onFocusInstance}
       draggingNpcId={draggingNpcId}
       onEditObjectPreset={handleEditObjectPreset}
       onEditEnemyTemplate={handleEditEnemyTemplate}

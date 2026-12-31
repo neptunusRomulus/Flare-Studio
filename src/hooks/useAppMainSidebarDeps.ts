@@ -39,6 +39,9 @@ export type AppMainSidebarDepsInput = {
   objectEditing: ObjectEditing;
   presetInstances: PresetInstance[];
   onEditInstance: (instance: PresetInstance) => void;
+  hiddenInstanceIds?: Set<number>;
+  onToggleInstanceVisibility?: (instance: PresetInstance) => void;
+  onFocusInstance?: (instance: PresetInstance) => void;
   handleDuplicateObject: (objectId: number) => void;
   handleDeleteObject: (objectId: number) => void;
   handleReorderActors: (fromIndex: number, toIndex: number) => void;
@@ -103,6 +106,9 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
     objectEditing,
     presetInstances,
     onEditInstance,
+    hiddenInstanceIds,
+    onToggleInstanceVisibility,
+    onFocusInstance,
     handleDuplicateObject,
     handleDeleteObject,
     handleReorderActors,
@@ -228,6 +234,9 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
         handleCreateActorShell: objectEditing.handleCreateActorShell,
         instances: presetInstances.filter((instance) => instance.kind === 'npc' || instance.kind === 'enemy'),
         onEditInstance,
+        hiddenInstanceIds,
+        onToggleInstanceVisibility,
+        onFocusInstance,
       },
       events: {
         isEventLayer: activeLayer?.type === 'event',
@@ -418,6 +427,9 @@ export default function useAppMainSidebarDeps(args: AppMainSidebarDepsInput) {
     objectEditing,
     presetInstances,
     onEditInstance,
+    hiddenInstanceIds,
+    onToggleInstanceVisibility,
+    onFocusInstance,
     handleOpenItemEdit,
     handleOpenItemDialog,
     handleOpenQuestDialog,

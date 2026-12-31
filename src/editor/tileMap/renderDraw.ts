@@ -11,6 +11,7 @@ export interface RenderDrawHost {
   activeHotspotPreview: { x: number; y: number; width: number; height: number } | null;
   activeStamp: import('@/types').Stamp | null;
   actorUsesPlaceholder(object: MapObject): boolean;
+  isObjectHidden?(object: MapObject): boolean;
   assetRecords: Map<string, AssetRecord>;
   ctx: CanvasRenderingContext2D;
   detectedTileData: Map<number, { sourceX: number; sourceY: number; width: number; height: number; originX?: number; originY?: number; }>;
@@ -1892,6 +1893,7 @@ host.ctx.imageSmoothingEnabled = false;
 
       const actorLayer = host.tileLayers.find(l => l.type === object.type);
       if (actorLayer && !actorLayer.visible) continue;
+      if (host.isObjectHidden?.(object)) continue;
 
       drawMinimapMarker(
         cellX,

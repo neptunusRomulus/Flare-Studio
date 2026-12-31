@@ -16,6 +16,9 @@ export type ActorsSidebarParams = {
   handleEditEnemyTemplate: (id: number) => void;
   instances?: PresetInstance[];
   onEditInstance?: (instance: PresetInstance) => void;
+  hiddenInstanceIds?: Set<number>;
+  onToggleInstanceVisibility?: (instance: PresetInstance) => void;
+  onFocusInstance?: (instance: PresetInstance) => void;
   handleDuplicateObject: (id: number) => void;
   handleDeleteObject: (id: number) => void;
   handleReorderActors: (fromIndex: number, toIndex: number) => void;
@@ -82,6 +85,9 @@ export default function useActorsSidebar(params?: Partial<ActorsSidebarParams>) 
     handleEditEnemyTemplate: noopHandleNumber,
     instances: [],
     onEditInstance: noopInstance,
+    hiddenInstanceIds: new Set<number>(),
+    onToggleInstanceVisibility: noopInstance,
+    onFocusInstance: noopInstance,
     handleDuplicateObject: noopHandleNumber,
     handleDeleteObject: noopHandleNumber,
     handleReorderActors: noopTwoArgs,
@@ -132,7 +138,10 @@ export default function useActorsSidebar(params?: Partial<ActorsSidebarParams>) 
     handleOpenActorDialog: p.handleOpenActorDialog,
     handleCreateActorShell: p.handleCreateActorShell ?? noopCreateActorShell,
     instances: p.instances ?? [],
-    onEditInstance: p.onEditInstance ?? noopInstance
+    onEditInstance: p.onEditInstance ?? noopInstance,
+    hiddenInstanceIds: p.hiddenInstanceIds ?? new Set<number>(),
+    onToggleInstanceVisibility: p.onToggleInstanceVisibility ?? noopInstance,
+    onFocusInstance: p.onFocusInstance ?? noopInstance
   };
 
   const rules = { isRulesLayer: p.isRulesLayer, rulesList: p.rulesList, handleAddRule: p.handleAddRule, handleEditRule: p.handleEditRule };

@@ -24,7 +24,7 @@ import { useSaveHealth } from '@/context/SaveHealthContext';
 import type { ScriptUsageLiveMap } from '@/editor/eventScripts';
 import { normalizeEventScriptPath } from '@/editor/eventScripts';
 import { presetPathForObject } from '@/editor/presetRegistry';
-import { presetInstanceIdentityOfObject, type PresetInstance } from '@/editor/presetUsage';
+import { LIVE_MAP_FILE, presetInstanceIdentityOfObject, type PresetInstance } from '@/editor/presetUsage';
 import { usePresetDeletion } from './usePresetDeletion';
 import { npcFilePath } from '@/utils/npcFileHydrate';
 import { enemyFilePath } from '@/utils/enemyFileHydrate';
@@ -638,15 +638,90 @@ export default function useAppMainBuilder() {
     objects: appState.mapObjects,
   });
 
+  const currentMapKey = String(mapConfig.mapName || '').trim();
+  const [hiddenEnemyIdsByMap, setHiddenEnemyIdsByMap] = useState<Record<string, number[]>>({});
+  const hiddenEnemyIds = useMemo(
+    () => new Set(hiddenEnemyIdsByMap[currentMapKey] ?? []),
+    [hiddenEnemyIdsByMap, currentMapKey],
+  );
+  const pendingFocusRef = useRef<{ mapName: string; x: number; y: number } | null>(null);
+
+  // Hiding an instance is an editor view state only; it never changes map data.
+  useEffect(() => {
+    const ed = editor as unknown as { setHiddenObjectIds?: (ids: number[]) => void } | null;
+    ed?.setHiddenObjectIds?.([...hiddenEnemyIds]);
+  }, [editor, hiddenEnemyIds]);
+
+  // Hidden instance ids belong to the current project's maps.
+  useEffect(() => {
+    setHiddenEnemyIdsByMap({});
+  }, [currentProjectPath]);
+
+  // Focus the camera once the target map (including a freshly switched tab) is live.
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending || !editor || typeof editor.panToTile !== 'function') return;
+    if (!currentMapKey) return;
+    if (slugFileName(currentMapKey).toLowerCase() !== slugFileName(pending.mapName).toLowerCase()) return;
+    pendingFocusRef.current = null;
+    editor.panToTile(pending.x, pending.y);
+  }, [editor, currentMapKey]);
+
+  const handleToggleInstanceVisibility = useCallback((instance: PresetInstance) => {
+    if (instance.kind !== 'enemy' || instance.mapFile !== LIVE_MAP_FILE || instance.objectId == null) return;
+    const mapKey = String(mapConfig.mapName || '').trim();
+    if (!mapKey) return;
+    const objectId = instance.objectId;
+    setHiddenEnemyIdsByMap((prev) => {
+      const next = new Set(prev[mapKey] ?? []);
+      if (next.has(objectId)) next.delete(objectId);
+      else next.add(objectId);
+      return { ...prev, [mapKey]: [...next] };
+    });
+  }, [mapConfig.mapName]);
+
+  const handleFocusInstance = useCallback(async (instance: PresetInstance) => {
+    const x = Math.trunc(Number(instance.x) || 0);
+    const y = Math.trunc(Number(instance.y) || 0);
+    if (instance.mapFile === LIVE_MAP_FILE) {
+      if (typeof editor?.panToTile === 'function') editor.panToTile(x, y);
+      return;
+    }
+    const mapName = String(instance.mapFile || '')
+      .replace(/\\/g, '/')
+      .split('/')
+      .pop()!
+      .replace(/\.(json|txt)$/i, '');
+    if (!mapName || !currentProjectPath) return;
+    pendingFocusRef.current = { mapName, x, y };
+    const opened = await openOrCreateMapTab(mapName, currentProjectPath);
+    if (!opened) pendingFocusRef.current = null;
+  }, [editor, openOrCreateMapTab, currentProjectPath]);
+
   const handleEditInstance = useCallback(async (instance: PresetInstance) => {
     const openEditor = (objectId: number) => {
       if (instance.kind === 'event') handleEditEvent(objectId);
       else objectEditing.handleEditObject(objectId);
     };
+    const findMatchingObject = (objects: MapObject[]) => {
+      const matches = objects.filter(
+        (obj) => obj.type === instance.kind
+          && presetInstanceIdentityOfObject(instance.kind, obj as unknown as Record<string, unknown>) === instance.file,
+      );
+      return matches.find(
+        (obj) => Math.trunc(Number(obj.x) || 0) === instance.x && Math.trunc(Number(obj.y) || 0) === instance.y,
+      ) ?? matches[0];
+    };
 
     // Live placement on the current map: edit directly.
-    if (instance.objectId != null) {
-      openEditor(instance.objectId);
+    if (instance.mapFile === LIVE_MAP_FILE) {
+      if (instance.objectId != null) {
+        openEditor(instance.objectId);
+        return;
+      }
+      const objects = typeof editor?.getMapObjects === 'function' ? editor.getMapObjects() : [];
+      const match = findMatchingObject(objects);
+      if (match) openEditor(match.id);
       return;
     }
 
@@ -660,13 +735,7 @@ export default function useAppMainBuilder() {
     await openOrCreateMapTab(mapName, currentProjectPath);
 
     const objects = typeof editor?.getMapObjects === 'function' ? editor.getMapObjects() : [];
-    const matches = objects.filter(
-      (obj) => obj.type === instance.kind
-        && presetInstanceIdentityOfObject(instance.kind, obj as unknown as Record<string, unknown>) === instance.file,
-    );
-    const match = matches.find(
-      (obj) => Math.trunc(Number(obj.x) || 0) === instance.x && Math.trunc(Number(obj.y) || 0) === instance.y,
-    ) ?? matches[0];
+    const match = findMatchingObject(objects);
     if (match) openEditor(match.id);
   }, [objectEditing, handleEditEvent, openOrCreateMapTab, currentProjectPath, editor]);
 
@@ -885,6 +954,9 @@ export default function useAppMainBuilder() {
     objectEditing,
     presetInstances: presetInstances.instances,
     onEditInstance: handleEditInstance,
+    hiddenInstanceIds: hiddenEnemyIds,
+    onToggleInstanceVisibility: handleToggleInstanceVisibility,
+    onFocusInstance: handleFocusInstance,
     handleDuplicateObject,
     handleDeleteObject: handleDeletePresetForObject,
     handleReorderActors,

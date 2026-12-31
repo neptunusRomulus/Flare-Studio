@@ -29,7 +29,10 @@ instance's **Edit preset** button.
   its X/Y and optional spawn ID, random-map links list `maps/random/lists`, and script/book/cutscene/procgen
   cards search their project files while still allowing free text.
 - Add engine keys the form has no field for, through the searchable extra-property palette.
-- Pick a `script=` target from the same suggestion list books and NPC dialogue use.
+- Pick a `script=` target from the same suggestion list books and NPC dialogue use. Script targets are shown
+  as events, not engine paths: the step card is labeled **Calls event**, shows the human event name
+  (`Check Resources`), and the picker and datalist suggestions use event names too (search still matches the
+  path). The stored path is revealed while a field is focused so free-text edits still work.
 - Create a beginner **Random dungeon** from an event: Studio writes the host map, its hidden openings map and
   the rules file, links the event to the host, and lets the user draw entrance, normal and exit rooms.
 
@@ -69,6 +72,10 @@ Written before the split below, one line per provable outcome; each is true toda
   ignores that map's saved copy. Enforced by `src/editor/eventScripts.test.ts`.
 - [x] The event-script window is titled with the human event name (`Open Gate` for `scripts/open_gate.txt`),
   not its path. Enforced by `src/components/EventDialog.test.tsx` and `src/editor/eventScripts.test.ts`.
+- [x] A script reference in a step card reads as an event, not a path: the card is labeled **Calls event**,
+  the card value shows the human event name, and the picker lists events (searching by path still works).
+  Focusing a script field shows the stored path for free-text edits. Enforced by
+  `src/components/events/EventComponentsEditor.test.tsx`.
 - [x] The Events rail creates a script from the same inline name-first card as NPCs and enemies, and refuses a
   duplicate instead of overwriting the existing file. Enforced by `tests/e2e/event-creation-edit.spec.ts` and
   `tests/e2e/event-placement.spec.ts`.

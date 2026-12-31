@@ -20,7 +20,7 @@ import {
 } from '@/editor/eventComponentValues';
 import { STORY_FLAG_LIST_ID } from '@/editor/powers/storyFlags';
 import { PROCGEN_RULES_LIST_ID } from '@/editor/procgenRules';
-import type { EventScriptComponent } from '@/editor/eventScripts';
+import { eventScriptDisplayName, type EventScriptComponent } from '@/editor/eventScripts';
 
 type Props = {
   components: EventScriptComponent[];
@@ -41,7 +41,7 @@ const isOn = (value: string) => /^(true|1)$/i.test(String(value || '').trim());
 const stemOf = (path: string) => (String(path || '').replace(/\\/g, '/').split('/').pop() || '').replace(/\.[^.]+$/, '');
 
 const searchLabelFor = (entry: EventComponentCatalogEntry) => {
-  if (entry.list === 'script') return 'scripts';
+  if (entry.list === 'script') return 'events';
   if (entry.list === 'book') return 'books';
   if (entry.list === 'cutscene') return 'cutscenes';
   if (entry.list === 'procgen') return 'procgen files';
@@ -165,13 +165,18 @@ function FileValueField({
   options,
   index,
   onChange,
+  format,
 }: {
   entry: EventComponentCatalogEntry;
   value: string;
   options: EventChoiceOption[];
   index: number;
   onChange: (_value: string) => void;
+  /** Human label shown when the field is not focused; focusing exposes the stored value. */
+  format?: (_value: string) => string;
 }) {
+  const [focused, setFocused] = useState(false);
+  const shown = focused || !format ? value : value ? format(value) : '';
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1">
       <Input
@@ -179,7 +184,9 @@ function FileValueField({
         width="full"
         className="h-7 min-w-0 flex-1 text-xs"
         placeholder={entry.placeholder}
-        value={value}
+        value={shown}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onChange={(event) => onChange(event.target.value)}
       />
       {options.length ? (
@@ -226,7 +233,12 @@ export default function EventComponentsEditor({
 
   const mapChoices = useMemo(() => mapOptionsFromProject(maps || []), [maps]);
   const randomListChoices = useMemo(() => fileOptions(randomMapLists || []), [randomMapLists]);
-  const scriptChoices = useMemo(() => fileOptions(scripts || []), [scripts]);
+  const scriptChoices = useMemo(
+    () => [...new Set((scripts || []).map((path) => String(path).replace(/\\/g, '/')))].filter(Boolean)
+      .map((path) => ({ value: path, label: eventScriptDisplayName(path) }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+    [scripts],
+  );
   const bookChoices = useMemo(
     () => [{ value: 'close', label: 'Close the book', hint: 'close' }, ...fileOptions(books || [])],
     [books],
@@ -327,6 +339,7 @@ export default function EventComponentsEditor({
                     value={row.value}
                     options={fileChoices}
                     index={index}
+                    format={entry.list === 'script' ? eventScriptDisplayName : undefined}
                     onChange={(value) => update(index, { value })}
                   />
                 ) : (

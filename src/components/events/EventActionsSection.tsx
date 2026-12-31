@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { HintLabel } from '@/components/ui/field-hint';
 import { EVENT_SCRIPT_LIST_ID } from '@/hooks/useEventScripts';
-import { normalizeEventScriptPath } from '@/editor/eventScripts';
+import { eventScriptDisplayName, normalizeEventScriptPath } from '@/editor/eventScripts';
 
 type Props = {
   script: string;
@@ -12,7 +13,9 @@ type Props = {
 
 /** The event's action file: path field plus the "Edit actions" shortcut. */
 export default function EventActionsSection({ script, onScriptChange, onEditScript }: Props) {
+  const [focused, setFocused] = useState(false);
   const editable = normalizeEventScriptPath(script);
+  const shown = focused ? script : script ? eventScriptDisplayName(script) : '';
   return (
     <div className="space-y-2 px-1">
       <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Actions</div>
@@ -24,7 +27,9 @@ export default function EventActionsSection({ script, onScriptChange, onEditScri
           aria-label="Event actions"
           list={EVENT_SCRIPT_LIST_ID}
           placeholder="Choose event actions"
-          value={script}
+          value={shown}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onChange={(event) => onScriptChange(event.target.value)}
         />
         {editable ? (

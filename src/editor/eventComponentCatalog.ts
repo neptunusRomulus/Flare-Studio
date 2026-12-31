@@ -470,12 +470,12 @@ export const EVENT_COMPONENT_CATALOG: EventComponentCatalogEntry[] = [
   },
   {
     key: 'script',
-    label: 'Runs a script',
-    description: 'Script file to run.',
+    label: 'Calls event',
+    description: 'Runs another event.',
     group: 'Presentation',
     list: 'script',
-    placeholder: 'scripts/door.txt',
-    synonyms: ['script', 'event', 'run'],
+    placeholder: 'Choose an event',
+    synonyms: ['script', 'event', 'call', 'run'],
   },
 
   // Flow

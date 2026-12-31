@@ -87,7 +87,8 @@ implementation detail. Verify against `src/` before trusting a line here — the
   sprites and object instances, depth-sorted at build time), and the flat ground layers above it. When the map is
   zoomed far out it blits those bitmaps with the pan offset — a few `drawImage` calls instead of a draw per cell —
   while actors, events, the hero, hover/selection/previews and event badges stay on the live pass so editing stays
-  interactive. While zooming it scales the previous bitmaps (soft) and re-renders once the interaction is idle
+  interactive. Those live markers composite above object tiles at every zoom level so zooming in never hides an actor
+  behind an object. While zooming it scales the previous bitmaps (soft) and re-renders once the interaction is idle
   (~120 ms via `TileMapEditor.markInteractionActive`). The cache is used whenever the current zoom is within
   `GROUND_CACHE_BLUR_LIMIT` (4) times the zoom at which the whole map fits under `GROUND_CACHE_MAX_DIMENSION`
   (4096 px); when the map does not fit crisp, the cache is rendered at that capped zoom (`computeCoarseCacheZoom`)

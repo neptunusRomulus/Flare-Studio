@@ -96,16 +96,41 @@ export function firstStanceFrame(
   return null;
 }
 
-/** `image=` path of an animation file, relative to the mod root. */
+/**
+ * `image=` path of an animation file, relative to the mod root. Multi-part
+ * animations (`image=path,part` + a part id on each frame) use the stance
+ * frame's part image, falling back to the first image.
+ */
 export function animationImagePath(text: string): string | null {
+  const images: Array<{ path: string; part: string }> = [];
+  let section = '';
+  let stancePart: string | null = null;
   for (const raw of String(text || '').split(/\r?\n/)) {
     const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const heading = line.match(/^\[([^\]]+)\]$/);
+    if (heading) {
+      section = heading[1].trim().toLowerCase();
+      continue;
+    }
     if (/^image\s*=/.test(line)) {
       const value = line.slice(line.indexOf('=') + 1).trim();
-      if (value) return value.replace(/\\/g, '/');
+      const comma = value.indexOf(',');
+      const path = (comma >= 0 ? value.slice(0, comma) : value).trim().replace(/\\/g, '/');
+      const part = comma >= 0 ? value.slice(comma + 1).trim() : '';
+      if (path) images.push({ path, part });
+    } else if (section === 'stance' && line.startsWith('frame=')) {
+      const parts = line.slice(6).split(',').map((part) => part.trim());
+      if (!stancePart && parts.length >= 9 && parts[8]) stancePart = parts[8];
     }
   }
-  return null;
+  if (images.length === 0) return null;
+  if (stancePart) {
+    const match = images.find((image) => image.part && image.part.toLowerCase() === stancePart!.toLowerCase());
+    if (match) return match.path;
+  }
+  const stanceImage = images.find((image) => image.part.toLowerCase() === 'stance');
+  return (stanceImage ?? images[0]).path;
 }
 
 /** Layer types in draw order for a direction, from engine/hero_layers.txt. */
@@ -193,6 +218,70 @@ export interface ActorSpriteApi<TImage> {
   listTemplateActors: (flarePath: string) => Promise<TemplateActorListing | null>;
   getFlarePath: () => string | null;
   listProjectAssetRoots?: (projectPath: string, flarePath?: string | null) => Promise<string[]>;
+  readDir?: (dir: string) => Promise<Array<{ name: string; isDirectory?: boolean }> | null>;
+}
+
+/** One enemies/*.txt definition as the engine's category picker sees it. */
+interface EnemyDefinitionEntry {
+  path: string;
+  categories: string[];
+  level: number | null;
+  look: string | null;
+}
+
+/** A parsed NPC/enemy definition, with its INCLUDE chain already merged in. */
+interface ActorDefinition {
+  look: string | null;
+  categories: string[];
+  level: number | null;
+  includes: string[];
+}
+
+function parseActorDefinition(text: string): ActorDefinition {
+  let animations: string | null = null;
+  let tilesetPath: string | null = null;
+  let gfx: string | null = null;
+  let categories: string[] = [];
+  let level: number | null = null;
+  const includes: string[] = [];
+  let section = '';
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const heading = line.match(/^\[([^\]]+)\]$/);
+    if (heading) { section = heading[1].trim().toLowerCase(); continue; }
+    if (section) continue;
+    const inc = line.match(/^INCLUDE\s+(.+)$/i);
+    if (inc) {
+      const path = inc[1].trim().replace(/\\/g, '/');
+      if (path) includes.push(path);
+      continue;
+    }
+    const eq = line.indexOf('=');
+    if (eq < 0) continue;
+    const key = line.slice(0, eq).trim().toLowerCase();
+    const value = line.slice(eq + 1).trim();
+    if (!value) continue;
+    if (key === 'animations') animations = value;
+    else if (key === 'tilesetpath') tilesetPath = value;
+    else if (key === 'gfx') gfx = value;
+    else if (key === 'categories') categories = value.split(',').map((c) => c.trim()).filter(Boolean);
+    else if (key === 'level') {
+      const n = parseInt(value.split(',')[0].trim(), 10);
+      if (Number.isFinite(n)) level = n;
+    }
+  }
+  return { look: animations ?? tilesetPath ?? gfx, categories, level, includes };
+}
+
+function definitionKey(kind: 'npc' | 'enemy', object: MapObject, lookPath: string | null): string {
+  if (lookPath) return lookPath;
+  const properties = (object.properties || {}) as Record<string, unknown>;
+  if (kind === 'npc') {
+    return `def:${firstString(properties.npcFilename) ?? firstString(properties.filename) ?? firstString(properties.sourcePath) ?? ''}`;
+  }
+  const level = firstString(properties.map_level) ?? firstString(properties.level) ?? (typeof object.level === 'number' ? String(object.level) : '');
+  return `def:${firstString(properties.enemyFilename) ?? firstString(properties.sourcePath) ?? ''}|${firstString(properties.category) ?? firstString(object.category) ?? ''}|${level}`;
 }
 
 type LoadedSprite<TImage> = { layers: SpriteLayers<TImage> | null };
@@ -219,6 +308,9 @@ export class ActorSpriteLoader<TImage> {
   private listing: Promise<TemplateActorListing | null> | null = null;
   private listingPath: string | null | undefined;
   private readonly assetRoots = new Map<string, Promise<string[]>>();
+  private readonly definitions = new Map<string, ActorDefinition | null>();
+  private readonly expandedTexts = new Map<string, string | null>();
+  private readonly enemyIndexes = new Map<string, Promise<EnemyDefinitionEntry[]>>();
 
   constructor(api: ActorSpriteApi<TImage>) {
     this.api = api;
@@ -232,6 +324,9 @@ export class ActorSpriteLoader<TImage> {
     this.listing = null;
     this.listingPath = undefined;
     this.assetRoots.clear();
+    this.definitions.clear();
+    this.expandedTexts.clear();
+    this.enemyIndexes.clear();
   }
 
   /** Project + dependency mod roots, fetched once per project/flare path. */
@@ -257,12 +352,12 @@ export class ActorSpriteLoader<TImage> {
   ): SpriteLayers<TImage> | null {
     const lookPath = actorLookPath(object);
     const direction = actorDirection(kind, object);
-    const key = `${kind}|${lookPath ?? ''}|${direction}|${projectPath ?? ''}|${this.api.getFlarePath() ?? ''}`;
+    const key = `${kind}|${definitionKey(kind, object, lookPath)}|${direction}|${projectPath ?? ''}|${this.api.getFlarePath() ?? ''}`;
     const cached = this.results.get(key);
     if (cached) return cached.layers;
     if (this.pending.has(key)) return null;
     this.pending.add(key);
-    void this.loadActor(kind, lookPath, projectPath, direction)
+    void this.loadActor(kind, lookPath, projectPath, direction, object)
       .then((layers) => {
         this.results.set(key, { layers });
         if (layers) onLoaded();
@@ -342,6 +437,41 @@ export class ActorSpriteLoader<TImage> {
     return null;
   }
 
+  /** A text asset with every INCLUDE line replaced by its target (Flare's wrapper animations). */
+  private async readExpanded(
+    relPath: string,
+    roots: Array<string | null>,
+    stack: Set<string> = new Set(),
+  ): Promise<string | null> {
+    const clean = relPath.replace(/\\/g, '/');
+    const key = `${clean}|${roots.join('|')}`;
+    if (this.expandedTexts.has(key)) return this.expandedTexts.get(key) ?? null;
+    if (stack.has(key)) return null;
+    stack.add(key);
+    const read = await this.readWithRoot(clean, roots);
+    if (!read) {
+      stack.delete(key);
+      this.expandedTexts.set(key, null);
+      return null;
+    }
+    const lines: string[] = [];
+    for (const raw of read.text.split(/\r?\n/)) {
+      const include = raw.trim().match(/^INCLUDE\s+(.+)$/i);
+      if (!include) {
+        lines.push(raw);
+        continue;
+      }
+      const childPath = include[1].trim().replace(/\\/g, '/');
+      if (!childPath) continue;
+      const child = await this.readExpanded(childPath, roots, stack);
+      if (child != null) lines.push(child);
+    }
+    stack.delete(key);
+    const merged = lines.join('\n');
+    this.expandedTexts.set(key, merged);
+    return merged;
+  }
+
   private async animationFrames(
     relPath: string,
     roots: Array<string | null>,
@@ -349,14 +479,131 @@ export class ActorSpriteLoader<TImage> {
     const cachedKey = `${relPath}|${roots.join('|')}`;
     const cached = this.animations.get(cachedKey);
     if (cached) return cached;
-    const read = await this.readWithRoot(relPath, roots);
-    if (!read) {
+    const text = await this.readExpanded(relPath, roots);
+    if (text == null) {
       this.animations.set(cachedKey, null);
       return null;
     }
-    const parsed = { frames: parseAnimationFrames(read.text), text: read.text };
+    const parsed = { frames: parseAnimationFrames(text), text };
     this.animations.set(cachedKey, parsed);
     return parsed;
+  }
+
+  /** Read an actor definition and merge its INCLUDE chain (child keys first, own keys override). */
+  private async readDefinition(
+    relPath: string,
+    roots: Array<string | null>,
+    stack: Set<string> = new Set(),
+  ): Promise<ActorDefinition | null> {
+    const clean = relPath.replace(/\\/g, '/');
+    const cacheKey = `${clean}|${roots.join('|')}`;
+    if (this.definitions.has(cacheKey)) return this.definitions.get(cacheKey) ?? null;
+    if (stack.has(cacheKey)) return null;
+    stack.add(cacheKey);
+    const read = await this.readWithRoot(clean, roots);
+    if (!read) {
+      this.definitions.set(cacheKey, null);
+      return null;
+    }
+    const own = parseActorDefinition(read.text);
+    const merged: ActorDefinition = { look: null, categories: [], level: null, includes: [] };
+    for (const include of own.includes) {
+      const child = await this.readDefinition(include, roots, stack);
+      if (!child) continue;
+      if (child.look) merged.look = child.look;
+      if (child.categories.length) merged.categories = child.categories;
+      if (child.level != null) merged.level = child.level;
+    }
+    if (own.look) merged.look = own.look;
+    if (own.categories.length) merged.categories = own.categories;
+    if (own.level != null) merged.level = own.level;
+    stack.delete(cacheKey);
+    this.definitions.set(cacheKey, merged);
+    return merged;
+  }
+
+  /** Every enemies definition file across the project and its dependency mods, in root override order. */
+  private async listEnemyFiles(roots: Array<string | null>): Promise<string[]> {
+    const readDir = this.api.readDir;
+    if (!readDir) return [];
+    const files: string[] = [];
+    const seen = new Set<string>();
+    for (const root of roots) {
+      if (!root) continue;
+      const found: string[] = [];
+      const queue = ['enemies'];
+      while (queue.length > 0) {
+        const rel = queue.shift() as string;
+        let entries: Array<{ name: string; isDirectory?: boolean }> | null = null;
+        try {
+          entries = await readDir(join(root, rel));
+        } catch {
+          continue;
+        }
+        for (const entry of entries || []) {
+          if (!entry?.name) continue;
+          const childRel = `${rel}/${entry.name.replace(/\\/g, '/')}`;
+          if (entry.isDirectory) queue.push(childRel);
+          else if (entry.name.toLowerCase().endsWith('.txt')) found.push(childRel);
+        }
+      }
+      found.sort();
+      for (const rel of found) {
+        if (seen.has(rel)) continue;
+        seen.add(rel);
+        files.push(rel);
+      }
+    }
+    return files;
+  }
+
+  private getEnemyIndex(roots: Array<string | null>): Promise<EnemyDefinitionEntry[]> {
+    const key = roots.join('|');
+    const cached = this.enemyIndexes.get(key);
+    if (cached) return cached;
+    const pending = (async () => {
+      const files = await this.listEnemyFiles(roots);
+      const entries: EnemyDefinitionEntry[] = [];
+      for (const rel of files) {
+        const definition = await this.readDefinition(rel, roots);
+        if (!definition) continue;
+        entries.push({ path: rel, categories: definition.categories, level: definition.level, look: definition.look });
+      }
+      return entries;
+    })();
+    this.enemyIndexes.set(key, pending);
+    return pending;
+  }
+
+  /** An enemy placement's look, from its definition file or the category the engine picks by. */
+  private async resolveEnemyLook(object: MapObject, roots: Array<string | null>): Promise<string | null> {
+    const properties = (object.properties || {}) as Record<string, unknown>;
+    const explicit = firstString(properties.enemyFilename) ?? firstString(properties.sourcePath)
+      ?? (typeof properties.filename === 'string' && properties.filename.trim().toLowerCase().startsWith('enemies/')
+        ? properties.filename.trim()
+        : null);
+    if (explicit) {
+      const definition = await this.readDefinition(explicit, roots);
+      if (definition?.look) return definition.look;
+    }
+    const category = firstString(properties.category) ?? firstString(object.category)
+      ?? (typeof properties.categories === 'string' ? properties.categories.split(',')[0]?.trim() || null : null);
+    if (!category) return null;
+    const index = await this.getEnemyIndex(roots);
+    let candidates = index.filter((entry) => entry.look && entry.categories.includes(category));
+    if (candidates.length === 0) return null;
+    const rawLevel = firstString(properties.map_level) ?? firstString(properties.level)
+      ?? (typeof object.level === 'number' ? String(object.level) : null);
+    if (rawLevel) {
+      const range = rawLevel.split(',').map((part) => parseInt(part.trim(), 10)).filter((n) => Number.isFinite(n));
+      if (range.length > 0) {
+        const min = range[0];
+        const max = range.length > 1 ? Math.max(range[0], range[1]) : min;
+        const inRange = candidates.filter((entry) => entry.level != null && entry.level >= min && entry.level <= max);
+        if (inRange.length > 0) candidates = inRange;
+      }
+    }
+    return candidates[0]?.look ?? null;
   }
 
   private async loadActor(
@@ -364,6 +611,7 @@ export class ActorSpriteLoader<TImage> {
     lookPath: string | null,
     projectPath: string | null,
     direction: number,
+    object?: MapObject,
   ): Promise<SpriteLayers<TImage> | null> {
     const listing = await this.getListing();
     const modDir = listing?.modDir ?? null;
@@ -371,13 +619,28 @@ export class ActorSpriteLoader<TImage> {
     const roots = [...new Set([...(dependencyRoots.length ? dependencyRoots : projectPath ? [projectPath] : []), modDir].filter((r): r is string => !!r))];
 
     let animationPath = lookPath;
+    if (!animationPath && object) {
+      // Legacy Flare map placements only name their definition (NPC filename)
+      // or spawn category (enemy); the look lives in npcs/*.txt / enemies/*.txt.
+      if (kind === 'npc') {
+        const properties = (object.properties || {}) as Record<string, unknown>;
+        const definitionPath = firstString(properties.npcFilename) ?? firstString(properties.filename)
+          ?? firstString(properties.sourcePath);
+        if (definitionPath) {
+          const definition = await this.readDefinition(definitionPath, roots);
+          animationPath = definition?.look ?? null;
+        }
+      } else {
+        animationPath = await this.resolveEnemyLook(object, roots);
+      }
+    }
     if (!animationPath) {
       // Only NPCs get a fallback appearance. An enemy without an assigned
       // animation must stay blank so the editor never invents a look for it.
       if (kind === 'enemy') return null;
       const defaults = listing?.npcLooks;
       const look = defaults?.find((l) => l.key === DEFAULT_NPC_LOOK) ?? defaults?.[0];
-      animationPath = look?.animation ?? null;
+      animationPath = look?.animation ?? `animations/npcs/${DEFAULT_NPC_LOOK}.txt`;
     }
     if (!animationPath) return null;
 
@@ -485,6 +748,9 @@ export function createBrowserActorSpriteApi(): ActorSpriteApi<HTMLImageElement> 
     },
     listProjectAssetRoots: api.listProjectAssetRoots
       ? (projectPath, flarePath) => api.listProjectAssetRoots(projectPath, flarePath)
+      : undefined,
+    readDir: api.readDir
+      ? (dir) => api.readDir(dir)
       : undefined,
   };
 }

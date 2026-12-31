@@ -58,8 +58,13 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   pose rather than acting as the frame index. A placement's
   `direction` is the engine's map-facing key and is the single source for the pawn, the instance picker
   and the exported map. Older projects may still hold the same value in `map_direction` or
-  `spawn_direction`; those are fallbacks only, and an unset facing falls back to south (7). No look falls
-  back to the installed fantasycore defaults (`peasant_man1`, `goblin`).
+  `spawn_direction`; those are fallbacks only, and an unset facing falls back to south (7). A legacy Flare
+  map placement often carries no look of its own: the loader resolves an NPC's `filename` definition and an
+  enemy's `enemyFilename`/category (filtered by the placement level range, matching the engine's picker)
+  from `npcs/*.txt` / `enemies/*.txt`, following actor and animation `INCLUDE` chains across the project and
+  its dependency mods. Multi-part animation images (`image=path,part`) use the stance frame's part image.
+  An NPC with no definition look falls back to the default `peasant_man1` animation; an enemy with no
+  resolvable look stays blank.
 - On load, a legacy `map_direction`/`spawn_direction` is promoted to `direction` only when `direction` is
   absent, then the alias is dropped. A preset's stance `direction` is definition metadata, not placement
   facing: the preset editor no longer offers a "Facing on map" card, and saving a preset does not
@@ -119,9 +124,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   names. Studio's palette paints 1-6, including `5 MAP_ONLY` and `6 MAP_ONLY_ALT`; values 0 is the eraser and
   7-8 are runtime-only. The canvas overlay and legend distinguish all six, and the minimap uses the engine
   mapping (1/5 walls, 2/6 obstacles, 3/4 hidden).
-- The renderer mirrors the engine order: each tile layer draws in its authored position, and placed actors,
-  events and the hero enter at the object split rather than above every layer. Tall tiles are Y-sorted only
-  inside the object pass; pre-object and post-object layers stay flat.
+- The renderer keeps each tile layer in its authored position. Tall object tiles are Y-sorted inside the
+  object pass, and placed actors, events and the hero draw after the object pass but before post-object
+  layers, so they stay visible above object tiles at every zoom level while post-object layers still cover
+  them. Pre-object and post-object layers stay flat.
 - Opening a raw map text resolves its authored `tileset=` header (a Flare tilesetdef) across the project and
   its required dependency mods before falling back to `[tilesets]` grid images. The def's `img=` sheets become
   per-cell tileset tabs using Flare tile ids and origins, so multi-image tilesets such as `tileset_grassland`

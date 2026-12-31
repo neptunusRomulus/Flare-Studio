@@ -103,7 +103,7 @@ describe('engineLayerRenderOrder', () => {
 });
 
 describe('drawTiles', () => {
-  it('draws ground layers flat, Y-sorts the object pass with actors/events/hero, then draws post layers', () => {
+  it('draws ground layers flat, Y-sorts object tiles, draws actors/events/hero above them, then draws post layers', () => {
     const log: string[] = [];
     const background = layer('background', [1, 0, 0, 0, 0, 0, 0, 0, 0], 1);
     const object = layer('object', [0, 2, 0, 3, 0, 0, 0, 0, 0], 2);
@@ -114,9 +114,9 @@ describe('drawTiles', () => {
 
     expect(log).toEqual([
       'ground:background:1@0,0',
-      'actor',
       'object:object:2@1,0',
       'object:object:3@0,1',
+      'actor',
       'event',
       'hero',
       'ground:snowtop:4@2,2',

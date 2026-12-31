@@ -367,22 +367,20 @@ function drawObjectPass(
       collectObjectLayer(host, objectLayer, objectQueue);
     }
   }
-  queueEntities(host, objectQueue);
+  // Actors, events and the hero are drawn by drawLiveObjectPass after this
+  // static object pass, so they stay above object tiles at every zoom level.
   objectQueue.sort((a, b) => a.sortKey - b.sortKey);
   for (const entry of objectQueue) {
     host.ctx.globalAlpha = 1.0;
     entry.draw();
   }
   host.ctx.globalAlpha = 1.0;
-  drawEventCountBadges(host);
 }
 
-// Far-zoom live pass: actors, events, the hero and the event-count badges only.
-// Object-layer tiles/sprites/instances are baked into the ground cache, so the
-// live pass no longer re-draws them every frame. As a far-zoom LOD tradeoff the
-// live markers composite above the static object tiles instead of interleaving
-// with them by depth (the markers are a few pixels at this zoom); at normal
-// zoom the cache is off and the full depth sort is preserved.
+// Live pass: actors, events, the hero and the event-count badges only.
+// Object-layer tiles/sprites/instances are either drawn by drawObjectPass or
+// baked into the ground cache. The live markers always composite above the
+// static object tiles so zooming in never hides an actor behind an object.
 function drawLiveObjectPass(host: RenderDrawHost): void {
   const objectQueue: ObjectQueueEntry[] = [];
   queueEntities(host, objectQueue);
@@ -678,6 +676,7 @@ export function drawTiles(host: RenderDrawHost): void {
     drawLiveObjectPass(host);
   } else {
     drawObjectPass(host, orderedLayers, objectIndex, isPseudoObjectLayer);
+    drawLiveObjectPass(host);
   }
 
   if (useGroundCache && groundCache) {
@@ -1500,8 +1499,8 @@ function paintMinimapContent(
           let isDashed = false;
 
           if (lType === 'background' || lName.includes('background')) {
-            fillColor = `rgba(34, 139, 34, 0.8)`; // Green
-            strokeColor = `rgba(34, 139, 34, 1)`;
+            fillColor = `rgba(139, 69, 19, 0.8)`; // Brown
+            strokeColor = `rgba(139, 69, 19, 1)`;
           } else if (lType === 'object' || lName.includes('object')) {
             fillColor = `rgba(30, 144, 255, 0.8)`; // Blue
             strokeColor = `rgba(30, 144, 255, 1)`;
@@ -1568,7 +1567,7 @@ function paintMinimapContent(
         
         // Use a slightly brighter color for sprite objects based on layer type
         if (layer.type === 'background') {
-          host.ctx.fillStyle = `rgba(50, 205, 50, 0.9)`; // Lighter green
+          host.ctx.fillStyle = `rgba(160, 82, 45, 0.9)`; // Lighter brown
         } else if (layer.type === 'object') {
           host.ctx.fillStyle = `rgba(65, 105, 225, 0.9)`; // Royal blue
         } else {
@@ -1613,7 +1612,7 @@ function paintMinimapContent(
       if (layerName.includes('object')) {
         host.ctx.fillStyle = `rgba(30, 144, 255, 0.8)`; // Blue for objects
       } else if (layerName.includes('background')) {
-        host.ctx.fillStyle = `rgba(34, 139, 34, 0.8)`; // Green for background
+        host.ctx.fillStyle = `rgba(139, 69, 19, 0.8)`; // Brown for background
       } else {
         host.ctx.fillStyle = `rgba(200, 200, 200, 0.8)`; // Gray for other
       }
@@ -1854,6 +1853,57 @@ host.ctx.imageSmoothingEnabled = false;
         }
       }
       host.ctx.drawImage(cache.canvas, x, y);
+    }
+  }
+
+  // Draw live actor/hero markers on top of the cached minimap content.
+  if (tilePixel > 0) {
+    const markerScale = 0.6;
+    const drawMinimapMarker = (cellX: number, cellY: number, fill: string) => {
+      host.ctx.fillStyle = fill;
+
+      if (host.minimapMode === 'isometric') {
+        const centerX = offsetX + (cellX - cellY) * (tilePixel / 2);
+        const centerY = offsetY + (cellX + cellY + 1) * (tilePixel / 4);
+        const halfW = Math.max(0.5, (tilePixel * markerScale) / 2);
+        const halfH = Math.max(0.5, (tilePixel * markerScale) / 4);
+
+        host.ctx.beginPath();
+        host.ctx.moveTo(centerX, centerY - halfH);
+        host.ctx.lineTo(centerX + halfW, centerY);
+        host.ctx.lineTo(centerX, centerY + halfH);
+        host.ctx.lineTo(centerX - halfW, centerY);
+        host.ctx.closePath();
+        host.ctx.fill();
+      } else {
+        const size = Math.max(1, tilePixel * markerScale);
+        const centerX = offsetX + (cellX + 0.5) * tilePixel;
+        const centerY = offsetY + (cellY + 0.5) * tilePixel;
+        host.ctx.fillRect(centerX - size / 2, centerY - size / 2, size, size);
+      }
+    };
+
+    for (const object of host.objects) {
+      if (object.type !== 'enemy' && object.type !== 'npc') continue;
+
+      const cellX = Math.floor(object.x);
+      const cellY = Math.floor(object.y);
+      if (cellX < 0 || cellY < 0 || cellX >= host.mapWidth || cellY >= host.mapHeight) continue;
+
+      const actorLayer = host.tileLayers.find(l => l.type === object.type);
+      if (actorLayer && !actorLayer.visible) continue;
+
+      drawMinimapMarker(
+        cellX,
+        cellY,
+        object.type === 'enemy' ? 'rgba(255, 0, 0, 0.9)' : 'rgba(255, 255, 0, 0.9)',
+      );
+    }
+
+    const heroCellX = Math.floor(host.heroX);
+    const heroCellY = Math.floor(host.heroY);
+    if (heroCellX >= 0 && heroCellY >= 0 && heroCellX < host.mapWidth && heroCellY < host.mapHeight) {
+      drawMinimapMarker(heroCellX, heroCellY, 'rgba(255, 128, 0, 0.95)');
     }
   }
 

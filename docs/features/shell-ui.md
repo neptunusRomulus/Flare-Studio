@@ -43,7 +43,9 @@ implementation detail. Verify against `src/` before trusting a line here — the
   wheel over that icon changes opacity. On the merged Map icon these gestures apply to the active map layer,
   falling back to Ground when another group is active. These gestures, plus the group's Tab/Shift+Tab help, are
   listed on the bottom ? tip. There are no separate visibility buttons at the bottom of the rail.
-- GID readout only in Debug Mode. Minimap bottom-right.
+- GID readout only in Debug Mode. Minimap bottom-right. Minimap colors: ground brown, objects blue,
+  enemies red, NPCs yellow, hero orange. Enemy/NPC/hero markers draw live above the cached minimap content,
+  one inset marker per single map cell regardless of the object's footprint.
 
 ## Zen mode, brand and window chrome
 

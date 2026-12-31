@@ -22,7 +22,7 @@ const { parseFlareEntries, groupRepeats } = require('../../../tools/flareFileKey
 
 const SNAPSHOT_PATH = path.resolve(
   __dirname,
-  '../../../tests/fixtures/engine-schema/c6772106.json',
+  '../../../tests/fixtures/engine-schema/b712440c.json',
 );
 
 type SchemaKey = {

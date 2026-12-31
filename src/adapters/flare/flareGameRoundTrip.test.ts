@@ -38,7 +38,7 @@ import {
 } from './flareAdapter.cjs';
 
 const engineSchema = JSON.parse(
-  readFileSync(new URL('../../../tests/fixtures/engine-schema/c6772106.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../tests/fixtures/engine-schema/b712440c.json', import.meta.url), 'utf8'),
 ) as { sections: Record<string, { keys: Record<string, unknown> }> };
 const MAP_HEADER_KEYS = new Set(Object.keys(engineSchema.sections['map.header']?.keys || {}));
 

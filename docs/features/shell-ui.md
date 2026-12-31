@@ -48,18 +48,19 @@ implementation detail. Verify against `src/` before trusting a line here — the
 ## Zen mode, brand and window chrome
 
 - Zen mode: no title bar. The canvas starts at y=0; the Flare Studio mark (`src/components/brand/BrandMark.tsx`)
-  is itself the clickable rounded-square menu button (no circular chrome), parked just left of the map-tab strip
-  (`src/components/CanvasMapTabs.tsx`, follows the strip as it widens) or top-left of the canvas when no strip
+  is itself the clickable rounded-square menu button (no circular chrome), at the far left inside the map-tab
+  strip (`src/components/CanvasMapTabs.tsx`) or top-left of the canvas when no strip
   shows = app menu (incl. Engine Settings; `src/components/AppControls.tsx`, `MainMenuDialog.tsx`). Save feedback
-  (Saving… / Save failed) lives in that button's tooltip. A red unsaved-changes dot appears on the mark and on
-  the menu's Save item; there is no green saved dot. The green Play control (Play Current Map + New Game menu)
-  sits immediately right of that logo, both beside the map-tab strip and in the top-left fallback; the zoom group
-  stays at the top-right.
-- Window buttons (minimize/maximize/close) are hidden: `src/components/WindowControlBar.tsx` slides a compact
-  floating pill (the buttons only) down at the top-right when the pointer touches the top 6px edge, and hides it
-  ~600ms after leaving (`WINDOW_BAR_HOT_ZONE`, `WINDOW_BAR_HIDE_MS`). The rest of that slim strip is an invisible
-  drag region for moving the window. While the bar is visible, the logo, Play control, map-tab strip, zoom group and the
-  palette card's top edge shift down by the strip height (`--window-controls-offset`) so nothing is covered.
+  (Saving… / Save failed) lives in that button's tooltip. Unsaved work makes the mark's flame breathe (a red
+  outlined flame on save failure) instead of showing a red dot; the menu's Save item still shows a red dot, and
+  there is no green saved dot. The single green Play button (no dropdown arrow) sits inside
+  the map-tab strip immediately right of the + create-map button when the strip shows, and immediately right of
+  the logo in the top-left fallback; it plays the current map by default, or opens the Flare main menu (New Game)
+  when Engine Settings → Flare → Play Button is switched. The zoom group stays at the top-right.
+- Window buttons (minimize/maximize/close) live in a compact floating pill at the top-left, always visible
+  (`src/components/WindowControlBar.tsx`). Only the pill accepts pointer events and drags the window; the rest of
+  that slim top strip lets clicks through so it never blocks the logo, map-tab strip, Play or zoom controls
+  underneath. The bar overlays the top edge only and never pushes floating canvas chrome down.
   Same IPC (`minimize` / `maximize` / `close`).
 - Brand: sources in `assets/brand/` (regenerate with `scripts/brand/`), app icons in `build/icons/`, runtime
   copies in `public/brand/`. Chakra Petch is for the logo only.

@@ -11,6 +11,11 @@ import ResizeHandle from '@/components/ResizeHandle';
 import { useDisplayScale } from '@/hooks/useInterfaceScale';
 import { openEngineStudio } from '@/components/studio/engineStudio';
 import { FieldHint, HintLabel } from '@/components/ui/field-hint';
+import {
+  getPlayButtonMode,
+  setPlayButtonMode,
+  type PlayButtonMode,
+} from '@/editor/playButtonSettings';
 
 type SettingsTab = 'general' | 'save' | 'display' | 'files' | 'flare';
 
@@ -51,6 +56,7 @@ const EngineSettingsDialog = ({
   initialTab
 }: EngineSettingsDialogProps) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const [playButtonMode, setPlayButtonModeState] = useState<PlayButtonMode>(() => getPlayButtonMode());
   const [, setForceRender] = useState(0);
   const { interfaceScale, textScale, setInterfaceScale, setTextScale, stepInterfaceScale, resetInterfaceScale } = useDisplayScale();
   const {
@@ -257,6 +263,35 @@ const EngineSettingsDialog = ({
 
           {activeTab === 'flare' && (
             <div className="space-y-4">
+              <div>
+                <HintLabel className="block text-sm font-medium mb-2" hint="What the green Play button does: play the map open in the editor, or open the Flare main menu to start a new game.">Play Button</HintLabel>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm">Current Map</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-pressed={playButtonMode === 'main-menu'}
+                    aria-label="Toggle play button action"
+                    onClick={() => {
+                      const next: PlayButtonMode = playButtonMode === 'main-menu' ? 'current-map' : 'main-menu';
+                      setPlayButtonModeState(next);
+                      setPlayButtonMode(next);
+                    }}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full p-0 hover:bg-transparent transition-colors ${
+                      playButtonMode === 'main-menu' ? 'bg-orange-600 hover:bg-orange-600' : 'bg-gray-200 hover:bg-gray-200'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        playButtonMode === 'main-menu' ? 'translate-x-6' : 'translate-x-1'
+                      }`} />
+                    <span className="sr-only">Toggle play button action</span>
+                  </Button>
+                  <Tooltip content="Launch the Flare main menu and start a new game from there." side="top">
+                    <span className="text-sm">New Game (Main Menu)</span>
+                  </Tooltip>
+                </div>
+              </div>
               <div className="space-y-2">
                 <HintLabel className="block text-sm font-medium" hint="Launch the engine title screen or choose the Flare executable used for playtesting.">Flare engine</HintLabel>
               </div>

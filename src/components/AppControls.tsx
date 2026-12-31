@@ -42,8 +42,10 @@ export function menuTooltip(
   return logoTooltip(state, extras?.saveError);
 }
 
-export function logoMarkClass(_mark: LogoSaveMark): string {
-  return 'bg-red-500';
+export function logoMarkClass(mark: LogoSaveMark): string {
+  if (mark === 'error') return 'brand-mark-flame--error';
+  if (mark === 'unsaved') return 'brand-mark-flame--unsaved';
+  return '';
 }
 
 export function logoMarkLabel(mark: LogoSaveMark): string {
@@ -91,11 +93,11 @@ const AppControls: React.FC<Props> = ({
           {/* Hover/press hint that a menu opens: flame lifts, mark presses. Fixed size, so no layout shift. */}
           <BrandMark
             className={`${BRAND_MARK_SIZE_CLASS} shrink-0 ${BRAND_MARK_RADIUS_CLASS} transition-transform duration-150 ease-out group-active:scale-90 motion-reduce:transition-none motion-reduce:transform-none`}
-            flameClassName="transition-transform duration-150 ease-out group-hover:scale-110 group-hover:-skew-x-3 group-aria-expanded:scale-110 motion-reduce:transition-none motion-reduce:transform-none"
+            flameClassName={`transition-transform duration-150 ease-out group-hover:scale-110 group-hover:-skew-x-3 group-aria-expanded:scale-110 motion-reduce:transition-none motion-reduce:transform-none ${logo.mark !== 'none' ? logoMarkClass(logo.mark) : ''}`}
           />
           {logo.mark !== 'none' ? (
             <span
-              className={`absolute -right-0.5 -top-0.5 w-2 h-2 ${logoMarkClass(logo.mark)} rounded-full border border-background pointer-events-none`}
+              className="sr-only"
               role="img"
               aria-label={logoMarkLabel(logo.mark)}
               data-save-state={logo.mark}

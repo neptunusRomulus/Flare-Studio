@@ -34,7 +34,7 @@ describe('save state indicators', () => {
     expect(document.querySelector('.bg-green-500')).toBeNull();
   });
 
-  it('shows a red dot on the logo when there are unsaved changes', () => {
+  it('shows the unsaved status on the logo when there are unsaved changes', () => {
     render(<AppControls {...props} hasUnsavedChanges />);
     expect(screen.getByLabelText('Unsaved changes')).toBeInTheDocument();
     expect(screen.queryByLabelText('All changes saved')).not.toBeInTheDocument();

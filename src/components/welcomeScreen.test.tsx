@@ -30,16 +30,16 @@ describe('welcome screen zen mode', () => {
     vi.unstubAllGlobals();
   });
 
-  it('has no title bar: the content starts at the top and the window controls hide at the edge', () => {
+  it('has no title bar: the content starts at the top and the window controls stay visible', () => {
     renderWelcome();
     const bar = screen.getByTestId('window-control-bar');
-    expect(bar.getAttribute('data-state')).toBe('closed');
-    // Only the hover-reveal bar is a drag region now.
+    expect(bar.getAttribute('data-state')).toBe('open');
+    // Only the compact pill is interactive (and draggable); the strip lets clicks through.
     expect(document.querySelectorAll('.drag-region')).toHaveLength(1);
-    expect(bar.classList.contains('drag-region')).toBe(true);
-    // The buttons live in a compact no-drag pill; the rest of the strip is the drag region.
+    expect(bar.classList.contains('pointer-events-none')).toBe(true);
     const pill = screen.getByTestId('window-control-pill');
-    expect(pill.classList.contains('no-drag')).toBe(true);
+    expect(pill.classList.contains('drag-region')).toBe(true);
+    expect(pill.classList.contains('pointer-events-auto')).toBe(true);
     expect(pill.querySelector('[aria-label="Minimize"]')).not.toBeNull();
     expect(pill.querySelector('[aria-label="Maximize"]')).not.toBeNull();
     expect(pill.querySelector('[aria-label="Close"]')).not.toBeNull();
@@ -62,7 +62,7 @@ describe('welcome screen zen mode', () => {
   it('shows no app menu button when there is no project open', () => {
     renderWelcome();
     expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Minimize' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Minimize' })).toBeInTheDocument();
     expect(screen.getByText('Recent Projects')).toBeInTheDocument();
   });
 

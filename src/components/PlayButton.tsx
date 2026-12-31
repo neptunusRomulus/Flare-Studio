@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import Tooltip from '@/components/ui/tooltip';
 import type { FlareLaunchMode } from '@/hooks/useFlareEngine';
-import { AlertTriangle, ChevronDown, Play } from 'lucide-react';
-import { FieldHint } from '@/components/ui/field-hint';
+import {
+  getPlayButtonMode,
+  subscribePlayButtonMode,
+  type PlayButtonMode,
+} from '@/editor/playButtonSettings';
+import { Play } from 'lucide-react';
 
 export type PlayButtonProps = {
   isRunning: boolean;
@@ -13,25 +17,37 @@ export type PlayButtonProps = {
   hasMap: boolean;
   warnings?: string[];
   onLaunch: (mode: FlareLaunchMode) => void;
+  /** Shorter control that fits inside the map-tab strip next to the create-map button. */
+  compact?: boolean;
 };
 
-/** Round green play control. Main click launches the current map; the chevron opens New Game. */
-export default function PlayButton({ isRunning, lastError, hasProject, hasMap, warnings = [], onLaunch }: PlayButtonProps) {
-  const [open, setOpen] = useState(false);
+/** Green play control. Plays the open map, or opens the Flare main menu when Engine Settings says so. */
+export default function PlayButton({ isRunning, lastError, hasProject, hasMap, warnings = [], onLaunch, compact = false }: PlayButtonProps) {
+  const [mode, setMode] = useState<PlayButtonMode>(() => getPlayButtonMode());
   const [warningOpen, setWarningOpen] = useState(false);
-  const canPlayMap = hasProject && hasMap && !isRunning;
-  const canNewGame = hasProject && !isRunning;
-  const playClass = isRunning
-    ? 'bg-orange-400 hover:bg-orange-400 text-white cursor-wait'
-    : 'bg-green-500 hover:bg-green-600 dark:bg-green-600 dark:hover:bg-green-500 text-white';
 
-  const launch = (mode: FlareLaunchMode) => {
-    setOpen(false);
-    if (mode === 'current-map' && warnings.length > 0) {
+  useEffect(() => subscribePlayButtonMode(() => setMode(getPlayButtonMode())), []);
+
+  const isMainMenu = mode === 'main-menu';
+  const canPlayMap = hasProject && hasMap && !isRunning;
+  const playLabel = isMainMenu ? 'Play New Game (Main Menu)' : 'Play Current Map';
+  const playClass = isRunning
+    ? 'text-orange-400 cursor-wait'
+    : 'text-green-500 hover:text-green-400 dark:text-green-400 dark:hover:text-green-300';
+
+  const handlePlay = () => {
+    if (isRunning) return;
+    if (isMainMenu) {
+      if (!hasProject) return;
+      onLaunch('main-menu');
+      return;
+    }
+    if (!canPlayMap) return;
+    if (warnings.length > 0) {
       setWarningOpen(true);
       return;
     }
-    onLaunch(mode);
+    onLaunch('current-map');
   };
 
   const playAnyway = () => {
@@ -39,65 +55,28 @@ export default function PlayButton({ isRunning, lastError, hasProject, hasMap, w
     onLaunch('current-map');
   };
 
+  const tooltip = isRunning ? 'Flare engine is running' : lastError ? `${playLabel}: ${lastError}` : playLabel;
+
   return (
-    <div className="flex items-center no-drag">
-      <Tooltip content={isRunning ? 'Flare engine is running' : 'Play Current Map'} side="bottom">
+    <div className={`flex items-center no-drag ${compact ? 'relative' : ''}`}>
+      <Tooltip content={tooltip} side="bottom">
         <Button
           type="button"
+          variant="ghost"
           size="icon"
           disabled={isRunning}
-          onClick={() => { if (canPlayMap) launch('current-map'); }}
-          aria-label={isRunning ? 'Flare engine is running' : 'Play Current Map'}
-          className={`h-8 w-8 rounded-l-full rounded-r-none shadow-sm ${playClass}`}
+          onClick={handlePlay}
+          aria-label={isRunning ? 'Flare engine is running' : playLabel}
+          className={`${compact ? 'h-6 w-6' : 'h-8 w-8'} rounded-none bg-transparent p-0 shadow-none hover:bg-transparent ${playClass}`}
         >
           {isRunning ? (
-            <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
+            <span className="h-2 w-2 rounded-full bg-orange-400 animate-pulse" />
           ) : (
-            <Play className="h-4 w-4 fill-current" />
+            <Play className={`${compact ? 'h-4 w-4' : 'h-5 w-5'} icon-fill`} />
           )}
         </Button>
       </Tooltip>
-      <Popover open={open} onOpenChange={(next) => { if (!isRunning) setOpen(next); }}>
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            size="icon"
-            disabled={isRunning}
-            aria-label="More play options"
-            className={`h-8 w-6 rounded-l-none rounded-r-full border-l border-white/25 shadow-sm ${playClass}`}
-          >
-            <ChevronDown className="h-3.5 w-3.5" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" side="bottom" className="w-56 p-1">
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={!canPlayMap}
-            onClick={() => launch('current-map')}
-            className="h-auto w-full justify-start rounded-sm px-2 py-1.5 text-left"
-          >
-            <FieldHint hint="Save and launch into this map">
-              <div className="font-medium">Play Current Map</div>
-            </FieldHint>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={!canNewGame}
-            onClick={() => launch('new-game')}
-            className="h-auto w-full justify-start rounded-sm px-2 py-1.5 text-left"
-          >
-            <FieldHint hint="Save and play from the beginning">
-              <div className="font-medium">New Game</div>
-            </FieldHint>
-          </Button>
-          {lastError ? (
-            <p className="px-2 py-1.5 text-xs text-destructive">{lastError}</p>
-          ) : null}
-        </PopoverContent>
-      </Popover>
-      {warnings.length > 0 && !isRunning ? (
+      {!isMainMenu && warnings.length > 0 && !isRunning ? (
         <Popover open={warningOpen} onOpenChange={setWarningOpen}>
           <PopoverTrigger asChild>
             <Button
@@ -105,9 +84,15 @@ export default function PlayButton({ isRunning, lastError, hasProject, hasMap, w
               size="icon"
               variant="ghost"
               aria-label="Play warnings"
-              className="h-8 w-7 rounded-full text-amber-500 hover:text-amber-600"
+              className={`${compact ? 'absolute top-1/2 left-full mt-0.5 ml-2 h-6 w-6 -translate-y-1/2' : 'h-8 w-7'} no-click-effect shrink-0 rounded-none bg-transparent p-0 shadow-none hover:bg-transparent text-yellow-400 hover:text-yellow-300`}
             >
-              <AlertTriangle className="h-4 w-4" />
+              <svg viewBox="0 0 24 24" className={`${compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} icon-fill`} aria-hidden="true" focusable="false">
+                <path
+                  fillRule="evenodd"
+                  clipRule="evenodd"
+                  d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0ZM11 9a1 1 0 0 1 2 0v3.5a1 1 0 0 1-2 0V9Zm1 6.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z"
+                />
+              </svg>
             </Button>
           </PopoverTrigger>
           <PopoverContent align="start" side="bottom" className="w-80 p-2">

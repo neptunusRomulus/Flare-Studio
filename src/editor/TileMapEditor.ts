@@ -2048,6 +2048,12 @@ export class TileMapEditor {
     this.scheduleDraw();
   }
 
+  /** Center a tile and zoom in to at least minZoom without zooming out. */
+  public focusTile(tileX: number, tileY: number, minZoom = 1.5): void {
+    if (this.zoom < minZoom) this.setZoom(minZoom);
+    this.panToTile(tileX, tileY);
+  }
+
   public setPan(deltaX: number, deltaY: number): void {
     this.panX += deltaX;
     this.panY += deltaY;

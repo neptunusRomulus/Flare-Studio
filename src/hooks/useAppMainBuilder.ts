@@ -660,11 +660,11 @@ export default function useAppMainBuilder() {
   // Focus the camera once the target map (including a freshly switched tab) is live.
   useEffect(() => {
     const pending = pendingFocusRef.current;
-    if (!pending || !editor || typeof editor.panToTile !== 'function') return;
+    if (!pending || !editor || typeof editor.focusTile !== 'function') return;
     if (!currentMapKey) return;
     if (slugFileName(currentMapKey).toLowerCase() !== slugFileName(pending.mapName).toLowerCase()) return;
     pendingFocusRef.current = null;
-    editor.panToTile(pending.x, pending.y);
+    editor.focusTile(pending.x, pending.y);
   }, [editor, currentMapKey]);
 
   const handleToggleInstanceVisibility = useCallback((instance: PresetInstance) => {
@@ -684,7 +684,7 @@ export default function useAppMainBuilder() {
     const x = Math.trunc(Number(instance.x) || 0);
     const y = Math.trunc(Number(instance.y) || 0);
     if (instance.mapFile === LIVE_MAP_FILE) {
-      if (typeof editor?.panToTile === 'function') editor.panToTile(x, y);
+      if (typeof editor?.focusTile === 'function') editor.focusTile(x, y);
       return;
     }
     const mapName = String(instance.mapFile || '')

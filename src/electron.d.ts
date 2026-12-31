@@ -113,6 +113,7 @@ declare global {
       // Generic filesystem helpers for renderer
       createFolderIfNotExists: (folderPath: string) => Promise<boolean>;
       readFile: (filePath: string) => Promise<string | null>;
+      getFileStats?: (filePath: string) => Promise<{ modifiedTime: number; size: number; isDirectory: boolean; isFile: boolean } | null>;
       writeFile: (filePath: string, content: string) => Promise<boolean>;
       writeFileFromDataURL: (filePath: string, dataUrl: string) => Promise<boolean>;
       deleteProjectFile: (filePath: string) => Promise<{ success: boolean; error?: string; missing?: boolean }>;

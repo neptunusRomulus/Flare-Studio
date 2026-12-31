@@ -110,6 +110,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("get-next-item-id", projectPath),
   listItems: (projectPath) => ipcRenderer.invoke("list-items", projectPath),
   readFile: (filePath) => ipcRenderer.invoke("read-file", filePath),
+  getFileStats: (filePath) => ipcRenderer.invoke("get-file-stats", filePath),
   readItemFile: (filePath) => ipcRenderer.invoke("read-item-file", filePath),
   writeItemFile: (filePath, itemData) =>
     ipcRenderer.invoke("write-item-file", filePath, itemData),

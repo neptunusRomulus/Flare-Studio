@@ -50,6 +50,15 @@ import type { MapObject } from '@/types';
 import { slugFileName } from '@/adapters/flare/flareAdapter.cjs';
 import { resolveSaveMapName } from '@/editor/mapSaveName';
 
+const mapFileKey = (value: string | null | undefined): string => {
+  const base = String(value || '')
+    .replace(/\\/g, '/')
+    .split('/')
+    .pop()!
+    .replace(/\.(json|txt)$/i, '');
+  return slugFileName(base).toLowerCase();
+};
+
 export default function useAppMainBuilder() {
   type EditorTabsType = ReturnType<typeof useEditorTabs>;
   type ProjectManagerType = ReturnType<typeof useProjectManager>;
@@ -644,7 +653,7 @@ export default function useAppMainBuilder() {
     () => new Set(hiddenEnemyIdsByMap[currentMapKey] ?? []),
     [hiddenEnemyIdsByMap, currentMapKey],
   );
-  const pendingFocusRef = useRef<{ mapName: string; x: number; y: number } | null>(null);
+  const pendingFocusRef = useRef<{ mapName: string; x: number; y: number; layerType: string | null } | null>(null);
 
   // Hiding an instance is an editor view state only; it never changes map data.
   useEffect(() => {
@@ -662,10 +671,24 @@ export default function useAppMainBuilder() {
     const pending = pendingFocusRef.current;
     if (!pending || !editor || typeof editor.focusTile !== 'function') return;
     if (!currentMapKey) return;
-    if (slugFileName(currentMapKey).toLowerCase() !== slugFileName(pending.mapName).toLowerCase()) return;
+    if (mapFileKey(currentMapKey) !== mapFileKey(pending.mapName)) return;
     pendingFocusRef.current = null;
     editor.focusTile(pending.x, pending.y);
-  }, [editor, currentMapKey]);
+    // Switching maps resets the active layer to the editor default; keep the sidebar
+    // the user was working in (e.g. Enemies) when focusing an instance on another map.
+    if (pending.layerType) {
+      try {
+        const layers = typeof editor.getLayers === 'function' ? editor.getLayers() : [];
+        const layer = layers.find((item) => item.type === pending.layerType);
+        if (layer) {
+          if (typeof editor.setActiveLayer === 'function') editor.setActiveLayer(layer.id);
+          appState.setActiveLayerId?.(layer.id);
+        }
+      } catch (err) {
+        console.warn('Could not restore sidebar layer after focusing an instance:', err);
+      }
+    }
+  }, [editor, currentMapKey, appState.setActiveLayerId]);
 
   const handleToggleInstanceVisibility = useCallback((instance: PresetInstance) => {
     if (instance.kind !== 'enemy' || instance.mapFile !== LIVE_MAP_FILE || instance.objectId == null) return;
@@ -692,11 +715,19 @@ export default function useAppMainBuilder() {
       .split('/')
       .pop()!
       .replace(/\.(json|txt)$/i, '');
-    if (!mapName || !currentProjectPath) return;
-    pendingFocusRef.current = { mapName, x, y };
+    if (!mapName) return;
+    // A saved copy of the map that is already open is still the same map: focus it
+    // directly instead of reopening/reloading the tab.
+    if (currentMapKey && mapFileKey(mapName) === mapFileKey(currentMapKey)) {
+      if (typeof editor?.focusTile === 'function') editor.focusTile(x, y);
+      return;
+    }
+    if (!currentProjectPath) return;
+    const layerType = appState.layers.find((layer) => layer.id === appState.activeLayerId)?.type ?? null;
+    pendingFocusRef.current = { mapName, x, y, layerType };
     const opened = await openOrCreateMapTab(mapName, currentProjectPath);
     if (!opened) pendingFocusRef.current = null;
-  }, [editor, openOrCreateMapTab, currentProjectPath]);
+  }, [editor, openOrCreateMapTab, currentProjectPath, currentMapKey, appState.layers, appState.activeLayerId]);
 
   const handleEditInstance = useCallback(async (instance: PresetInstance) => {
     const openEditor = (objectId: number) => {

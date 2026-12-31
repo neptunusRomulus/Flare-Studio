@@ -32,7 +32,7 @@ instance's **Edit preset** button.
 - Pick a `script=` target from the same suggestion list books and NPC dialogue use. Script targets are shown
   as events, not engine paths: the step card is labeled **Calls event** and has a visible event picker that
   lists every event in the project by name (search still matches the path). A pencil button switches to
-  manual path entry. In the instance window the same picker sits in the **Event** card with **Edit event**,
+  manual path entry. In the instance window the same picker sits in the **Calls Event** card with **Edit event**,
   **Make unique** and **Delete event** actions; there is no separate "Actions" field.
 - Create a beginner **Random dungeon** from an event: Studio writes the host map, its hidden openings map and
   the rules file, links the event to the host, and lets the user draw entrance, normal and exit rooms.

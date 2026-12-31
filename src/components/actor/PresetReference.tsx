@@ -21,7 +21,7 @@ export default function PresetReference({
   const isEvent = kind === 'Event';
   return (
     <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
-      <Label className="text-xs text-muted-foreground font-normal">{isEvent ? 'Event' : `${kind} preset`}</Label>
+      <Label className="text-xs text-muted-foreground font-normal">{isEvent ? 'Calls Event' : `${kind} preset`}</Label>
       {children ?? <Input value={name} readOnly className="h-8" aria-label={`${kind} preset name`} />}
       <div className="flex flex-wrap gap-2">
         {onEditPreset && (

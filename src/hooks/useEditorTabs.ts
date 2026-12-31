@@ -65,6 +65,19 @@ const estimateMapBytes = (data: unknown): number => {
   return bytes;
 };
 
+type CachedTabMap = {
+  projectPath: string;
+  name: string;
+  filePath: string;
+  modifiedTime: number;
+  size: number;
+  bytes: number;
+  storedAt: number;
+  data: EditorProjectData;
+};
+
+const TAB_SNAPSHOT_MAX_BYTES = 96 * 1024 * 1024;
+
 type UseEditorTabsArgs = {
   editor: TileMapEditor | null;
   currentProjectPath: string | null;
@@ -93,6 +106,9 @@ const useEditorTabs = ({
   const switchInFlightRef = useRef(false);
   const tabSessionStatesRef = useRef(new Map<string, TabSessionState>());
   const prefetchedMapsRef = useRef(new Map<string, PrefetchedMapEntry>());
+  // Snapshot of the loaded map for each visited tab. Switching back restores it
+  // in memory instead of re-reading/reloading the file from disk.
+  const tabMapSnapshotsRef = useRef(new Map<string, CachedTabMap>());
 
   const createTabFor = useCallback((name: string, projectPath?: string | null, config?: EditorProjectData | MapConfig | { enemy: MapObject } | null) => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
@@ -117,6 +133,7 @@ const useEditorTabs = ({
       if (index === -1) return prev;
       const closingTab = prev[index];
       tabSessionStatesRef.current.delete(tabId);
+      tabMapSnapshotsRef.current.delete(tabId);
       if (closingTab?.projectPath && closingTab.name) {
         prefetchedMapsRef.current.delete(prefetchKey(closingTab.projectPath, closingTab.name));
       }
@@ -241,8 +258,6 @@ const useEditorTabs = ({
     let readMs = 0;
     let loadMs = 0;
     switchInFlightRef.current = true;
-    // Show the spinner on the clicked tab right away, before any save/read work.
-    setSwitchingTabId(tabId);
 
     // Capture this tab's light UI state (and optional undo history) before leaving it.
     captureSessionState(editor, prevTab);
@@ -257,8 +272,38 @@ const useEditorTabs = ({
     // save, otherwise they load the pre-save copy and later write it back over the edits.
     const fileKeyOf = (name: string | undefined) => (name ? slugFileName(name) || name : '').toLowerCase();
     const sameFile = !!prevTab && !!nextTab && fileKeyOf(prevTab.name) === fileKeyOf(nextTab.name);
+    // A snapshot is only valid while the file on disk is still the one Studio saved:
+    // preset deletion / external edits bump mtime or size and force a fresh disk read.
+    const cacheEnabled = getMapSwitchCacheEnabled();
+    if (!cacheEnabled) tabMapSnapshotsRef.current.clear();
+    let cachedNextSnapshot: CachedTabMap | null = null;
+    const rawCached = cacheEnabled && canLoadFromDisk && nextTab
+      ? tabMapSnapshotsRef.current.get(nextTab.id) ?? null
+      : null;
+    if (sameFile && nextTab) tabMapSnapshotsRef.current.delete(nextTab.id);
+    if (rawCached && nextTab && !sameFile && nextTab.projectPath && nextTab.name
+        && normalizeProjectPath(rawCached.projectPath) === normalizeProjectPath(nextTab.projectPath)
+        && fileKeyOf(rawCached.name) === fileKeyOf(nextTab.name)) {
+      try {
+        const stats = await window.electronAPI?.getFileStats?.(rawCached.filePath);
+        if (stats && !stats.isDirectory && stats.size === rawCached.size
+            && stats.modifiedTime === rawCached.modifiedTime) {
+          cachedNextSnapshot = rawCached;
+        } else {
+          tabMapSnapshotsRef.current.delete(nextTab.id);
+        }
+      } catch {
+        tabMapSnapshotsRef.current.delete(nextTab.id);
+      }
+    } else if (rawCached && nextTab) {
+      tabMapSnapshotsRef.current.delete(nextTab.id);
+    }
+    const useCachedNextMap = !!cachedNextSnapshot && !sameFile;
+    // A tab restored from its in-memory snapshot is not reloaded; skip the spinner.
+    if (!useCachedNextMap) setSwitchingTabId(tabId);
+
     let nextMapPromise: Promise<EditorProjectData | null> | null = null;
-    if (sameProject && canLoadFromDisk && editor && !sameFile) {
+    if (sameProject && canLoadFromDisk && editor && !sameFile && !useCachedNextMap) {
       nextMapPromise = readMapData(nextTab.projectPath as string, nextTab.name);
     }
 
@@ -303,6 +348,47 @@ const useEditorTabs = ({
         }
         if (persistOk) {
           invalidatePrefetchedMap(prevTab.projectPath, prevTab.name);
+          // Keep the just-saved map in memory so revisiting this tab does not reload it.
+          if (cacheEnabled && prevTab.projectPath && prevTab.name && prevTab.tabType !== 'enemy'
+              && typeof editor.getProjectData === 'function') {
+            try {
+              const savedJsonPath = `${prevTab.projectPath.replace(/\\/g, '/').replace(/\/+$/, '')}/${slugFileName(persistName || prevTab.name)}.json`;
+              const hasJsonMap = await window.electronAPI?.fileExists?.(savedJsonPath);
+              // Legacy maps/*.txt tabs (no Studio JSON) need the legacy loader on revisit.
+              if (hasJsonMap) {
+                const stats = await window.electronAPI?.getFileStats?.(savedJsonPath);
+                if (stats && !stats.isDirectory) {
+                  const snapshot = await editor.getProjectData();
+                  if (snapshot && !(snapshot as { enemy?: unknown }).enemy) {
+                    const data = JSON.parse(JSON.stringify(snapshot)) as EditorProjectData;
+                    const bytes = estimateMapBytes(data);
+                    const entry: CachedTabMap = {
+                      projectPath: prevTab.projectPath,
+                      name: prevTab.name,
+                      filePath: savedJsonPath,
+                      modifiedTime: stats.modifiedTime,
+                      size: stats.size,
+                      bytes,
+                      storedAt: Date.now(),
+                      data,
+                    };
+                    const map = tabMapSnapshotsRef.current;
+                    let total = 0;
+                    for (const cached of map.values()) total += cached.bytes;
+                    for (const [id, cached] of [...map.entries()].sort((a, b) => a[1].storedAt - b[1].storedAt)) {
+                      if (total + bytes <= TAB_SNAPSHOT_MAX_BYTES) break;
+                      if (id === prevTab.id) continue;
+                      map.delete(id);
+                      total -= cached.bytes;
+                    }
+                    if (total + bytes <= TAB_SNAPSHOT_MAX_BYTES) map.set(prevTab.id, entry);
+                  }
+                }
+              }
+            } catch (snapshotErr) {
+              console.warn('Could not keep map snapshot for tab switch:', snapshotErr);
+            }
+          }
         }
       }
     } catch (e) {
@@ -406,7 +492,9 @@ const useEditorTabs = ({
           await switchToTabHelpersRef.current.handleOpenMap(nextTab.projectPath, false, nextTab.name);
         } else if (editor && typeof switchToTabHelpersRef.current.loadProjectData === 'function') {
           const readStart = performance.now();
-          const mapData = await (nextMapPromise ?? readMapData(nextTab.projectPath, nextTab.name, sameFile));
+          const mapData = useCachedNextMap && cachedNextSnapshot
+            ? JSON.parse(JSON.stringify(cachedNextSnapshot.data)) as EditorProjectData
+            : await (nextMapPromise ?? readMapData(nextTab.projectPath, nextTab.name, sameFile));
           readMs = performance.now() - readStart;
           const loadStart = performance.now();
           let loadedOk = false;
@@ -528,12 +616,19 @@ const useEditorTabs = ({
   ]);
 
   const openOrCreateMapTab = useCallback(async (name: string, projectPath: string) => {
-    const safe = String(name || '').replace(/\.txt$/i, '').trim();
+    const safe = String(name || '').replace(/\.(txt|json)$/i, '').trim();
     if (!safe || !projectPath) return false;
-    const norm = (value: string) => value.replace(/\\/g, '/').toLowerCase();
-    const existing = tabsRef.current.find((tab) => tab.name.toLowerCase() === safe.toLowerCase() && norm(tab.projectPath || '') === norm(projectPath));
+    const norm = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    const fileKey = (value: string) => slugFileName(String(value || '').replace(/\.(json|txt)$/i, '')).toLowerCase();
+    const wantedKey = fileKey(safe);
+    const existing = tabsRef.current.find(
+      (tab) => fileKey(tab.name) === wantedKey && norm(tab.projectPath || '') === norm(projectPath),
+    );
     if (existing) {
-      if (existing.id !== activeTabIdRef.current) await switchToTab(existing.id);
+      if (existing.id !== activeTabIdRef.current) {
+        await switchToTab(existing.id);
+        return activeTabIdRef.current === existing.id;
+      }
       return true;
     }
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
@@ -541,7 +636,7 @@ const useEditorTabs = ({
     tabsRef.current = [...tabsRef.current, tab];
     setTabs(tabsRef.current);
     await switchToTab(id);
-    return true;
+    return activeTabIdRef.current === id;
   }, [switchToTab, setTabs]);
 
   useEffect(() => {

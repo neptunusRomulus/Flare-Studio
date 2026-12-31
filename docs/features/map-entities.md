@@ -18,7 +18,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [ ] The map tab strip shows only the current tab; clicking that tab opens the list of all open
   maps and enemy tabs, with no separate list button.
 - [ ] Switching to another map tab shows a spinner on the clicked tab and "Loading <map>…" over the canvas
-  while the previous map stays visible (no blank-grid flash). A save failure aborts the switch and keeps the
+  while the previous map stays visible (no blank-grid flash); a tab already visited in this project restores its
+  in-memory snapshot without a disk reload or spinner; the snapshot is dropped if the file's mtime/size changed
+  (external edit or preset deletion). A save failure aborts the switch and keeps the
   current tab; a failed load keeps the previous map. Each tab restores its own zoom/pan and undo/redo history
   (history can be turned off in Engine Settings → General → Map Switching to save memory).
 - [ ] Opening a legacy Flare mod whose maps are authored as `maps/*.txt` lists and opens those maps without
@@ -151,7 +153,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 - `src/hooks/useEditorTabs.ts` switches without clearing the canvas: the clicked tab turns active with a
   spinner, the leaving map saves while the next map is read from disk in parallel (same project only), then the
-  next map loads in place over the old grid. Save failure leaves the old map in memory; load failure reverts
+  next map loads in place over the old grid. Each visited tab keeps a bounded in-memory snapshot of its saved
+  map (96 MB total); a tab opened again restores that snapshot without a disk read or spinner when the file's
+  mtime/size still match, and the Setting toggle still disables it. Legacy maps/*.txt tabs with no Studio JSON
+  are not snapshotted. Save failure leaves the old map in memory; load failure reverts
   the active tab, editor map name/project path and reloads the previous map from disk. Tabs whose names slug to
   the same file are read after the save, not in parallel. Phase timings are logged as
   `[TAB SWITCH TIMING]` (saveMs/readMs/loadMs/totalMs/ok).

@@ -25,6 +25,7 @@ export default function EventDialogFrame({
   return (
     <div
       ref={dialogRef}
+      data-floating-window="event"
       className="bg-background border border-border/70 rounded-lg flex flex-col shadow-xl"
       style={{
         position: 'fixed',

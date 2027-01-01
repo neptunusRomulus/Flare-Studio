@@ -11,7 +11,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [ ] A power `script=` is written as `trigger,filename` and resolves against an existing `scripts/*.txt`.
 - [ ] Editing a randomizer definition does not detach the items that reference it by `randomizer_def`.
 - [ ] The Items sidebar lists items as flat rows grouped under plain role headings (no collapsible
-  accordions), matching the NPC/Enemy/Event list style; the header keeps `Types` beside the icon-only `+`.
+  accordions), matching the NPC/Enemy/Event list style; the header keeps `Types` and a local `Search...`
+  input beside the icon-only `+`.
 - [x] Project references stay searchable: quest rewards pick loot tables and items, quest step status/class
   chips pick project values, enemies pick power IDs, powers pick animation/sound files, items pick post
   effects, crafting sounds, powers and sound FX, books pick header sounds plus block statuses, and cutscenes
@@ -43,9 +44,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 - `items/random/*.txt` randomizer definitions are edited on the Items Random tab; `randomizer_def` on an item
   points at one of those files.
-- The Items sidebar mirrors the NPC/Enemy/Event lists: an `Items` header with a compact `Types` button and
-  icon-only `+`, and flat rows with a tooltip/context menu. Roles are plain title headings, always visible,
-  and empty roles are hidden.
+- The Items sidebar mirrors the NPC/Enemy/Event lists: an `Items` title row with a compact `Types` button,
+  then a local `Search...` field beside the icon-only `+`, and flat rows with a tooltip/context menu. Typing
+  filters items by name inside this sidebar only; empty role groups are hidden, and roles stay plain title
+  headings that are always visible.
 - An explicit `# role=` comment wins. Without one, the Role shown in the sidebar and editor is Studio-only:
   inferred at read time from Flare fields and their INCLUDE chain (book, quest_item/key/relic, equipment
   fields, resource/crafting types, power/consumable, currency), never written back to the item file. The

@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import NpcAssetThumb from '@/components/NpcAssetThumb';
 import { npcListThumbPath, resolveNpcPreviewPaths } from '@/flare/npcPreviewPaths';
 import Tooltip from '@/components/ui/tooltip';
+import { Input } from '@/components/ui/input';
 import { entityPlacement } from '@/components/entityPlacement';
 import { AlertTriangle, Eye, EyeOff, GripVertical, MapPin, Skull, User } from 'lucide-react';
 import ListAddButton from '@/components/ListAddButton';
@@ -153,6 +154,12 @@ const SidebarActorEntries = ({
   const [draftName, setDraftName] = React.useState<string | null>(null);
   const [draftBusy, setDraftBusy] = React.useState(false);
   const [draftHeadsUp, setDraftHeadsUp] = React.useState<null | { message: string; confirmLabel?: string }>(null);
+  const [query, setQuery] = React.useState('');
+
+  const q = query.trim().toLowerCase();
+  const visibleActors = actorEntries
+    .map((actor, index) => ({ actor, index }))
+    .filter(({ actor }) => !q || displayActorName(actor).toLowerCase().includes(q));
 
   const openDraft = (type: 'npc' | 'enemy') => {
     // No shell creator wired (e.g. another host): keep the old add dialog.
@@ -176,6 +183,7 @@ const SidebarActorEntries = ({
     setDraftName(null);
     setDraftHeadsUp(null);
     setDraftBusy(false);
+    setQuery('');
   }, [isNpcLayer, isEnemyLayer]);
 
   const draftType: 'npc' | 'enemy' = isEnemyLayer ? 'enemy' : 'npc';
@@ -205,16 +213,40 @@ const SidebarActorEntries = ({
   return (
   <>
     {isNpcLayer && (
-      <div className="flex items-center justify-between gap-2 px-1 py-1.5">
-        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">NPCs</div>
-        <ListAddButton label="Add NPC" onClick={() => openDraft('npc')} />
-      </div>
+      <>
+        <div className="flex items-center justify-between gap-2 px-1 py-1.5">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">NPCs</div>
+        </div>
+        <div className="flex items-center gap-1.5 px-1 pb-1.5">
+          <Input
+            width="full"
+            className="h-7 text-xs flex-1 min-w-0"
+            placeholder="Search..."
+            aria-label="Search NPCs"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <ListAddButton label="Add NPC" onClick={() => openDraft('npc')} />
+        </div>
+      </>
     )}
     {isEnemyLayer && (
-      <div className="flex items-center justify-between gap-2 px-1 py-1.5">
-        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Enemies</div>
-        <ListAddButton label="Add Enemy" onClick={() => openDraft('enemy')} />
-      </div>
+      <>
+        <div className="flex items-center justify-between gap-2 px-1 py-1.5">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Enemies</div>
+        </div>
+        <div className="flex items-center gap-1.5 px-1 pb-1.5">
+          <Input
+            width="full"
+            className="h-7 text-xs flex-1 min-w-0"
+            placeholder="Search..."
+            aria-label="Search enemies"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <ListAddButton label="Add Enemy" onClick={() => openDraft('enemy')} />
+        </div>
+      </>
     )}
     {(isNpcLayer || isEnemyLayer) && (
       <div className="flex-1 min-h-0 flex flex-col gap-3">
@@ -243,7 +275,12 @@ const SidebarActorEntries = ({
                 onConfirmHeadsUp={() => { setDraftHeadsUp(null); void submitDraft(true); }}
               />
             )}
-            {actorEntries.map((actor, index) => {
+            {visibleActors.length === 0 && draftName === null && (
+              <div className="px-2 py-4 text-center text-xs text-muted-foreground">
+                No matching {isNpcLayer ? 'NPCs' : 'enemies'}.
+              </div>
+            )}
+            {visibleActors.map(({ actor, index }) => {
               const isTalker = actor.properties?.talker === 'true' || actor.properties?.talker === '1';
               const isVendor = actor.properties?.vendor === 'true' || actor.properties?.vendor === '1';
               const isQuestGiver = actor.properties?.questGiver === 'true' || actor.properties?.questGiver === '1';

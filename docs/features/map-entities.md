@@ -182,6 +182,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   lists and arms click-to-place; the event grip is a second drag-to-place handle. Shared card:
   `src/components/SidebarDraftCard.tsx`; sidebars: `src/components/SidebarActorEntries.tsx`,
   `src/components/SidebarEventEntries.tsx`.
+- NPCs, enemies and events each have an independent `Search...` field beside their `+` button. Typing filters
+  that rail's rows by display name, keeping each matching preset's placements; the query resets when switching
+  between NPC, enemy and event layers. The Items rail has the same local search (see
+  [content-editors.md](content-editors.md)).
 - The enemy preset editor is documented in [enemy-editor.md](enemy-editor.md). Its **Import sprite sheet** uses the same import as the NPC editor. A **Fighter**
   switch at the top of Look chooses the layout (off: 12-column stance+run, on: 44-column full set), stored as
   the Studio-only `combatAnimations` flag. The derived

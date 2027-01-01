@@ -1,5 +1,6 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import Tooltip from '@/components/ui/tooltip';
 import { Apple, Book, Folder, Key, Layers, Sheet, Sword } from 'lucide-react';
 import { ITEM_ROLE_META, ITEM_ROLE_SELECTIONS } from '@/editor/itemRoles';
@@ -62,11 +63,17 @@ const SidebarItemsPanel = ({
   onDuplicateItem,
   onDeleteItem,
   onAddItem
-}: SidebarItemsPanelProps) => (
-  <div className="flex flex-col flex-1">
-    <div className="flex items-center justify-between gap-2 px-1 py-1.5">
-      <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Items</div>
-      <div className="flex items-center gap-1.5">
+}: SidebarItemsPanelProps) => {
+  const [query, setQuery] = React.useState('');
+  const q = query.trim().toLowerCase();
+  const visibleItems = q
+    ? itemsList.filter((item) => item.name.toLowerCase().includes(q))
+    : itemsList;
+
+  return (
+    <div className="flex flex-col flex-1">
+      <div className="flex items-center justify-between gap-2 px-1 py-1.5">
+        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Items</div>
         <Tooltip content="items/types.txt, qualities.txt, sets.txt" side="bottom">
           <Button
             type="button"
@@ -79,52 +86,64 @@ const SidebarItemsPanel = ({
             Types
           </Button>
         </Tooltip>
+      </div>
+      <div className="flex items-center gap-1.5 px-1 pb-1.5">
+        <Input
+          width="full"
+          className="h-7 text-xs flex-1 min-w-0"
+          placeholder="Search..."
+          aria-label="Search items"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
         <ListAddButton label="Add Item" onClick={onAddItem} />
       </div>
+      <div className="flex-1 min-h-0 flex flex-col gap-3">
+        {itemsList.length === 0 ? (
+          <div className="h-full border border-dashed border-border rounded-md flex items-center justify-center text-sm text-muted-foreground px-4 text-center">
+            No items yet. Use the Add control to create your first item.
+          </div>
+        ) : visibleItems.length === 0 ? (
+          <div className="px-2 py-4 text-center text-xs text-muted-foreground">No matching items.</div>
+        ) : (
+          <div className="flex flex-col gap-0.5 overflow-y-auto pr-1">
+            {orderedRoles.map((roleId) => {
+              const items = visibleItems.filter((item) => item.role === roleId);
+              if (items.length === 0) return null;
+              const meta = ITEM_ROLE_META[roleId] ?? ITEM_ROLE_META.unspecified;
+              return (
+                <React.Fragment key={roleId}>
+                  <div className="px-1.5 pt-2 pb-0.5 first:pt-0 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {meta.label}
+                  </div>
+                  {items.map((item) => (
+                    <ElementContextMenu
+                      key={item.id}
+                      elementType="item"
+                      onEdit={() => onOpenItemEdit(item)}
+                      onDuplicate={() => onDuplicateItem(item)}
+                      onDelete={() => onDeleteItem(item)}
+                    >
+                      <ListItemTooltip item={{ id: item.id, name: item.name }}>
+                        <button
+                          type="button"
+                          className="group w-full box-border rounded px-1.5 py-1 hover:bg-background transition-colors cursor-pointer select-none flex items-center gap-1.5 text-xs text-left"
+                          onClick={() => onOpenItemEdit(item)}
+                        >
+                          <CategoryIcon roleId={roleId} className={`w-3.5 h-3.5 flex-shrink-0 ${getCategoryColor(roleId)}`} />
+                          <span className="flex-1 min-w-0 truncate text-foreground">{item.name}</span>
+                        </button>
+                      </ListItemTooltip>
+                    </ElementContextMenu>
+                  ))}
+                </React.Fragment>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
-    <div className="flex-1 min-h-0 flex flex-col gap-3">
-      {itemsList.length === 0 ? (
-        <div className="h-full border border-dashed border-border rounded-md flex items-center justify-center text-sm text-muted-foreground px-4 text-center">
-          No items yet. Use the Add control to create your first item.
-        </div>
-      ) : (
-        <div className="flex flex-col gap-0.5 overflow-y-auto pr-1">
-          {orderedRoles.map((roleId) => {
-            const items = itemsList.filter((item) => item.role === roleId);
-            if (items.length === 0) return null;
-            const meta = ITEM_ROLE_META[roleId] ?? ITEM_ROLE_META.unspecified;
-            return (
-              <React.Fragment key={roleId}>
-                <div className="px-1.5 pt-2 pb-0.5 first:pt-0 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  {meta.label}
-                </div>
-                {items.map((item) => (
-                  <ElementContextMenu
-                    key={item.id}
-                    elementType="item"
-                    onEdit={() => onOpenItemEdit(item)}
-                    onDuplicate={() => onDuplicateItem(item)}
-                    onDelete={() => onDeleteItem(item)}
-                  >
-                    <ListItemTooltip item={{ id: item.id, name: item.name }}>
-                      <button
-                        type="button"
-                        className="group w-full box-border rounded px-1.5 py-1 hover:bg-background transition-colors cursor-pointer select-none flex items-center gap-1.5 text-xs text-left"
-                        onClick={() => onOpenItemEdit(item)}
-                      >
-                        <CategoryIcon roleId={roleId} className={`w-3.5 h-3.5 flex-shrink-0 ${getCategoryColor(roleId)}`} />
-                        <span className="flex-1 min-w-0 truncate text-foreground">{item.name}</span>
-                      </button>
-                    </ListItemTooltip>
-                  </ElementContextMenu>
-                ))}
-              </React.Fragment>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  </div>
-);
+  );
+};
 
 export default SidebarItemsPanel;

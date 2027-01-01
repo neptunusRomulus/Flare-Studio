@@ -1,6 +1,7 @@
 import type { DragEvent } from 'react';
 import React, { useState } from 'react';
 import Tooltip from '@/components/ui/tooltip';
+import { Input } from '@/components/ui/input';
 import { FieldHint } from '@/components/ui/field-hint';
 import { entityPlacement } from '@/components/entityPlacement';
 import { FileText, GripVertical, MapPin } from 'lucide-react';
@@ -49,6 +50,16 @@ const SidebarEventEntries = ({
   const [draftName, setDraftName] = useState<string | null>(null);
   const [draftBusy, setDraftBusy] = useState(false);
   const [draftHeadsUp, setDraftHeadsUp] = useState<DraftHeadsUp | null>(null);
+  const [query, setQuery] = useState('');
+
+  React.useEffect(() => {
+    if (!isEventLayer) setQuery('');
+  }, [isEventLayer]);
+
+  const q = query.trim().toLowerCase();
+  const visibleEvents = q
+    ? eventEntries.filter((event) => event.name.toLowerCase().includes(q))
+    : eventEntries;
 
   const instancesByFile = React.useMemo(() => {
     const byFile = new Map<string, PresetInstance[]>();
@@ -102,12 +113,24 @@ const SidebarEventEntries = ({
   return (
     <>
       {isEventLayer && (
-        <div className="flex items-center justify-between gap-2 px-1 py-1.5">
-          <FieldHint hint="An event is a scripts/*.txt file: what happens. Drag it onto the map, or click the handle and drag an area, to place an instance. Where and when are set on that instance. The same event can also be called from a book, NPC dialogue, or power with script=.">
-            <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Events</div>
-          </FieldHint>
-          <ListAddButton label="Add Event" onClick={openDraft} />
-        </div>
+        <>
+          <div className="flex items-center justify-between gap-2 px-1 py-1.5">
+            <FieldHint hint="An event is a scripts/*.txt file: what happens. Drag it onto the map, or click the handle and drag an area, to place an instance. Where and when are set on that instance. The same event can also be called from a book, NPC dialogue, or power with script=.">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Events</div>
+            </FieldHint>
+          </div>
+          <div className="flex items-center gap-1.5 px-1 pb-1.5">
+            <Input
+              width="full"
+              className="h-7 text-xs flex-1 min-w-0"
+              placeholder="Search..."
+              aria-label="Search events"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <ListAddButton label="Add Event" onClick={openDraft} />
+          </div>
+        </>
       )}
       {isEventLayer && (
         <div className="flex-1 min-h-0 flex flex-col gap-3">
@@ -133,7 +156,10 @@ const SidebarEventEntries = ({
                   onDismissHeadsUp={() => setDraftHeadsUp(null)}
                 />
               )}
-              {eventEntries.map((event) => {
+              {visibleEvents.length === 0 && draftName === null && (
+                <div className="px-2 py-4 text-center text-xs text-muted-foreground">No matching events.</div>
+              )}
+              {visibleEvents.map((event) => {
                 const armedHere = armed?.type === 'event' && armed.script === event.path;
                 const eventKey = normalizeEventScriptPath(event.path);
                 const childInstances = instancesByFile.get(eventKey) ?? [];

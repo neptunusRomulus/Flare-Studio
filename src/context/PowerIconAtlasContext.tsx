@@ -7,14 +7,22 @@ import {
   ICONS_PNG,
   STUDIO_ICON_MAP_PATH,
   STUDIO_ICONS_DIR,
+  appendIconSetLines,
   applyIconAssignmentsToFiles,
   applyPackedAssignments,
+  atlasMetrics,
   cropIconCell,
+  isLibraryOwnerKey,
+  libraryAtlasFirstId,
+  libraryAtlasRel,
+  libraryPageForIndex,
   markPending,
   mapsEqual,
+  nextLibraryIconIndex,
   normalizeIconCell,
   ownerKey,
   packIconAtlas,
+  packIconAtlasPage,
   parseIconSize,
   parseStudioIconMap,
   parseStudioStart,
@@ -35,6 +43,14 @@ import { toast } from '@/hooks/use-toast';
 
 export type PowerIconKind = 'power' | 'effect';
 
+export type IconLibraryEntry = {
+  index: number;
+  name: string;
+  source: string;
+  imported: boolean;
+  pending: boolean;
+};
+
 type AtlasImage = {
   rel: string;
   firstId: number;
@@ -52,6 +68,8 @@ type PowerIconAtlasValue = {
   previewFor: (kind: PowerIconKind, id: string, iconValue?: string | null) => string | null;
   previewIcon: (iconValue?: string | number | null) => string | null;
   importFor: (kind: PowerIconKind, id: string, currentIcon?: string | null) => Promise<void>;
+  libraryEntries: IconLibraryEntry[];
+  importLibraryIcons: () => Promise<IconLibraryEntry[]>;
 };
 
 const EMPTY: PowerIconAtlasValue = {
@@ -62,6 +80,8 @@ const EMPTY: PowerIconAtlasValue = {
   previewFor: () => null,
   previewIcon: () => null,
   importFor: async () => {},
+  libraryEntries: [],
+  importLibraryIcons: async () => [],
 };
 
 const PowerIconAtlasContext = createContext<PowerIconAtlasValue>(EMPTY);
@@ -120,6 +140,14 @@ async function detectProjectAtlas(projectPath: string, iconsTxt: string | null |
   return resolveProjectIconAtlas({ projectHasFile: (rel) => !!hasFile[rel], iconsTxt });
 }
 
+function ownerSourceCount(map: StudioIconMap): number {
+  return Object.keys(map.sources).filter((key) => !isLibraryOwnerKey(key)).length;
+}
+
+function librarySourceCount(map: StudioIconMap): number {
+  return Object.keys(map.sources).filter((key) => isLibraryOwnerKey(key)).length;
+}
+
 function overrideWarning(opts: {
   workflow: IconWorkflow;
   projectHasAtlas: boolean;
@@ -129,12 +157,12 @@ function overrideWarning(opts: {
   const skip = shouldSkipProjectAtlasBuild({
     workflow: opts.workflow,
     projectHasAtlas: opts.projectHasAtlas,
-    importedSourceCount: Object.keys(opts.map.sources).length,
+    importedSourceCount: ownerSourceCount(opts.map),
     requiredModProvidesIcons: opts.requiredModProvidesIcons,
     overrideConfirmed: opts.map.modOverrideConfirmed,
   });
   if (!skip.skip) return null;
-  return Object.keys(opts.map.sources).length > 0 ? skip.reason : null;
+  return ownerSourceCount(opts.map) > 0 ? skip.reason : null;
 }
 
 async function confirmChoice(title: string, detail: string, confirmId: string, confirmLabel: string): Promise<boolean> {
@@ -180,11 +208,12 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
   const skip = shouldSkipProjectAtlasBuild({
     workflow,
     projectHasAtlas,
-    importedSourceCount: Object.keys(map.sources).length,
+    importedSourceCount: ownerSourceCount(map),
     requiredModProvidesIcons,
     overrideConfirmed: map.modOverrideConfirmed,
   });
-  const dirty = !mapsEqual(map, diskMap) || (map.pending.length > 0 && !skip.skip);
+  const dirty = !mapsEqual(map, diskMap)
+    || (map.pending.length > 0 && (!skip.skip || librarySourceCount(map) > 0));
 
   const persistMap = useCallback(async (next: StudioIconMap) => {
     if (!projectPath) return false;
@@ -346,9 +375,17 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
     return previewIndex(index);
   }, [sourcePreviews, previewIndex]);
 
-  const previewIcon = useCallback((iconValue?: string | number | null) => (
-    previewIndex(iconNumber(iconValue))
-  ), [previewIndex]);
+  const previewIcon = useCallback((iconValue?: string | number | null) => {
+    const index = iconNumber(iconValue);
+    if (index == null) return null;
+    const current = mapRef.current;
+    for (const [key, assigned] of Object.entries(current.indexes)) {
+      if (assigned !== index) continue;
+      const source = current.sources[key];
+      if (source && sourcePreviews[source]) return sourcePreviews[source];
+    }
+    return previewIndex(index);
+  }, [previewIndex, sourcePreviews]);
 
   const importFor = useCallback(async (kind: PowerIconKind, id: string, currentIcon?: string | null) => {
     if (!projectPath) {
@@ -433,21 +470,128 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
     if (message) toast({ title: 'Atlas not built', description: message, variant: 'destructive' });
   }, [persistMap, projectPath]);
 
+  const libraryEntries = useMemo<IconLibraryEntry[]>(() => {
+    const entries = new Map<number, IconLibraryEntry>();
+    const libraryKeys = new Map<number, string>();
+    for (const [key, index] of Object.entries(map.indexes)) {
+      if (isLibraryOwnerKey(key)) libraryKeys.set(index, key);
+    }
+    for (const atlas of atlases) {
+      const metrics = atlasMetrics(atlas.width, atlas.height, iconSize);
+      const fileName = atlas.rel.split('/').pop() || atlas.rel;
+      for (let rel = 0; rel < metrics.cellCount; rel += 1) {
+        const index = atlas.firstId + rel;
+        if (libraryKeys.has(index)) continue;
+        entries.set(index, {
+          index,
+          name: `${fileName} #${rel}`,
+          source: atlas.rel,
+          imported: false,
+          pending: false,
+        });
+      }
+    }
+    for (const [index, key] of libraryKeys) {
+      const id = key.slice('library:'.length);
+      entries.set(index, {
+        index,
+        name: id.replace(/_/g, ' '),
+        source: map.sources[key] || '',
+        imported: true,
+        pending: map.pending.includes(key),
+      });
+    }
+    return [...entries.values()].sort((a, b) => a.index - b.index);
+  }, [atlases, iconSize, map]);
+
+  const importLibraryIcons = useCallback(async (): Promise<IconLibraryEntry[]> => {
+    if (!projectPath) {
+      toast({ title: 'No project', description: 'Open a project before importing icons.', variant: 'destructive' });
+      return [];
+    }
+    const electron = api();
+    if (!electron?.importIconFiles) {
+      toast({ title: 'Restart required', description: 'Icon import needs a full Electron restart (npm run electron-dev).', variant: 'destructive' });
+      return [];
+    }
+    const result = await electron.importIconFiles({
+      projectPath,
+      destDir: STUDIO_ICONS_DIR,
+      title: 'Import library icons',
+    });
+    if (!result.success) {
+      if (!result.cancelled) toast({ title: 'Import failed', description: result.error || 'Could not import the icons.', variant: 'destructive' });
+      return [];
+    }
+    const files = result.files || [];
+    if (!files.length) return [];
+    const size = iconSizeRef.current;
+    const occupied = new Set<number>(Object.values(mapRef.current.indexes));
+    for (const atlas of atlasesRef.current) {
+      const metrics = atlasMetrics(atlas.width, atlas.height, size);
+      for (let rel = 0; rel < metrics.cellCount; rel += 1) occupied.add(atlas.firstId + rel);
+    }
+    let nextMap = mapRef.current;
+    const previews: Record<string, string> = {};
+    const added: IconLibraryEntry[] = [];
+    for (const file of files) {
+      const raw = String(file.name || file.rel || 'icon').replace(/\.png$/i, '');
+      const baseId = raw.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'icon';
+      let id = baseId;
+      let suffix = 2;
+      while (nextMap.sources[ownerKey('library', id)]) {
+        id = `${baseId}_${suffix}`;
+        suffix += 1;
+      }
+      const key = ownerKey('library', id);
+      const index = nextLibraryIconIndex(nextMap, occupied);
+      occupied.add(index);
+      nextMap = {
+        ...nextMap,
+        sources: { ...nextMap.sources, [key]: file.rel },
+        indexes: { ...nextMap.indexes, [key]: index },
+        pending: [...new Set([...nextMap.pending, key])],
+      };
+      const dataUrl = electron.readFileAsDataURL ? await electron.readFileAsDataURL(joinPath(projectPath, file.rel)) : null;
+      const decoded = dataUrl ? await pixelsFromDataURL(dataUrl) : null;
+      if (decoded) {
+        const normalized = normalizeIconCell(decoded.pixels, decoded.width, decoded.height, size);
+        previews[file.rel] = dataURLFromPixels(size, size, normalized);
+      }
+      added.push({ index, name: id.replace(/_/g, ' '), source: file.rel, imported: true, pending: true });
+    }
+    if (!added.length) return [];
+    mapRef.current = nextMap;
+    setMap(nextMap);
+    setSourcePreviews((prev) => ({ ...prev, ...previews }));
+    await persistMap(nextMap);
+    toast({
+      title: added.length === 1 ? 'Icon imported' : 'Icons imported',
+      description: `${added.length === 1 ? added[0].name : `${added.length} icons`} added to the project icon library and will be packed into a generated atlas on save.`,
+    });
+    return added;
+  }, [persistMap, projectPath]);
+
   const save = useCallback(async () => {
     if (!projectPath) return;
     const current = mapRef.current;
+    const ownerPendingKeys = current.pending.filter((key) => current.sources[key] && !isLibraryOwnerKey(key));
+    const libraryPendingKeys = current.pending.filter((key) => current.sources[key] && isLibraryOwnerKey(key));
     const message = overrideWarning({
       workflow: workflowRef.current,
       projectHasAtlas: hasAtlasRef.current,
       map: current,
       requiredModProvidesIcons: requiredModRef.current,
     });
-    if (message) {
+    if (message && ownerPendingKeys.length > 0) {
       setWarning(message);
-      await persistMap(current);
-      return;
+      if (!libraryPendingKeys.length) {
+        await persistMap(current);
+        return;
+      }
+    } else if (!message) {
+      setWarning(null);
     }
-    setWarning(null);
     if (current.pending.length === 0) {
       if (!mapsEqual(current, diskMapRef.current)) await persistMap(current);
       return;
@@ -457,72 +601,142 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
       toast({ title: 'Restart required', description: 'Packing icons needs a full Electron restart (npm run electron-dev).', variant: 'destructive' });
       return;
     }
-    const iconsTxt = await electron.readFile?.(joinPath(projectPath, 'engine/icons.txt'));
-    const packTarget = await detectProjectAtlas(projectPath, iconsTxt);
-    let existing: { width: number; height: number; pixels: Uint8ClampedArray } | null = null;
-    if (packTarget.exists) {
-      const dataUrl = await electron.readFileAsDataURL(joinPath(projectPath, packTarget.rel));
-      const decoded = dataUrl ? await pixelsFromDataURL(dataUrl) : null;
-      if (decoded) existing = decoded;
+    let nextMap = current;
+
+    if (ownerPendingKeys.length > 0 && !message) {
+      const iconsTxt = await electron.readFile?.(joinPath(projectPath, 'engine/icons.txt'));
+      const packTarget = await detectProjectAtlas(projectPath, iconsTxt);
+      let existing: { width: number; height: number; pixels: Uint8ClampedArray } | null = null;
+      if (packTarget.exists) {
+        const dataUrl = await electron.readFileAsDataURL(joinPath(projectPath, packTarget.rel));
+        const decoded = dataUrl ? await pixelsFromDataURL(dataUrl) : null;
+        if (decoded) existing = decoded;
+      }
+      const size = iconSizeRef.current;
+      const cells: Array<{ pixels: Uint8ClampedArray; index?: number }> = [];
+      const packedKeys: string[] = [];
+      for (const key of ownerPendingKeys) {
+        const rel = current.sources[key];
+        const dataUrl = await electron.readFileAsDataURL(joinPath(projectPath, rel));
+        const decoded = dataUrl ? await pixelsFromDataURL(dataUrl) : null;
+        if (!decoded) continue;
+        packedKeys.push(key);
+        cells.push({
+          pixels: normalizeIconCell(decoded.pixels, decoded.width, decoded.height, size),
+          index: current.indexes[key],
+        });
+      }
+      if (cells.length) {
+        const packed = packIconAtlas({
+          iconSize: size,
+          firstId: packTarget.firstId,
+          existing,
+          cells,
+        });
+        const dataUrl = dataURLFromPixels(packed.width, packed.height, packed.pixels);
+        const written = await electron.writeFileFromDataURL(joinPath(projectPath, packTarget.rel), dataUrl);
+        if (!written) {
+          toast({ title: 'Icon atlas failed', description: `Could not write ${packTarget.rel}.`, variant: 'destructive' });
+          return;
+        }
+        const assignments: Record<string, number> = {};
+        packedKeys.forEach((key, index) => { assignments[key] = packed.assignments[index]; });
+        const files = await loadProjectTextMap(projectPath);
+        const nextFiles = applyIconAssignmentsToFiles(files, assignments);
+        const changed = Object.entries(nextFiles).filter(([path, content]) => files[path] !== content);
+        if (changed.length) {
+          await writeProjectFiles(projectPath, changed.map(([path, content]) => ({ path, content })));
+          notifyPowerFilePatches(Object.fromEntries(changed));
+        }
+        nextMap = applyPackedAssignments(nextMap, assignments);
+        hasAtlasRef.current = true;
+        setProjectHasAtlas(true);
+        setRequiredModProvidesIcons(false);
+        const packedAtlas: AtlasImage = {
+          rel: packTarget.rel,
+          firstId: packed.firstId,
+          dataUrl,
+          width: packed.width,
+          height: packed.height,
+          pixels: packed.pixels,
+        };
+        setAtlases((previous) => [
+          ...previous.filter((entry) => !(entry.rel === packTarget.rel && entry.firstId === packed.firstId)),
+          packedAtlas,
+        ]);
+      }
     }
-    const size = iconSizeRef.current;
-    const keys = current.pending.filter((key) => current.sources[key]);
-    const cells: Array<{ pixels: Uint8ClampedArray; index?: number }> = [];
-    const packedKeys: string[] = [];
-    for (const key of keys) {
-      const rel = current.sources[key];
-      const dataUrl = await electron.readFileAsDataURL(joinPath(projectPath, rel));
-      const decoded = dataUrl ? await pixelsFromDataURL(dataUrl) : null;
-      if (!decoded) continue;
-      packedKeys.push(key);
-      cells.push({
-        pixels: normalizeIconCell(decoded.pixels, decoded.width, decoded.height, size),
-        index: current.indexes[key],
-      });
+
+    if (libraryPendingKeys.length > 0) {
+      const size = iconSizeRef.current;
+      const occupied = new Set<number>(Object.values(nextMap.indexes));
+      for (const atlas of atlasesRef.current) {
+        const metrics = atlasMetrics(atlas.width, atlas.height, size);
+        for (let rel = 0; rel < metrics.cellCount; rel += 1) occupied.add(atlas.firstId + rel);
+      }
+      const pages = new Map<number, { cells: Array<{ cell: number; pixels: Uint8ClampedArray }>; indexes: Record<string, number> }>();
+      for (const key of libraryPendingKeys) {
+        let index = nextMap.indexes[key];
+        if (index == null || !libraryPageForIndex(index)) {
+          index = nextLibraryIconIndex(nextMap, occupied);
+          occupied.add(index);
+          nextMap = { ...nextMap, indexes: { ...nextMap.indexes, [key]: index } };
+        }
+        const page = libraryPageForIndex(index);
+        if (!page) continue;
+        const dataUrl = await electron.readFileAsDataURL(joinPath(projectPath, nextMap.sources[key]));
+        const decoded = dataUrl ? await pixelsFromDataURL(dataUrl) : null;
+        if (!decoded) continue;
+        const entry = pages.get(page.page) || { cells: [], indexes: {} };
+        entry.cells.push({ cell: page.cell, pixels: normalizeIconCell(decoded.pixels, decoded.width, decoded.height, size) });
+        entry.indexes[key] = index;
+        pages.set(page.page, entry);
+      }
+      const iconSetEntries: Array<{ firstId: number; rel: string }> = [];
+      for (const [pageNumber, entry] of [...pages.entries()].sort((a, b) => a[0] - b[0])) {
+        const pageRel = libraryAtlasRel(pageNumber);
+        const firstId = libraryAtlasFirstId(pageNumber);
+        let existing: { width: number; height: number; pixels: Uint8ClampedArray } | null = null;
+        const pageExists = electron.fileExists ? await electron.fileExists(joinPath(projectPath, pageRel)) : false;
+        if (pageExists) {
+          const dataUrl = await electron.readFileAsDataURL(joinPath(projectPath, pageRel));
+          const decoded = dataUrl ? await pixelsFromDataURL(dataUrl) : null;
+          if (!decoded) {
+            toast({ title: 'Icon atlas failed', description: `Could not read ${pageRel}. The existing page was left untouched.`, variant: 'destructive' });
+            return;
+          }
+          existing = decoded;
+        }
+        const packedPage = packIconAtlasPage({ iconSize: size, existing, cells: entry.cells });
+        const dataUrl = dataURLFromPixels(packedPage.width, packedPage.height, packedPage.pixels);
+        const written = await electron.writeFileFromDataURL(joinPath(projectPath, pageRel), dataUrl);
+        if (!written) {
+          toast({ title: 'Icon atlas failed', description: `Could not write ${pageRel}.`, variant: 'destructive' });
+          return;
+        }
+        setAtlases((previous) => [
+          ...previous.filter((atlas) => !(atlas.rel === pageRel && atlas.firstId === firstId)),
+          { rel: pageRel, firstId, dataUrl, width: packedPage.width, height: packedPage.height, pixels: packedPage.pixels },
+        ]);
+        iconSetEntries.push({ firstId, rel: pageRel });
+        nextMap = applyPackedAssignments(nextMap, entry.indexes);
+      }
+      if (iconSetEntries.length) {
+        const files = await loadProjectTextMap(projectPath);
+        const currentIconsTxt = files['engine/icons.txt'] ?? '';
+        const nextIconsTxt = appendIconSetLines(currentIconsTxt, iconSetEntries);
+        if (nextIconsTxt !== currentIconsTxt) {
+          const saved = await writeProjectFiles(projectPath, [{ path: 'engine/icons.txt', content: nextIconsTxt }]);
+          if (!saved) {
+            toast({ title: 'Icon atlas failed', description: 'Could not register the generated atlas in engine/icons.txt.', variant: 'destructive' });
+            return;
+          }
+        }
+      }
     }
-    if (!cells.length) {
-      await persistMap(current);
-      return;
-    }
-    const packed = packIconAtlas({
-      iconSize: size,
-      firstId: packTarget.firstId,
-      existing,
-      cells,
-    });
-    const dataUrl = dataURLFromPixels(packed.width, packed.height, packed.pixels);
-    const written = await electron.writeFileFromDataURL(joinPath(projectPath, packTarget.rel), dataUrl);
-    if (!written) {
-      toast({ title: 'Icon atlas failed', description: `Could not write ${packTarget.rel}.`, variant: 'destructive' });
-      return;
-    }
-    const assignments: Record<string, number> = {};
-    packedKeys.forEach((key, index) => { assignments[key] = packed.assignments[index]; });
-    const files = await loadProjectTextMap(projectPath);
-    const nextFiles = applyIconAssignmentsToFiles(files, assignments);
-    const changed = Object.entries(nextFiles).filter(([path, content]) => files[path] !== content);
-    if (changed.length) {
-      await writeProjectFiles(projectPath, changed.map(([path, content]) => ({ path, content })));
-      notifyPowerFilePatches(Object.fromEntries(changed));
-    }
-    const nextMap = applyPackedAssignments(current, assignments);
+
     await persistMap(nextMap);
     setMap(nextMap);
-    hasAtlasRef.current = true;
-    setProjectHasAtlas(true);
-    setRequiredModProvidesIcons(false);
-    const packedAtlas: AtlasImage = {
-      rel: packTarget.rel,
-      firstId: packed.firstId,
-      dataUrl,
-      width: packed.width,
-      height: packed.height,
-      pixels: packed.pixels,
-    };
-    setAtlases((previous) => [
-      ...previous.filter((entry) => !(entry.rel === packTarget.rel && entry.firstId === packed.firstId)),
-      packedAtlas,
-    ]);
   }, [persistMap, projectPath]);
 
   const draftFiles = useMemo(
@@ -543,7 +757,9 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
     previewFor,
     previewIcon,
     importFor,
-  }), [iconSize, warning, workflow, previewFor, previewIcon, importFor]);
+    libraryEntries,
+    importLibraryIcons,
+  }), [iconSize, warning, workflow, previewFor, previewIcon, importFor, libraryEntries, importLibraryIcons]);
 
   return <PowerIconAtlasContext.Provider value={value}>{children}</PowerIconAtlasContext.Provider>;
 }

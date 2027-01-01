@@ -24,6 +24,10 @@ export const STUDIO_ICON_MAP_PATH = 'content/icons/studio-map.json';
 export const DEFAULT_ICON_SIZE = 32;
 export const DEFAULT_ATLAS_COLUMNS = 16;
 export const ICON_ATLAS_MAP_VERSION = 1 as const;
+export const STUDIO_LIBRARY_FIRST_ID = 65536;
+export const STUDIO_LIBRARY_PAGE_SIZE = 256;
+export const STUDIO_LIBRARY_COLUMNS = 16;
+export const STUDIO_LIBRARY_ROWS = 16;
 
 export const MOD_ATLAS_OVERRIDE_WARNING =
   "Can't build a project icon atlas: this project has no own icons.png, and existing icon= values still refer to a required mod's icons. A new project icons.png would replace that atlas and break those icons. Imported images are kept, but were not packed.";
@@ -34,7 +38,7 @@ export const INHERIT_ATLAS_WARNING =
 export const MOD_OVERRIDE_BUILD_WARNING =
   "A new project icons.png would replace the required mod's atlas in the game. Confirm that before it can be packed.";
 
-export type StudioIconOwner = { kind: 'power' | 'effect'; id: string };
+export type StudioIconOwner = { kind: 'power' | 'effect' | 'library'; id: string };
 
 export type StudioIconMap = {
   version: typeof ICON_ATLAS_MAP_VERSION;
@@ -44,14 +48,14 @@ export type StudioIconMap = {
   modOverrideConfirmed?: boolean;
 };
 
-export function ownerKey(kind: 'power' | 'effect', id: string): string {
+export function ownerKey(kind: 'power' | 'effect' | 'library', id: string): string {
   return `${kind}:${String(id || '').trim()}`;
 }
 
 export function parseOwnerKey(key: string): StudioIconOwner | null {
-  const match = String(key || '').match(/^(power|effect):(.+)$/);
+  const match = String(key || '').match(/^(power|effect|library):(.+)$/);
   if (!match) return null;
-  return { kind: match[1] as 'power' | 'effect', id: match[2] };
+  return { kind: match[1] as 'power' | 'effect' | 'library', id: match[2] };
 }
 
 export function emptyStudioIconMap(): StudioIconMap {
@@ -208,6 +212,81 @@ export function resolveProjectIconAtlas(opts: {
   if (opts.projectHasFile(ICONS_PNG)) return { rel: ICONS_PNG, firstId: 0, exists: true };
   const listed = sets.find((set) => set.rel === ICONS_PNG && Number.isInteger(set.firstId) && set.firstId >= 0);
   return { rel: ICONS_PNG, firstId: listed?.firstId ?? 0, exists: false };
+}
+
+export function isLibraryOwnerKey(key: string): boolean {
+  return String(key || '').startsWith('library:');
+}
+
+export function libraryAtlasRel(page: number): string {
+  return `${STUDIO_ICONS_DIR}/library-${Math.max(0, Math.floor(page))}.png`;
+}
+
+export function libraryAtlasFirstId(page: number): number {
+  return STUDIO_LIBRARY_FIRST_ID + Math.max(0, Math.floor(page)) * STUDIO_LIBRARY_PAGE_SIZE;
+}
+
+export function libraryPageForIndex(index: number): { page: number; cell: number; firstId: number; rel: string } | null {
+  if (!Number.isInteger(index) || index < STUDIO_LIBRARY_FIRST_ID) return null;
+  const offset = index - STUDIO_LIBRARY_FIRST_ID;
+  const page = Math.floor(offset / STUDIO_LIBRARY_PAGE_SIZE);
+  return { page, cell: offset % STUDIO_LIBRARY_PAGE_SIZE, firstId: libraryAtlasFirstId(page), rel: libraryAtlasRel(page) };
+}
+
+export function nextLibraryIconIndex(map: StudioIconMap, usedIndexes: Iterable<number> = []): number {
+  const used = new Set<number>([...usedIndexes]);
+  for (const [key, index] of Object.entries(map.indexes)) {
+    if (isLibraryOwnerKey(key)) used.add(index);
+  }
+  let index = STUDIO_LIBRARY_FIRST_ID;
+  while (used.has(index)) index += 1;
+  return index;
+}
+
+export function packIconAtlasPage(opts: {
+  iconSize: number;
+  existing?: { width: number; height: number; pixels: Uint8ClampedArray } | null;
+  cells: Array<{ cell: number; pixels: Uint8ClampedArray }>;
+}): { width: number; height: number; columns: number; rows: number; pixels: Uint8ClampedArray } {
+  const iconSize = opts.iconSize > 0 ? Math.floor(opts.iconSize) : DEFAULT_ICON_SIZE;
+  const existing = opts.existing && opts.existing.width > 0 && opts.existing.height > 0 ? opts.existing : null;
+  const baseMetrics = existing ? atlasMetrics(existing.width, existing.height, iconSize) : { columns: STUDIO_LIBRARY_COLUMNS, rows: STUDIO_LIBRARY_ROWS, cellCount: STUDIO_LIBRARY_COLUMNS * STUDIO_LIBRARY_ROWS };
+  const columns = Math.max(1, baseMetrics.columns);
+  const neededRows = opts.cells.reduce((rows, cell) => Math.max(rows, Math.floor(Math.max(0, cell.cell) / columns) + 1), baseMetrics.rows);
+  const rows = Math.max(STUDIO_LIBRARY_ROWS, neededRows);
+  const width = columns * iconSize;
+  const height = rows * iconSize;
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  if (existing) {
+    const existingMetrics = atlasMetrics(existing.width, existing.height, iconSize);
+    for (let rel = 0; rel < existingMetrics.cellCount; rel += 1) {
+      copyCell(pixels, width, columns, iconSize, rel, readCell(existing.pixels, existing.width, columns, iconSize, rel));
+    }
+  }
+  for (const cell of opts.cells) {
+    if (!Number.isInteger(cell.cell) || cell.cell < 0) continue;
+    copyCell(pixels, width, columns, iconSize, cell.cell, normalizeIconCell(cell.pixels, iconSize, iconSize, iconSize));
+  }
+  return { width, height, columns, rows, pixels };
+}
+
+export function appendIconSetLines(text: string | null | undefined, entries: Array<{ firstId: number; rel: string }>): string {
+  let out = String(text || '');
+  if (!out.trim()) out = 'APPEND\n';
+  else if (!out.endsWith('\n')) out += '\n';
+  for (const entry of entries) {
+    const rel = String(entry.rel || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!rel) continue;
+    const escaped = rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(`^\\s*icon_set\\s*=\\s*${firstIdPattern(entry.firstId)}\\s*,\\s*${escaped.replace(/\//g, '\\/')}\\s*$`, 'm');
+    if (pattern.test(out)) continue;
+    out += `icon_set=${entry.firstId},${rel}\n`;
+  }
+  return out;
+}
+
+function firstIdPattern(firstId: number): string {
+  return String(Math.max(0, Math.floor(firstId))).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export type PackedIconCell = { pixels: Uint8ClampedArray; index?: number };

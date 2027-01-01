@@ -32,6 +32,7 @@ import { setPowerToken } from '@/editor/itemPowerValues';
 import { usePowerIconAtlas } from '@/context/PowerIconAtlasContext';
 import { DEFAULT_ITEM_QUALITIES, loadItemQualities, type ItemQuality } from '@/editor/itemQualities';
 import ItemGamePreview from '@/components/ItemGamePreview';
+import IconLibraryDialog from '@/components/ui/icon-library-dialog';
 
 const EMPTY_POWER = '__empty__';
 
@@ -257,6 +258,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   const [powerNames, setPowerNames] = useState<Record<string, string>>({});
   const [itemQualities, setItemQualities] = useState<ItemQuality[]>(DEFAULT_ITEM_QUALITIES);
   const [searchQuery, setSearchQuery] = useState('');
+  const [iconLibraryOpen, setIconLibraryOpen] = useState(false);
   const ctx = useAppContext();
   const { previewIcon } = usePowerIconAtlas();
   const currentProjectPath = typeof ctx.currentProjectPath === 'string' ? ctx.currentProjectPath : null;
@@ -493,10 +495,21 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                     value={editingItem.icon ?? ''}
                     onChange={(e) => updateEditingItemField('icon', e.target.value)}
                     placeholder="Choose an icon"
+                    aria-label="Item icon ID"
                     className="h-8"
                   />
+                  <Button type="button" variant="outline" size="sm" className="h-8 shrink-0 text-xs" onClick={() => setIconLibraryOpen(true)}>
+                    Library
+                  </Button>
                 </div>
               </div>
+              <IconLibraryDialog
+                open={iconLibraryOpen}
+                onOpenChange={setIconLibraryOpen}
+                title="Choose Item Icon"
+                selectedIndex={/^\d+$/.test(editingItem.icon ?? '') ? Number(editingItem.icon) : null}
+                onSelect={(index) => updateEditingItemField('icon', String(index))}
+              />
               <div className="pt-2">
                 <Label className="text-xs text-muted-foreground block mb-2 font-normal">Role</Label>
                 <div className="flex flex-wrap gap-1.5">

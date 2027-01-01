@@ -71,7 +71,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   filters sections by title and field name and expands the matching sections.
 - Item `icon=` is an engine icon-atlas index, not an image path. The item editor, Items sidebar, loot rows, and
   vendor shelves preview the icon from the project/mod `engine/icons.txt` icon sets (the last matching set wins,
-  as in the engine).
+  as in the engine). The Icon Library dialog browses those sets and imports PNGs into the project-owned
+  `images/icons/studio/` library; imports are packed into paged atlases (64 icons per page at the project icon
+  size) on save and registered in `engine/icons.txt` with APPEND-safe `icon_set` lines. The same browser is
+  available from item, power, and effect icon fields; item icon IDs remain plain numeric engine IDs.
 - Item quality (rarity) uses the effective `items/qualities.txt` from the project and its required mods,
   including `APPEND` and `[settings] sort_order`. The volume-style stepped picker has one stop per quality; its
   track, thumb, and selected label use the quality's engine color, and a custom quality id still works. The

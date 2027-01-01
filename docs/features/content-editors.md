@@ -11,8 +11,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [ ] A power `script=` is written as `trigger,filename` and resolves against an existing `scripts/*.txt`.
 - [ ] Editing a randomizer definition does not detach the items that reference it by `randomizer_def`.
 - [ ] The Items sidebar lists items as flat rows grouped under plain role headings (no collapsible
-  accordions), matching the NPC/Enemy/Event list style; the header keeps `Types` and a local `Search...`
-  input beside the icon-only `+`.
+  accordions), matching the NPC/Enemy/Event list style; the search row has a local `Search...` input,
+  an icon-only gear (`Item Settings` tooltip) and the icon-only `+`.
 - [x] Project references stay searchable and self-describing: shared `ReferenceField` / `ReferenceListField`
   pickers show project labels and allow a custom value. Item editing picks item types, equipment flags,
   classes, animations, statuses, books, skills, sounds and crafting sounds from the effective project and
@@ -49,10 +49,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - `items/random/*.txt` random variant tables are edited on the Items Random tab; `randomizer_def` on an item
   points at one. The item editor shows the table name instead of the path and its **Edit random tables** button
   opens the Random tab.
-- The Items sidebar mirrors the NPC/Enemy/Event lists: an `Items` title row with a compact `Types` button,
-  then a local `Search...` field beside the icon-only `+`, and flat rows with a tooltip/context menu. Typing
-  filters items by name inside this sidebar only; empty role groups are hidden, and roles stay plain title
-  headings that are always visible.
+- The Items sidebar mirrors the NPC/Enemy/Event lists: an `Items` title row, then a local `Search...` field
+  beside an icon-only gear (`Item Settings` tooltip) and the icon-only `+`, and flat rows with a tooltip/context
+  menu. Typing filters items by name inside this sidebar only; empty role groups are hidden, and roles stay
+  plain title headings that are always visible.
 - The Types window edits `items/types.txt`, `items/qualities.txt` and `items/sets.txt` as labeled controls
   instead of raw key/value rows: switches for the type flags, a color swatch plus rgb text for quality/set
   colors, the Icon Library picker for quality overlay icons, project item chips for set membership, and

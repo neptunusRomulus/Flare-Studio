@@ -2,7 +2,7 @@ import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import Tooltip from '@/components/ui/tooltip';
-import { Apple, Book, Folder, Key, Layers, Sheet, Sword } from 'lucide-react';
+import { Apple, Book, Folder, Key, Layers, Settings, Sheet, Sword } from 'lucide-react';
 import { ITEM_ROLE_META, ITEM_ROLE_SELECTIONS } from '@/editor/itemRoles';
 import type { ItemRole, ItemResourceSubtype } from '@/editor/itemRoles';
 import ElementContextMenu from '@/components/ElementContextMenu';
@@ -77,18 +77,6 @@ const SidebarItemsPanel = ({
     <div className="flex flex-col flex-1">
       <div className="flex items-center justify-between gap-2 px-1 py-1.5">
         <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Items</div>
-        <Tooltip content="Manage item types, qualities and sets" side="bottom">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label="Item types, qualities and sets"
-            className="text-xs px-2 py-1 h-7"
-            onClick={() => openEngineStudio('items')}
-          >
-            Types
-          </Button>
-        </Tooltip>
       </div>
       <div className="flex items-center gap-1.5 px-1 pb-1.5">
         <Input
@@ -99,6 +87,18 @@ const SidebarItemsPanel = ({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+        <Tooltip content="Item Settings" side="bottom">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Item Settings"
+            className="h-7 w-7 shrink-0 text-muted-foreground"
+            onClick={() => openEngineStudio('items')}
+          >
+            <Settings className="w-3.5 h-3.5" />
+          </Button>
+        </Tooltip>
         <ListAddButton label="Add Item" onClick={onAddItem} />
       </div>
       <div className="flex-1 min-h-0 flex flex-col gap-3">

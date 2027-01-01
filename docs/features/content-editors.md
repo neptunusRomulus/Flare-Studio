@@ -40,9 +40,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   bands come from `scripts/power-tiers.mjs` (flare-game p33/p66). Status fields use the shared
   `story-flag-suggestions` datalist.
 - Power editor `script=` is `trigger,filename` (`on_cast`, `on_hit`, or `on_wall` plus a `scripts/*.txt` path).
-  It uses the shared `event-script-suggestions` list; animation and sound values pick from `animations/` and
-  `soundfx/` with a searchable card list (`src/editor/projectReferences.ts`). Common properties stay grouped
-  in Properties; `More` reveals every remaining engine-supported power key.
+  The form labels it **Event**, shows the trigger with plain labels, and targets events with the same searchable
+  picker as event cards; animation, caster animation, sound and damage type use project-backed reference fields.
+  Common properties stay grouped in Properties; `More` reveals every remaining engine-supported power key.
 
 ## Items, animations, cutscenes
 
@@ -91,6 +91,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   lines preserved on save; list-valued fields explain their comma-separated syntax in tooltips.
 - Item damage and absorb are grouped separately from their level-scaled `dmg_min`/`dmg_max` and
   `abs_min`/`abs_max` components, which stay collapsed under "Advanced damage scaling".
+- Repeatable and composite item values use labeled rows instead of raw comma text: stat pairs, damage/absorb
+  ranges, scaling pairs, crafting items with a quantity, power targets, post effects, and event steps each have
+  their own pickers and fields. Event targets are labeled **Event** and chosen from project events.
 - Cutscenes in `cutscenes/*.txt` are edited on the World Settings card. The editor lists those files, keeps
   component order and INCLUDE lines, and writes the engine file (not a JSON sidecar). Header `music` picks
   from `music/`; a scene's `image` and `soundfx` pick from `images/` and `soundfx/` with a searchable card

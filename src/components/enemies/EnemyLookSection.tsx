@@ -1,8 +1,12 @@
 import { Input } from '@/components/ui/input';
+import { ChipsField } from '@/components/ui/structured-inputs';
+import { ReferenceField } from '@/components/ui/reference-field';
+import { useProjectReferences } from '@/hooks/useProjectReferences';
 import { enemyPropertyTooltips } from './enemyModel';
 import { Flag, LabelWithTooltip, MoreToggle, EditorSection, enemyInputCls } from './enemyFormPrimitives';
 
 export type EnemyLookSectionProps = {
+  projectPath: string;
   sfxAttack: string; setSfxAttack: (v: string) => void;
   sfxHit: string; setSfxHit: (v: string) => void;
   sfxDie: string; setSfxDie: (v: string) => void;
@@ -23,6 +27,7 @@ export type EnemyLookSectionProps = {
 };
 
 const EnemyLookSection = ({
+  projectPath,
   sfxAttack, setSfxAttack,
   sfxHit, setSfxHit,
   sfxDie, setSfxDie,
@@ -41,20 +46,21 @@ const EnemyLookSection = ({
   corpseRenderBelow, setCorpseRenderBelow,
   lookMore, setLookMore,
 }: EnemyLookSectionProps) => {
+  const soundOptions = useProjectReferences(projectPath, 'sounds');
   return (
     <EditorSection title="Look & sounds">
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
           <LabelWithTooltip field="sfxAttack">Attack sound</LabelWithTooltip>
-          <Input value={sfxAttack} onChange={(e) => setSfxAttack(e.target.value)} placeholder="soundfx/enemies/hit.ogg" className={`${enemyInputCls} font-mono`} />
+          <ReferenceField value={sfxAttack} onChange={setSfxAttack} options={soundOptions} allowCustom searchLabel="sounds" ariaLabel="Attack sound" placeholder="Choose a sound" />
         </div>
         <div className="space-y-1">
           <LabelWithTooltip field="sfxHit">Hit sound</LabelWithTooltip>
-          <Input value={sfxHit} onChange={(e) => setSfxHit(e.target.value)} placeholder="soundfx/enemies/pain.ogg" className={`${enemyInputCls} font-mono`} />
+          <ReferenceField value={sfxHit} onChange={setSfxHit} options={soundOptions} allowCustom searchLabel="sounds" ariaLabel="Hit sound" placeholder="Choose a sound" />
         </div>
         <div className="space-y-1">
           <LabelWithTooltip field="sfxDie">Death sound</LabelWithTooltip>
-          <Input value={sfxDie} onChange={(e) => setSfxDie(e.target.value)} placeholder="soundfx/enemies/die.ogg" className={`${enemyInputCls} font-mono`} />
+          <ReferenceField value={sfxDie} onChange={setSfxDie} options={soundOptions} allowCustom searchLabel="sounds" ariaLabel="Death sound" placeholder="Choose a sound" />
         </div>
       </div>
       <MoreToggle open={lookMore} onToggle={() => setLookMore((v) => !v)}>
@@ -73,27 +79,27 @@ const EnemyLookSection = ({
           </div>
           <div className="space-y-1">
             <LabelWithTooltip field="renderLayers">Render layers</LabelWithTooltip>
-            <Input value={renderLayers} onChange={(e) => setRenderLayers(e.target.value)} placeholder="e.g. floor,object" className={enemyInputCls} />
+            <ChipsField value={renderLayers} onChange={setRenderLayers} ariaLabel="Render layers" placeholder="Add layer" />
           </div>
           <div className="space-y-1">
             <LabelWithTooltip field="animationSlots">Animation slots</LabelWithTooltip>
-            <Input value={animationSlots} onChange={(e) => setAnimationSlots(e.target.value)} placeholder="e.g. body,weapon" className={enemyInputCls} />
+            <ChipsField value={animationSlots} onChange={setAnimationSlots} ariaLabel="Animation slots" placeholder="Add slot" />
           </div>
           <div className="space-y-1">
             <LabelWithTooltip field="sfxCritDie">Crit death sound</LabelWithTooltip>
-            <Input value={sfxCritDie} onChange={(e) => setSfxCritDie(e.target.value)} className={`${enemyInputCls} font-mono`} />
+            <ReferenceField value={sfxCritDie} onChange={setSfxCritDie} options={soundOptions} allowCustom searchLabel="sounds" ariaLabel="Crit death sound" placeholder="Choose a sound" />
           </div>
           <div className="space-y-1">
             <LabelWithTooltip field="sfxBlock">Block sound</LabelWithTooltip>
-            <Input value={sfxBlock} onChange={(e) => setSfxBlock(e.target.value)} className={`${enemyInputCls} font-mono`} />
+            <ReferenceField value={sfxBlock} onChange={setSfxBlock} options={soundOptions} allowCustom searchLabel="sounds" ariaLabel="Block sound" placeholder="Choose a sound" />
           </div>
           <div className="space-y-1">
             <LabelWithTooltip field="sfxLevelup">Level-up sound</LabelWithTooltip>
-            <Input value={sfxLevelup} onChange={(e) => setSfxLevelup(e.target.value)} className={`${enemyInputCls} font-mono`} />
+            <ReferenceField value={sfxLevelup} onChange={setSfxLevelup} options={soundOptions} allowCustom searchLabel="sounds" ariaLabel="Level-up sound" placeholder="Choose a sound" />
           </div>
           <div className="space-y-1">
             <LabelWithTooltip field="sfxLowhp">Low HP sound</LabelWithTooltip>
-            <Input value={sfxLowhp} onChange={(e) => setSfxLowhp(e.target.value)} className={`${enemyInputCls} font-mono`} />
+            <ReferenceField value={sfxLowhp} onChange={setSfxLowhp} options={soundOptions} allowCustom searchLabel="sounds" ariaLabel="Low HP sound" placeholder="Choose a sound" />
           </div>
         </div>
         <div className="flex flex-wrap gap-4 pt-1">

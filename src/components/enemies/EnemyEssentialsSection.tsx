@@ -271,7 +271,7 @@ const EnemyEssentialsSection = ({
           <Input
             value={powersList}
             onChange={(e) => setPowersList(e.target.value)}
-            placeholder="Category, powers, chance"
+            placeholder="Enter attack power details"
             className={`${enemyInputCls} font-mono ${enemyRequiredControlCls}`}
           />
         )}

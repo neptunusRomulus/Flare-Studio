@@ -599,7 +599,7 @@ const BookEditorView = ({ projectPath }: Props) => {
 
           {selectedBlock?.kind === 'button' ? (
             <div className="space-y-2">
-              <FieldHint hint="[button] block. button_pos is x,y. button_image is optional; the default menu button is used if it is empty. text is an optional label. Other keys are event components run when the button is clicked, including script, book, cutscene, requires_status, set_status and the rest of EventManager. Unlike text and image, requires_status here is an event condition, not a visibility flag.">
+              <FieldHint hint="A button for this page. Button position is X,Y; the image and label are optional. Other keys run event steps when the button is clicked, such as opening a book or cutscene, checking a status, or setting one. The status condition here controls whether the event step runs, not whether the button is visible.">
                 <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Button</div>
               </FieldHint>
               <Field label="button_pos" hint="X and Y position of the button. Drag the button on the page to move it.">
@@ -628,7 +628,7 @@ const BookEditorView = ({ projectPath }: Props) => {
 
           {selectedBlock?.kind === 'event' ? (
             <div className="space-y-2">
-              <FieldHint hint={`${selectedBlock.section} runs EventManager components when the book is ${selectedBlock.section === 'event_open' ? 'opened' : 'closed'}. Typical use is script=. Empty values are not written. Flare only uses the first ${selectedBlock.section} section.`}>
+              <FieldHint hint={`${selectedBlock.section} runs EventManager components when the book is ${selectedBlock.section === 'event_open' ? 'opened' : 'closed'}. Typical use is an event. Empty values are not written. Flare only uses the first ${selectedBlock.section} section.`}>
                 <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{selectedBlock.section}</div>
               </FieldHint>
               <EventComponentsEditor

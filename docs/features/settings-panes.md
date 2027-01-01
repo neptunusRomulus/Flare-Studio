@@ -33,6 +33,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   `engine/combat_text.txt`, `engine/icons.txt`, `engine/menu_backgrounds.txt`, `engine/mouse_cursor.txt`,
   `engine/widget_settings.txt`, `engine/default_settings.txt` and `engine/default_keybindings.txt` (in-card
   sections). Tile size, Localization and Engine data stay on the General pane. `default_settings` and
+  Font style extras are editable chips. Keybindings show separate bind and input-type controls (keyboard,
+  mouse, gamepad button, gamepad axis), so the `bind,type` payload is never typed by hand.
   `default_keybindings` are in a Defaults pane; they are the mod's shipped player defaults (often only in packs
   such as gcw0_defaults). Colors are `r,g,b` or `r,g,b,a`. `font_fallback` has been removed from Flare. There is
   no `fonts.txt`; TTF files live in `fonts/` and are named in `font_settings.txt`. The Fonts pane can add a

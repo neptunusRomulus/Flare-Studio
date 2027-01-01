@@ -35,7 +35,7 @@ export default function EventScriptPicker({
           aria-label={ariaLabel}
           width="full"
           className="h-7 min-w-0 flex-1 font-mono text-xs"
-          placeholder="Choose a script"
+          placeholder="Choose an event"
           value={value}
           onChange={(event) => onChange(event.target.value)}
         />

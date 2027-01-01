@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { WaypointsField } from '@/components/ui/structured-inputs';
 import { Label } from '@/components/ui/label';
 import type { ItemSummary } from '@/utils/items';
 import { AlertTriangle, MapPin, Save, Trash2, User, X } from 'lucide-react';
@@ -302,9 +303,8 @@ const ObjectManagementDialog = ({
 
             <div>
               <HintLabel className="text-xs text-muted-foreground font-normal" hint="Optional patrol path, one x,y pair per line.">Waypoints</HintLabel>
-              <Input aria-label="Enemy waypoints" className="h-8 mt-1" value={getEditingObjectProperty('waypoints', '')}
-                onChange={(e) => updateEditingObjectProperty('waypoints', e.target.value)}
-                placeholder="e.g. 5,5;10,5;10,10" />
+              <WaypointsField ariaLabel="Waypoint" className="mt-1" value={getEditingObjectProperty('waypoints', '')}
+                onChange={(value) => updateEditingObjectProperty('waypoints', value)} />
             </div>
 
             <DirectionPicker

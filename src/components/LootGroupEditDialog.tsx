@@ -13,6 +13,7 @@ import ResizeHandle from '@/components/ResizeHandle';
 import LootChancePicker from '@/components/LootChancePicker';
 import LootRowsEditor from '@/components/LootRowsEditor';
 import { HintLabel } from '@/components/ui/field-hint';
+import { OptionalRangeField } from '@/components/ui/structured-inputs';
 import ChoicePopover from '@/components/ui/choice-popover';
 import AppContext from '@/context/AppContext';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
@@ -441,22 +442,24 @@ function LootGroupEditDialog(props: LootGroupEditDialogProps) {
                 <div className="flex items-center gap-2">
                   <HintLabel className="text-xs font-medium text-muted-foreground" hint={"Specify a player level range in the form min,max for this loot to be eligible."}>Required level</HintLabel>
                 </div>
-                <Input
+                <OptionalRangeField
                   value={requiresLevel}
-                  onChange={(event) => updateLootGroupField('requires_level', event.target.value)}
-                  placeholder="Minimum, maximum"
-                  className="h-10"
+                  onChange={(value) => updateLootGroupField('requires_level', value)}
+                  ariaLabel="Required level"
+                  firstLabel="Minimum"
+                  secondLabel="Maximum"
                 />
               </div>
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
                   <HintLabel className="text-xs font-medium text-muted-foreground" hint={"Enter a min,max pair to add scaled quantity based on player level."}>Quantity per level</HintLabel>
                 </div>
-                <Input
+                <OptionalRangeField
                   value={quantityPerLevel}
-                  onChange={(event) => updateLootGroupField('quantity_per_level', event.target.value)}
-                  placeholder="Minimum, maximum"
-                  className="h-10"
+                  onChange={(value) => updateLootGroupField('quantity_per_level', value)}
+                  ariaLabel="Quantity per level"
+                  firstLabel="Minimum"
+                  secondLabel="Maximum"
                 />
               </div>
               <div className="space-y-2">

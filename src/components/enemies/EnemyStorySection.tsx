@@ -67,7 +67,7 @@ const EnemyStorySection = ({
             <Input value={convertStatus} onChange={(e) => setConvertStatus(e.target.value)} className={`${enemyInputCls} font-mono`} />
           </div>
           <div className="space-y-1">
-            <LabelWithTooltip field="script">Script</LabelWithTooltip>
+            <LabelWithTooltip field="script">Event</LabelWithTooltip>
             <Input value={script} onChange={(e) => setScript(e.target.value)} className={`${enemyInputCls} font-mono`} list={EVENT_SCRIPT_LIST_ID} />
           </div>
           <div className="space-y-1">

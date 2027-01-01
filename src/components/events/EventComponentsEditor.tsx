@@ -93,13 +93,13 @@ function MapValueField({
   const selected = options.find((option) => option.value.toLowerCase() === parsed.map.toLowerCase());
   const looksLikeMap = !parsed.map || !/^-?\d+$/.test(parsed.map);
 
-  if (!options.length || !looksLikeMap) {
+  if (!looksLikeMap) {
     return (
       <Input
         aria-label={`Travels to another map value ${index + 1}`}
         width="path"
         className="h-7 text-xs"
-        placeholder="Map, X, Y"
+        placeholder="Choose a map or enter destination details"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
@@ -112,25 +112,36 @@ function MapValueField({
 
   return (
     <>
-      <ChoicePopover
-        options={options}
-        value={parsed.map}
-        searchLabel="maps"
-        align="right"
-        onSelect={(map) => set({ map })}
-        trigger={(open, toggle) => (
-          <button
-            type="button"
-            aria-label={`Choose map ${index + 1}`}
-            aria-expanded={open}
-            className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border border-input bg-background px-2 text-xs hover:bg-muted/50"
-            onClick={toggle}
-          >
-            <span className="truncate">{selected?.label || (parsed.map ? stemOf(parsed.map) : 'Choose a map')}</span>
-            <ChevronDown className="h-3 w-3 shrink-0" />
-          </button>
-        )}
-      />
+      {options.length ? (
+        <ChoicePopover
+          options={options}
+          value={parsed.map}
+          searchLabel="maps"
+          align="right"
+          onSelect={(map) => set({ map })}
+          trigger={(open, toggle) => (
+            <button
+              type="button"
+              aria-label={`Choose map ${index + 1}`}
+              aria-expanded={open}
+              className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border border-input bg-background px-2 text-xs hover:bg-muted/50"
+              onClick={toggle}
+            >
+              <span className="truncate">{selected?.label || (parsed.map ? stemOf(parsed.map) : 'Choose a map')}</span>
+              <ChevronDown className="h-3 w-3 shrink-0" />
+            </button>
+          )}
+        />
+      ) : (
+        <Input
+          aria-label={`Map ${index + 1}`}
+          width="name"
+          className="h-7 text-xs"
+          placeholder="Map name"
+          value={parsed.map}
+          onChange={(event) => set({ map: event.target.value })}
+        />
+      )}
       <Input
         aria-label={`Map X ${index + 1}`}
         width="num"

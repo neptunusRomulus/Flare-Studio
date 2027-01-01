@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ChipsField } from '@/components/ui/structured-inputs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FieldHint, HintLabel } from '@/components/ui/field-hint';
 import FontLibrary, { FONT_FILE_LIST_ID } from '@/components/engine/FontLibrary';
 import SubtitlesForm from '@/components/engine/SubtitlesForm';
@@ -541,8 +543,8 @@ export default function UIEngineFilesPanel({ general }: { general: ReactNode }) 
                       const next = fonts.fonts.map((item, index) => index === fontIndex ? { ...item, styles: item.styles.map((row, rowIndex) => rowIndex === styleIndex ? { ...row, blend: event.target.value } : row) } : item);
                       setFonts(next);
                     }} />
-                    <Input aria-label={`Font ${font.id || fontIndex + 1} style ${styleIndex + 1} extras`} width="name" className="h-7 text-xs" placeholder="bold,italic,…" value={style.extras} onChange={(event) => {
-                      const next = fonts.fonts.map((item, index) => index === fontIndex ? { ...item, styles: item.styles.map((row, rowIndex) => rowIndex === styleIndex ? { ...row, extras: event.target.value } : row) } : item);
+                    <ChipsField ariaLabel={`Font ${font.id || fontIndex + 1} style ${styleIndex + 1} extras`} className="min-w-[8rem] py-0.5" placeholder="Add style" value={style.extras} onChange={(value) => {
+                      const next = fonts.fonts.map((item, index) => index === fontIndex ? { ...item, styles: item.styles.map((row, rowIndex) => rowIndex === styleIndex ? { ...row, extras: value } : row) } : item);
                       setFonts(next);
                     }} />
                     <Button type="button" variant="ghost" size="sm" className="h-7 px-2" aria-label={`Remove style ${styleIndex + 1}`} onClick={() => {
@@ -699,9 +701,26 @@ export default function UIEngineFilesPanel({ general }: { general: ReactNode }) 
                 <Input aria-label={`keybind ${index + 1} action`} width="id" className="h-7 text-xs" placeholder="action" value={row.action} onChange={(event) => {
                   setKeybinds({ binds: keybinds.binds.map((item, rowIndex) => rowIndex === index ? { ...item, action: event.target.value } : item) });
                 }} />
-                <Input aria-label={`keybind ${index + 1} value`} width="name" className="h-7 text-xs" placeholder="bind,type" value={row.value} onChange={(event) => {
-                  setKeybinds({ binds: keybinds.binds.map((item, rowIndex) => rowIndex === index ? { ...item, value: event.target.value } : item) });
-                }} />
+                {(() => {
+                  const [bind = '', type = '0'] = row.value.split(',');
+                  const setValue = (nextBind: string, nextType: string) => {
+                    setKeybinds({ binds: keybinds.binds.map((item, rowIndex) => rowIndex === index ? { ...item, value: nextType ? `${nextBind},${nextType}` : nextBind } : item) });
+                  };
+                  return (
+                    <>
+                      <Input aria-label={`keybind ${index + 1} bind`} width="name" className="h-7 text-xs" placeholder="Choose a key or button" value={bind} onChange={(event) => setValue(event.target.value, type)} />
+                      <Select value={['0', '1', '2', '3'].includes(type) ? type : '0'} onValueChange={(value) => setValue(bind, value)}>
+                        <SelectTrigger aria-label={`keybind ${index + 1} type`} className="h-7 w-28 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="0">Keyboard</SelectItem>
+                          <SelectItem value="1">Mouse</SelectItem>
+                          <SelectItem value="2">Gamepad button</SelectItem>
+                          <SelectItem value="3">Gamepad axis</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </>
+                  );
+                })()}
                 <Button type="button" variant="ghost" size="sm" className="h-7 px-2" aria-label={`Remove keybind ${index + 1}`} onClick={() => setKeybinds({ binds: keybinds.binds.filter((_, rowIndex) => rowIndex !== index) })}>
                   <Trash2 className="w-3 h-3" />
                 </Button>

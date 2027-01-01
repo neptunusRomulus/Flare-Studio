@@ -46,6 +46,7 @@ import { SPAWN_CONDITION_KEYS } from '@/editor/enemySpawnConditions';
 import { BEHAVIOR_ICONS, enemyPropertyTooltips } from '@/components/enemies/enemyModel';
 import { EditorSection, Flag, LabelWithTooltip, MoreToggle, enemyInputCls, enemyRequiredAreaCls, enemyRequiredControlCls } from '@/components/enemies/enemyFormPrimitives';
 import { HintIcon } from '@/components/ui/field-hint';
+import { ReferenceField, ReferenceListField } from '@/components/ui/reference-field';
 import ChoicePopover from '@/components/ui/choice-popover';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
 import { fullSheetEnabled, isPngDataUrl, parsePortraitRect, parseSpriteSheetSpec, pngColorType, portraitRectWarning, readImageDimensions, spriteSheetSpecFromImage, spriteSheetSpecJson } from '@/editor/spriteSheet';
@@ -1168,6 +1169,7 @@ const [name, setName] = useState(() => enemy?.name || '');
         />
 
         <EnemyLookSection
+    projectPath={projectPath}
     sfxAttack={sfxAttack}
     setSfxAttack={setSfxAttack}
     sfxHit={sfxHit}
@@ -1325,7 +1327,7 @@ const [name, setName] = useState(() => enemy?.name || '');
             </div>
             <div className="space-y-1">
               <LabelWithTooltip field="passivePowers">Passive powers</LabelWithTooltip>
-              <Input value={passivePowers} onChange={(e) => setPassivePowers(e.target.value)} placeholder="Choose passive powers" className={inputCls} />
+              <ReferenceListField value={passivePowers} onChange={setPassivePowers} options={powerOptions} searchLabel="powers" placeholder="Add passive power" />
             </div>
             <div className="space-y-1">
               <LabelWithTooltip field="powerFilter">Power filter</LabelWithTooltip>
@@ -1333,7 +1335,7 @@ const [name, setName] = useState(() => enemy?.name || '');
             </div>
             {powers.length > 0 && (
               <div className="space-y-1">
-                <LabelWithTooltip field="powersList">Raw powers</LabelWithTooltip>
+                <LabelWithTooltip field="powersList">Other attack powers</LabelWithTooltip>
                 <Input value={powersList} onChange={(e) => setPowersList(e.target.value)} className={`${inputCls} font-mono`} />
               </div>
             )}

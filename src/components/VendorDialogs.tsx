@@ -10,6 +10,7 @@ import ChoicePopover from '@/components/ui/choice-popover';
 import AppContext from '@/context/AppContext';
 import { useContext } from 'react';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
+import { ReferenceField } from '@/components/ui/reference-field';
 
 type ItemSummary = {
   id: number;
@@ -148,26 +149,16 @@ const VendorDialogs = (props: VendorDialogsProps) => {
             {vendorUnlockEntries.map((entry) => (
               <div key={entry.id} className="space-y-2 rounded-md border border-border p-3 bg-muted/20">
                 <div className="flex items-center gap-2">
-                  <Input
-                    className="flex-1 h-9 text-sm"
-                    placeholder="Requirement status (e.g., emp_perdition_trader1)"
+                  <ReferenceField
                     value={entry.requirement}
-                    onChange={(e) => handleUpdateVendorUnlockRequirement(entry.id, e.target.value)}
+                    onChange={(value) => handleUpdateVendorUnlockRequirement(entry.id, value)}
+                    options={statusOptions}
+                    searchLabel="statuses"
+                    allowCustom
+                    ariaLabel="Choose requirement status"
+                    placeholder="Choose a status"
+                    className="flex-1"
                   />
-                  {statusOptions.length > 0 && (
-                    <ChoicePopover
-                      options={statusOptions}
-                      value={entry.requirement}
-                      searchLabel="statuses"
-                      align="right"
-                      trigger={(open, toggle) => (
-                        <Button type="button" variant="outline" size="icon" aria-label="Choose requirement status" aria-expanded={open} onClick={toggle}>
-                          <Search className="h-4 w-4" />
-                        </Button>
-                      )}
-                      onSelect={(value) => handleUpdateVendorUnlockRequirement(entry.id, value)}
-                    />
-                  )}
                   <Button
                     type="button"
                     variant="outline"

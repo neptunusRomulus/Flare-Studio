@@ -39,6 +39,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   which add another placement of the same preset.
 - Saving an unplaced NPC preset still mirrors the definition into the file; saving an instance must leave the
   preset byte-identical (`useObjectEditing.instanceSave.test.tsx`).
+- Placement waypoints use editable X/Y rows, layer names are removable chips, and color and numeric range
+  fields use separate labeled inputs instead of comma-separated text. Enemy placement level and group size use
+  the same paired range inputs.
 
 ## Edit NPC
 

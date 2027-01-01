@@ -39,8 +39,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [ ] Clone to another map writes the placement into that map in the background (no tab switch) and keeps the
   same preset. Deleting the last placement of a shared NPC/enemy preset unplaces it instead of removing its rail row.
 - [x] A newly placed enemy instance stores a single enemy on the map (`number=1`, 1x1 cell). Its inspector
-  edits level and group size as one value or `min,max`, initial spawn chance (0-100) and an optional category
-  override; existing group maps keep their saved values and raw ranges until edited. Enforced by
+  edits level and group size as separate minimum/maximum fields, initial spawn chance (0-100) and an optional
+  category override; existing group maps keep their saved values until edited. Enforced by
   `src/editor/enemyMapLevel.test.ts`, `src/editor/mapInstanceClone.test.ts`,
   `src/editor/enemyGroup.test.ts` and `src/components/ObjectManagementDialog.instance.test.tsx`.
 - [x] Enemy spawn level offers all six engine modes (enemy default, fixed, source level/stat, hero

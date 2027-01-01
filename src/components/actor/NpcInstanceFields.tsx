@@ -1,4 +1,5 @@
 import { Input } from '@/components/ui/input';
+import { WaypointsField } from '@/components/ui/structured-inputs';
 import { Label } from '@/components/ui/label';
 import { HintLabel } from '@/components/ui/field-hint';
 import type { MapObject } from '@/types';
@@ -60,9 +61,8 @@ export default function NpcInstanceFields({
 
       <div>
         <HintLabel className="text-xs text-muted-foreground font-normal" hint="Optional patrol path, one x,y pair per line.">Waypoints</HintLabel>
-        <Input aria-label="NPC waypoints" className="h-8 mt-1" value={getEditingObjectProperty('waypoints', '')}
-          onChange={(e) => updateEditingObjectProperty('waypoints', e.target.value)}
-          placeholder="e.g. 5,5;10,5;10,10" />
+        <WaypointsField ariaLabel="Waypoint" className="mt-1" value={getEditingObjectProperty('waypoints', '')}
+          onChange={(value) => updateEditingObjectProperty('waypoints', value)} />
       </div>
 
       <DirectionPicker

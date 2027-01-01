@@ -3,7 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as SliderPrimitive from '@radix-ui/react-slider';
 import { Button } from '@/components/ui/button';
-import { EVENT_SCRIPT_LIST_ID } from '@/hooks/useEventScripts';
+import useEventScripts from '@/hooks/useEventScripts';
+import EventScriptPicker from '@/components/events/EventScriptPicker';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -28,18 +29,12 @@ import { FieldHint, HintIcon } from '@/components/ui/field-hint';
 import ChoicePopover from '@/components/ui/choice-popover';
 import { ReferenceField, ReferenceListField } from '@/components/ui/reference-field';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
-import { setPowerToken } from '@/editor/itemPowerValues';
 import { usePowerIconAtlas } from '@/context/PowerIconAtlasContext';
 import { DEFAULT_ITEM_QUALITIES, loadItemQualities, type ItemQuality } from '@/editor/itemQualities';
 import ItemGamePreview from '@/components/ItemGamePreview';
 import IconLibraryDialog from '@/components/ui/icon-library-dialog';
 
 const EMPTY_POWER = '__empty__';
-
-const setFirstLinePowerToken = (value: string, index: number, token: string) => {
-  const [first = '', ...rest] = value.split('\n');
-  return [setPowerToken(first, index, token), ...rest].join('\n');
-};
 
 type StatPair = { stat: string; value: string };
 
@@ -57,6 +52,242 @@ const serializeStatPairs = (rows: StatPair[]): string => rows
   .filter((row) => row.stat.trim() || row.value.trim())
   .map((row) => (row.value.trim() ? `${row.stat.trim()},${row.value.trim()}` : row.stat.trim()))
   .join('\n');
+
+const useEditableRows = <T,>(value: string, parse: (raw: string) => T[]) => {
+  const parsed = parse(value);
+  const [draftRows, setDraftRows] = useState<T[] | null>(null);
+  useEffect(() => {
+    setDraftRows(null);
+  }, [value]);
+  return [draftRows ?? parsed, setDraftRows] as const;
+};
+
+
+type RowColumn = {
+  kind: 'reference' | 'number' | 'text';
+  options?: { value: string; label: string; hint?: string }[];
+  ariaLabel: string;
+  placeholder?: string;
+  searchLabel?: string;
+  optional?: boolean;
+  className?: string;
+};
+
+const parseCommaRows = (raw: string, columns: number): string[][] => raw
+  .split(/\r?\n/)
+  .map((line) => line.trim())
+  .filter(Boolean)
+  .map((line) => {
+    const parts = line.split(',');
+    return Array.from({ length: columns }, (_, index) => (parts[index] ?? '').trim());
+  });
+
+const serializeCommaRows = (rows: string[][], columns: number): string => rows
+  .map((cells) => {
+    const next = Array.from({ length: columns }, (_, index) => (cells[index] ?? '').trim());
+    while (next.length > 1 && next[next.length - 1] === '') next.pop();
+    return next.join(',');
+  })
+  .filter((line) => line.replace(/,/g, '').trim() !== '')
+  .join('\n');
+
+const AbsorbField = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => {
+  const [min = '', max = ''] = parseCommaRows(value, 2)[0] || ['', ''];
+  const update = (nextMin: string, nextMax: string) => {
+    const a = nextMin.trim();
+    const b = nextMax.trim();
+    onChange(a || b ? (b ? `${a},${b}` : a) : '');
+  };
+  return (
+    <div className="flex items-center gap-1.5">
+      <Input
+        type="text"
+        inputMode="decimal"
+        aria-label="Absorb minimum"
+        value={min}
+        onChange={(e) => update(e.target.value, max)}
+        placeholder="Minimum"
+        className="h-8 min-w-0 flex-1"
+      />
+      <Input
+        type="text"
+        inputMode="decimal"
+        aria-label="Absorb maximum"
+        value={max}
+        onChange={(e) => update(min, e.target.value)}
+        placeholder="Maximum"
+        className="h-8 min-w-0 flex-1"
+      />
+    </div>
+  );
+};
+
+const CommaRowsField = ({
+  value,
+  onChange,
+  columns,
+  addLabel,
+  removeAriaLabel,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  columns: RowColumn[];
+  addLabel: string;
+  removeAriaLabel: string;
+}) => {
+  const [rows, setRows] = useEditableRows(value, (raw) => parseCommaRows(raw, columns.length));
+  const updateCell = (rowIndex: number, columnIndex: number, next: string) => {
+    const nextRows = rows.map((row, index) => (index === rowIndex ? row.map((cell, col) => (col === columnIndex ? next : cell)) : row));
+    setRows(nextRows);
+    onChange(serializeCommaRows(nextRows, columns.length));
+  };
+  const addRow = () => setRows([...rows, columns.map(() => '')]);
+  const removeRow = (index: number) => {
+    const nextRows = rows.filter((_, rowIndex) => rowIndex !== index);
+    setRows(nextRows);
+    onChange(serializeCommaRows(nextRows, columns.length));
+  };
+  return (
+    <div className="space-y-1.5">
+      {rows.map((row, rowIndex) => (
+        <div key={rowIndex} className="flex items-start gap-1.5">
+          {columns.map((column, columnIndex) => {
+            const label = rowIndex === 0 ? column.ariaLabel : `${column.ariaLabel} ${rowIndex + 1}`;
+            return column.kind === 'reference' ? (
+              <ReferenceField
+                key={columnIndex}
+                value={row[columnIndex] || ''}
+                onChange={(next) => updateCell(rowIndex, columnIndex, next)}
+                options={column.options || []}
+                searchLabel={column.searchLabel || column.ariaLabel}
+                placeholder={column.placeholder || 'Choose…'}
+                ariaLabel={label}
+                className={`min-w-0 flex-1 ${column.className || ''}`}
+              />
+            ) : (
+              <Input
+                key={columnIndex}
+                type="text"
+                inputMode={column.kind === 'number' ? 'decimal' : undefined}
+                aria-label={label}
+                value={row[columnIndex] || ''}
+                onChange={(e) => updateCell(rowIndex, columnIndex, e.target.value)}
+                placeholder={column.placeholder}
+                className={`h-8 min-w-0 ${column.className || 'w-16'} shrink-0`}
+              />
+            );
+          })}
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label={removeAriaLabel}
+            className="h-8 w-8 shrink-0"
+            onClick={() => removeRow(rowIndex)}
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ))}
+      <Button type="button" variant="ghost" size="sm" className="h-7 px-1.5 text-xs text-muted-foreground" onClick={addRow}>
+        + {addLabel}
+      </Button>
+    </div>
+  );
+};
+
+const parseCraftingRows = (raw: string): Array<{ item: string; quantity: string }> => {
+  const text = raw.trim();
+  if (!text) return [];
+  if (text.includes(':')) {
+    return text
+      .split(/[\n,]/)
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const colon = part.indexOf(':');
+        return colon < 0
+          ? { item: part, quantity: '' }
+          : { item: part.slice(0, colon).trim(), quantity: part.slice(colon + 1).trim() };
+      });
+  }
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const comma = line.indexOf(',');
+      return comma < 0
+        ? { item: line, quantity: '' }
+        : { item: line.slice(0, comma).trim(), quantity: line.slice(comma + 1).trim() };
+    });
+};
+
+const CraftingItemsField = ({
+  value,
+  onChange,
+  options,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string; hint?: string }[];
+}) => {
+  const [rows, setRows] = useEditableRows(value, parseCraftingRows);
+  const serialize = (nextRows: Array<{ item: string; quantity: string }>) => nextRows
+    .filter((row) => row.item.trim() || row.quantity.trim())
+    .map((row) => (row.quantity.trim() ? `${row.item.trim()}:${row.quantity.trim()}` : row.item.trim()))
+    .join(',');
+  const updateRow = (index: number, patch: Partial<{ item: string; quantity: string }>) => {
+    const nextRows = rows.map((row, i) => (i === index ? { ...row, ...patch } : row));
+    setRows(nextRows);
+    onChange(serialize(nextRows));
+  };
+  return (
+    <div className="space-y-1.5">
+      {rows.map((row, index) => (
+        <div key={index} className="flex items-center gap-1.5">
+          <ReferenceField
+            value={row.item}
+            onChange={(item) => updateRow(index, { item })}
+            options={options}
+            searchLabel="crafting items"
+            placeholder="Choose an item"
+            ariaLabel={index === 0 ? 'Required item' : `Required item ${index + 1}`}
+            className="min-w-0 flex-1"
+          />
+          <Input
+            type="text"
+            inputMode="numeric"
+            aria-label={index === 0 ? 'Required items quantity' : `Required items quantity ${index + 1}`}
+            value={row.quantity}
+            onChange={(e) => updateRow(index, { quantity: e.target.value })}
+            placeholder="1"
+            className="h-8 w-16 shrink-0"
+          />
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label="Remove required item"
+            className="h-8 w-8 shrink-0"
+            onClick={() => onChange(serialize(rows.filter((_, rowIndex) => rowIndex !== index)))}
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ))}
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-7 px-1.5 text-xs text-muted-foreground"
+        onClick={() => setRows([...rows, { item: '', quantity: '' }])}
+      >
+        + Add required item
+      </Button>
+    </div>
+  );
+};
 
 const StatPairListField = ({
   value,
@@ -77,12 +308,18 @@ const StatPairListField = ({
   valueAriaLabel: string;
   addLabel: string;
 }) => {
-  const rows = parseStatPairs(value);
+  const [rows, setRows] = useEditableRows(value, parseStatPairs);
   const updateRow = (index: number, patch: Partial<StatPair>) => {
-    onChange(serializeStatPairs(rows.map((row, i) => (i === index ? { ...row, ...patch } : row))));
+    const nextRows = rows.map((row, i) => (i === index ? { ...row, ...patch } : row));
+    setRows(nextRows);
+    onChange(serializeStatPairs(nextRows));
   };
-  const addRow = () => onChange(serializeStatPairs([...rows, { stat: '', value: '' }]));
-  const removeRow = (index: number) => onChange(serializeStatPairs(rows.filter((_, i) => i !== index)));
+  const addRow = () => setRows([...rows, { stat: '', value: '' }]);
+  const removeRow = (index: number) => {
+    const nextRows = rows.filter((_, i) => i !== index);
+    setRows(nextRows);
+    onChange(serializeStatPairs(nextRows));
+  };
   return (
     <div className="space-y-1.5">
       {rows.map((row, index) => (
@@ -354,6 +591,9 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   const statusOptions = useProjectReferences(currentProjectPath, 'statuses');
   const bookOptions = useProjectReferences(currentProjectPath, 'books');
   const statOptions = useProjectReferences(currentProjectPath, 'stats');
+  const itemOptions = useProjectReferences(currentProjectPath, 'items');
+  const damageTypeOptions = useProjectReferences(currentProjectPath, 'damageTypes');
+  const { scripts: eventScripts } = useEventScripts(currentProjectPath);
   const itemBaseline = React.useRef('');
   const itemOpen = React.useRef(false);
   const itemDeleteBusy = React.useRef(false);
@@ -770,7 +1010,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                       type="text"
                       value={editingItem.price ?? ''}
                       onChange={(e) => updateEditingItemField('price', e.target.value)}
-                      placeholder="10 or player_level:10"
+                      placeholder="Price"
                       className="h-8 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     />
                   </div>
@@ -903,7 +1143,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                   aria-label="Requires Level"
                   value={editingItem.requires_level ?? ''}
                   onChange={(e) => updateEditingItemField('requires_level', e.target.value)}
-                  placeholder="1,2"
+                  placeholder="Hero level"
                   className="h-8"
                 />
               </div>
@@ -977,30 +1217,16 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Bonus Power Level</Label>
-              <div className="flex items-start gap-1">
-                <Textarea
-                  aria-label="Bonus Power Level"
-                  value={editingItem.bonus_power_level ?? ''}
-                  onChange={(e) => updateEditingItemField('bonus_power_level', e.target.value)}
-                  placeholder="Power, level"
-                  rows={2}
-                  className="min-h-[52px]"
-                />
-                {powerOptions.length > 0 && (
-                  <ChoicePopover
-                    options={powerOptions}
-                    value={(editingItem.bonus_power_level ?? '').split('\n')[0].split(',')[0] || ''}
-                    searchLabel="power"
-                    align="right"
-                    trigger={(open, toggle) => (
-                      <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Choose bonus power" aria-expanded={open} onClick={toggle}>
-                        <Search className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                    onSelect={(value) => updateEditingItemField('bonus_power_level', setFirstLinePowerToken(editingItem.bonus_power_level ?? '', 0, value))}
-                  />
-                )}
-              </div>
+              <CommaRowsField
+                value={editingItem.bonus_power_level ?? ''}
+                onChange={(value) => updateEditingItemField('bonus_power_level', value)}
+                columns={[
+                  { kind: 'reference', options: powerOptions, ariaLabel: 'Bonus power', searchLabel: 'powers', placeholder: 'Choose a power', className: 'flex-1' },
+                  { kind: 'number', ariaLabel: 'Bonus power level', placeholder: '0', className: 'w-16' },
+                ]}
+                addLabel="Add power bonus"
+                removeAriaLabel="Remove power bonus"
+              />
             </div>
           </CollapsibleSection>
         )}
@@ -1009,7 +1235,11 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
           <CollapsibleSection title="Crafting" searchQuery={searchQuery} searchText={sectionSearchText('Crafting')} icon={Hammer}>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Required items</Label>
-              <Textarea aria-label="Required items" value={editingItem.crafting_items ?? ''} onChange={(e) => updateEditingItemField('crafting_items', e.target.value)} placeholder="Item and amount, one per line" rows={2} className="min-h-[52px]" />
+              <CraftingItemsField
+                value={editingItem.crafting_items ?? ''}
+                onChange={(value) => updateEditingItemField('crafting_items', value)}
+                options={itemOptions}
+              />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -1039,29 +1269,28 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                 <div className="space-y-2">
                   <div className="flex items-center gap-1">
                     <Label className="text-xs text-muted-foreground font-normal">Damage</Label>
-                    <HintIcon hint={"Flat damage range: type, minimum, maximum. Repeatable for each damage type. Level-scaled damage components replace these values."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
+                    <HintIcon hint={"Add one row per damage type with its minimum and maximum damage. Add several rows for several damage types."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
                   </div>
-                  <Textarea
-                    aria-label="Damage"
+                  <CommaRowsField
                     value={editingItem.dmg ?? ''}
-                    onChange={(e) => updateEditingItemField('dmg', e.target.value)}
-                    placeholder="Type, minimum, maximum"
-                    rows={2}
-                    className="min-h-[52px]"
+                    onChange={(value) => updateEditingItemField('dmg', value)}
+                    columns={[
+                      { kind: 'reference', options: damageTypeOptions, ariaLabel: 'Damage type', searchLabel: 'damage types', placeholder: 'Choose a damage type', className: 'flex-1' },
+                      { kind: 'number', ariaLabel: 'Damage minimum', placeholder: 'Min', className: 'w-16' },
+                      { kind: 'number', ariaLabel: 'Damage maximum', placeholder: 'Max', className: 'w-16', optional: true },
+                    ]}
+                    addLabel="Add damage"
+                    removeAriaLabel="Remove damage"
                   />
                 </div>
                 <div className="space-y-2">
                   <div className="flex items-center gap-1">
                     <Label className="text-xs text-muted-foreground font-normal">Absorb</Label>
-                    <HintIcon hint={"Flat absorb range: minimum, maximum. Level-scaled absorb components replace these values."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
+                    <HintIcon hint={"Damage absorbed, shown as a minimum and maximum. Leave the maximum empty for a single value."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
                   </div>
-                  <Textarea
-                    aria-label="Absorb"
+                  <AbsorbField
                     value={editingItem.abs ?? ''}
-                    onChange={(e) => updateEditingItemField('abs', e.target.value)}
-                    placeholder="Minimum, maximum"
-                    rows={2}
-                    className="min-h-[52px]"
+                    onChange={(value) => updateEditingItemField('abs', value)}
                   />
                 </div>
               </div>
@@ -1072,20 +1301,38 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                 <div className="space-y-2 pt-1.5">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <Label className="text-xs text-muted-foreground font-normal">Minimum damage</Label>
-                      <Textarea aria-label="Minimum damage" value={editingItem.dmg_min || ''} onChange={(e) => updateEditingItemField('dmg_min', e.target.value)} placeholder="Type, value" rows={2} className="min-h-[52px]" />
+                      <span className="text-xs text-muted-foreground font-normal">Minimum damage</span>
+                      <CommaRowsField
+                        value={editingItem.dmg_min || ''}
+                        onChange={(value) => updateEditingItemField('dmg_min', value)}
+                        columns={[
+                          { kind: 'reference', options: damageTypeOptions, ariaLabel: 'Minimum damage type', searchLabel: 'damage types', placeholder: 'Damage type', className: 'flex-1' },
+                          { kind: 'number', ariaLabel: 'Minimum damage', placeholder: '0', className: 'w-16' },
+                        ]}
+                        addLabel="Add minimum damage"
+                        removeAriaLabel="Remove minimum damage"
+                      />
                     </div>
                     <div>
-                      <Label className="text-xs text-muted-foreground font-normal">Maximum damage</Label>
-                      <Textarea aria-label="Maximum damage" value={editingItem.dmg_max || ''} onChange={(e) => updateEditingItemField('dmg_max', e.target.value)} placeholder="Type, value" rows={2} className="min-h-[52px]" />
+                      <span className="text-xs text-muted-foreground font-normal">Maximum damage</span>
+                      <CommaRowsField
+                        value={editingItem.dmg_max || ''}
+                        onChange={(value) => updateEditingItemField('dmg_max', value)}
+                        columns={[
+                          { kind: 'reference', options: damageTypeOptions, ariaLabel: 'Maximum damage type', searchLabel: 'damage types', placeholder: 'Damage type', className: 'flex-1' },
+                          { kind: 'number', ariaLabel: 'Maximum damage', placeholder: '0', className: 'w-16' },
+                        ]}
+                        addLabel="Add maximum damage"
+                        removeAriaLabel="Remove maximum damage"
+                      />
                     </div>
                     <div>
-                      <Label className="text-xs text-muted-foreground font-normal">Minimum absorb</Label>
-                      <Textarea aria-label="Minimum absorb" value={editingItem.abs_min || ''} onChange={(e) => updateEditingItemField('abs_min', e.target.value)} placeholder="Value" rows={2} className="min-h-[52px]" />
+                      <span className="text-xs text-muted-foreground font-normal">Minimum absorb</span>
+                      <Input aria-label="Minimum absorb" value={editingItem.abs_min || ''} onChange={(e) => updateEditingItemField('abs_min', e.target.value)} placeholder="0" className="h-8" />
                     </div>
                     <div>
-                      <Label className="text-xs text-muted-foreground font-normal">Maximum absorb</Label>
-                      <Textarea aria-label="Maximum absorb" value={editingItem.abs_max || ''} onChange={(e) => updateEditingItemField('abs_max', e.target.value)} placeholder="Value" rows={2} className="min-h-[52px]" />
+                      <span className="text-xs text-muted-foreground font-normal">Maximum absorb</span>
+                      <Input aria-label="Maximum absorb" value={editingItem.abs_max || ''} onChange={(e) => updateEditingItemField('abs_max', e.target.value)} placeholder="0" className="h-8" />
                     </div>
                   </div>
                 </div>
@@ -1096,32 +1343,14 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                 <Tooltip content="The power this item casts when used.">
                   <Label className="text-xs text-muted-foreground font-normal">Item Use</Label>
                 </Tooltip>
-                {powerIds.length > 0 ? (
-                  <Select
-                    value={editingItem.power || EMPTY_POWER}
-                    onValueChange={(value) => updateEditingItemField('power', value === EMPTY_POWER ? '' : value)}
-                  >
-                    <SelectTrigger className="h-8 w-full px-2 text-sm">
-                      <SelectValue placeholder="Select a power" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={EMPTY_POWER}>Select a power</SelectItem>
-                      {(editingItem.power && !powerIds.includes(String(editingItem.power))
-                        ? [String(editingItem.power), ...powerIds]
-                        : powerIds
-                      ).map((id) => (
-                        <SelectItem key={id} value={id}>{powerNames[id] && powerNames[id] !== id ? `${powerNames[id]} (${id})` : id}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <Input
-                    value={editingItem.power}
-                    onChange={(e) => updateEditingItemField('power', e.target.value)}
-                    placeholder="Choose a power"
-                    className="h-8"
-                  />
-                )}
+                <ReferenceField
+                  value={editingItem.power ?? ''}
+                  onChange={(value) => updateEditingItemField('power', value)}
+                  options={powerOptions}
+                  searchLabel="powers"
+                  placeholder="Choose a power"
+                  ariaLabel="Item Use"
+                />
               </div>
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">Power Description</Label>
@@ -1135,57 +1364,25 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Replace Power</Label>
-              <div className="flex items-start gap-1">
-                <Textarea
-                  aria-label="Replace Power"
-                  value={editingItem.replace_power ?? ''}
-                  onChange={(e) => updateEditingItemField('replace_power', e.target.value)}
-                  placeholder="Old power, new power"
-                  rows={2}
-                  className="min-h-[52px]"
-                />
-                {powerOptions.length > 0 && (
-                  <>
-                    <Tooltip content="Old power" side="top">
-                      <ChoicePopover
-                        options={powerOptions}
-                        value={(editingItem.replace_power ?? '').split('\n')[0].split(',')[0] || ''}
-                        searchLabel="old power"
-                        align="right"
-                        trigger={(open, toggle) => (
-                          <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Choose old power" aria-expanded={open} onClick={toggle}>
-                            <Search className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
-                        onSelect={(value) => updateEditingItemField('replace_power', setFirstLinePowerToken(editingItem.replace_power ?? '', 0, value))}
-                      />
-                    </Tooltip>
-                    <Tooltip content="New power" side="top">
-                      <ChoicePopover
-                        options={powerOptions}
-                        value={(editingItem.replace_power ?? '').split('\n')[0].split(',')[1] || ''}
-                        searchLabel="new power"
-                        align="right"
-                        trigger={(open, toggle) => (
-                          <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Choose new power" aria-expanded={open} onClick={toggle}>
-                            <Search className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
-                        onSelect={(value) => updateEditingItemField('replace_power', setFirstLinePowerToken(editingItem.replace_power ?? '', 1, value))}
-                      />
-                    </Tooltip>
-                  </>
-                )}
-              </div>
+              <CommaRowsField
+                value={editingItem.replace_power ?? ''}
+                onChange={(value) => updateEditingItemField('replace_power', value)}
+                columns={[
+                  { kind: 'reference', options: powerOptions, ariaLabel: 'Old power', searchLabel: 'powers', placeholder: 'Choose the old power', className: 'flex-1' },
+                  { kind: 'reference', options: powerOptions, ariaLabel: 'New power', searchLabel: 'powers', placeholder: 'Choose the new power', className: 'flex-1' },
+                ]}
+                addLabel="Add power replacement"
+                removeAriaLabel="Remove power replacement"
+              />
             </div>
             <div>
-              <Label className="text-xs text-muted-foreground font-normal">Script</Label>
-              <Input
-                value={editingItem.script}
-                onChange={(e) => updateEditingItemField('script', e.target.value)}
-                placeholder="Choose a script"
-                list={EVENT_SCRIPT_LIST_ID}
-                className="h-8"
+              <Label className="text-xs text-muted-foreground font-normal">Event</Label>
+              <EventScriptPicker
+                value={editingItem.script ?? ''}
+                scripts={eventScripts}
+                onChange={(value) => updateEditingItemField('script', value)}
+                ariaLabel="Event"
+                placeholder="Choose an event"
               />
             </div>
           </CollapsibleSection>
@@ -1282,23 +1479,28 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Step FX (for armor)</Label>
-              <Input
+              <ReferenceField
                 value={editingItem.stepfx}
-                onChange={(e) => updateEditingItemField('stepfx', e.target.value)}
+                onChange={(value) => updateEditingItemField('stepfx', value)}
+                options={soundOptions}
+                searchLabel="footstep sounds"
                 placeholder="Choose a footstep sound"
-                className="h-8"
+                ariaLabel="Step FX"
               />
             </div>
           </div>
           <div>
             <Label className="text-xs text-muted-foreground font-normal">Loot Animation</Label>
-            <Textarea
-              aria-label="Loot Animation"
+            <CommaRowsField
               value={editingItem.loot_animation ?? ''}
-              onChange={(e) => updateEditingItemField('loot_animation', e.target.value)}
-              placeholder="Animation, min, max"
-              rows={2}
-              className="min-h-[52px]"
+              onChange={(value) => updateEditingItemField('loot_animation', value)}
+              columns={[
+                { kind: 'reference', options: animationOptions, ariaLabel: 'Loot animation', searchLabel: 'animations', placeholder: 'Choose an animation', className: 'flex-1' },
+                { kind: 'number', ariaLabel: 'Loot minimum', placeholder: 'Min', className: 'w-16' },
+                { kind: 'number', ariaLabel: 'Loot maximum', placeholder: 'Max', className: 'w-16', optional: true },
+              ]}
+              addLabel="Add loot animation"
+              removeAriaLabel="Remove loot animation"
             />
           </div>
         </CollapsibleSection>

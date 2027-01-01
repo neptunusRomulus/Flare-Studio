@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Input } from '@/components/ui/input';
+import { ChipsField, ColorField, RangeField } from '@/components/ui/structured-inputs';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -152,7 +153,7 @@ function SectionRows({ title, property, defaultKey, fileSections, properties, se
                       {DIRECTIONS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
                     </SelectContent>
                   </Select>
-                  <Input aria-label={`${title} row ${rowIndex + 1} layers`} width="full" className="h-6 text-xs" value={rest.join(', ')} onChange={(event) => update(sectionIndex, rowIndex, { key: row.key || defaultKey, value: [direction, event.target.value].join(',') })} placeholder="body, head" />
+                  <ChipsField ariaLabel={`${title} row ${rowIndex + 1} layers`} className="min-w-[8rem] flex-1 py-0.5" value={rest.join(',')} onChange={(layers) => update(sectionIndex, rowIndex, { key: row.key || defaultKey, value: [direction, layers].filter(Boolean).join(',') })} placeholder="Add layer" />
                   <Button type="button" variant="ghost" size="icon" className="h-6 w-6" aria-label={`Remove ${title} row ${rowIndex + 1}`} onClick={() => write(sections.map((part, index) => index === sectionIndex ? part.filter((_, i) => i !== rowIndex) : part).filter((part) => part.length > 0))}><X className="w-3 h-3" /></Button>
                 </div>
               );
@@ -464,11 +465,12 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
         return (
           <CardShell key={card.id} tip={tipText} onRemove={() => remove(card)}>
             <span>Waypoint</span>
-            <Input
-              className={`${inlineInput} min-w-[5rem] max-w-[10rem] text-left`}
+            <RangeField
+              ariaLabel="Waypoint"
+              firstLabel="X"
+              secondLabel="Y"
               value={card.values.point}
-              placeholder="x,y"
-              onChange={(e) => applyPatch({ ...patchLineValue('waypoints', card.index, e.target.value, editingObject.properties), wander_radius: null })}
+              onChange={(value) => applyPatch({ ...patchLineValue('waypoints', card.index, value, editingObject.properties), wander_radius: null })}
             />
           </CardShell>
         );
@@ -617,11 +619,10 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
                   max={255}
                   onChange={(e) => setProp('anim_alpha_mod', e.target.value || null)}
                 />
-                <Input
-                  className={inlineInput}
+                <ColorField
+                  ariaLabel="Animation color"
                   value={card.values.color}
-                  placeholder="255,255,255"
-                  onChange={(e) => setProp('anim_color_mod', e.target.value || null)}
+                  onChange={(value) => setProp('anim_color_mod', value || null)}
                 />
               </div>
             )}

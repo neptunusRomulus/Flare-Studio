@@ -19,16 +19,18 @@ function renderFields(values: Record<string, string>, onChange = vi.fn()) {
 describe('EnemyInstanceGroupFields', () => {
   it('shows a placement level override, group size, chance and category', () => {
     renderFields({ map_level: '3,7', number: '2,4', chance: '35', category: 'beast' });
-    expect(screen.getByLabelText('Enemy instance level')).toHaveValue('3,7');
-    expect(screen.getByLabelText('Enemy instance group size')).toHaveValue('2,4');
+    expect(screen.getByLabelText('Enemy instance level Level')).toHaveValue(3);
+    expect(screen.getByLabelText('Enemy instance level Max')).toHaveValue(7);
+    expect(screen.getByLabelText('Enemy instance group size Count')).toHaveValue(2);
+    expect(screen.getByLabelText('Enemy instance group size Max')).toHaveValue(4);
     expect(screen.getByLabelText('Enemy instance spawn chance')).toHaveValue(35);
     expect(screen.getByLabelText('Enemy instance category')).toHaveValue('beast');
   });
 
   it('writes range, chance and category properties', () => {
-    const onChange = renderFields({});
-    fireEvent.change(screen.getByLabelText('Enemy instance level'), { target: { value: '3,7' } });
-    fireEvent.change(screen.getByLabelText('Enemy instance group size'), { target: { value: '2,4' } });
+    const onChange = renderFields({ map_level: '3', number: '2' });
+    fireEvent.change(screen.getByLabelText('Enemy instance level Max'), { target: { value: '7' } });
+    fireEvent.change(screen.getByLabelText('Enemy instance group size Max'), { target: { value: '4' } });
     fireEvent.change(screen.getByLabelText('Enemy instance spawn chance'), { target: { value: '35' } });
     fireEvent.change(screen.getByLabelText('Enemy instance category'), { target: { value: 'beast' } });
     expect(onChange).toHaveBeenCalledWith('map_level', '3,7');

@@ -115,7 +115,7 @@ const SidebarEventEntries = ({
       {isEventLayer && (
         <>
           <div className="flex items-center justify-between gap-2 px-1 py-1.5">
-            <FieldHint hint="An event is a scripts/*.txt file: what happens. Drag it onto the map, or click the handle and drag an area, to place an instance. Where and when are set on that instance. The same event can also be called from a book, NPC dialogue, or power with script=.">
+            <FieldHint hint="An event is a sequence of steps: what happens. Drag it onto the map, or click the handle and drag an area, to place an instance. Where and when are set on that instance. The same event can also be called from a book, NPC dialogue, or power.">
               <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Events</div>
             </FieldHint>
           </div>
@@ -136,7 +136,7 @@ const SidebarEventEntries = ({
         <div className="flex-1 min-h-0 flex flex-col gap-3">
           {eventEntries.length === 0 && draftName === null ? (
             <div className="h-full border border-dashed border-border rounded-md flex items-center justify-center text-sm text-muted-foreground px-4 text-center">
-              No events yet. Add one, then drag it onto the map or link it with script=.
+              No events yet. Add one, then drag it onto the map or connect it from a book, dialogue, or power.
             </div>
           ) : (
             <div className="flex flex-col gap-0.5 overflow-y-auto pr-1">

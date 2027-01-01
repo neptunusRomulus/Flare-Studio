@@ -125,8 +125,10 @@ describe('ObjectManagementDialog enemy instances', () => {
 
   it('shows the map-only group fields with their stored values', () => {
     renderDialog('instance', enemy);
-    expect(screen.getByLabelText('Enemy instance level')).toHaveValue('3,7');
-    expect(screen.getByLabelText('Enemy instance group size')).toHaveValue('2,4');
+    expect(screen.getByLabelText('Enemy instance level Level')).toHaveValue(3);
+    expect(screen.getByLabelText('Enemy instance level Max')).toHaveValue(7);
+    expect(screen.getByLabelText('Enemy instance group size Count')).toHaveValue(2);
+    expect(screen.getByLabelText('Enemy instance group size Max')).toHaveValue(4);
     expect(screen.getByLabelText('Enemy instance spawn chance')).toHaveValue(25);
     expect(screen.getByLabelText('Enemy instance category')).toHaveValue('beast');
   });
@@ -134,7 +136,7 @@ describe('ObjectManagementDialog enemy instances', () => {
   it('sends group edits through the instance property updater', () => {
     const updateProperty = vi.fn();
     renderDialog('instance', enemy, updateProperty);
-    fireEvent.change(screen.getByLabelText('Enemy instance group size'), { target: { value: '2,5' } });
+    fireEvent.change(screen.getByLabelText('Enemy instance group size Max'), { target: { value: '5' } });
     fireEvent.change(screen.getByLabelText('Enemy instance spawn chance'), { target: { value: '40' } });
     expect(updateProperty).toHaveBeenCalledWith('number', '2,5');
     expect(updateProperty).toHaveBeenCalledWith('chance', '40');

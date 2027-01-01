@@ -30,7 +30,9 @@ import { renameIfNameChanged } from '@/editor/identityFromName';
 import { displayIdentity } from '@/editor/identityRename';
 import { HintLabel } from '@/components/ui/field-hint';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { EVENT_SCRIPT_LIST_ID } from '@/hooks/useEventScripts';
+import useEventScripts from '@/hooks/useEventScripts';
+import EventScriptPicker from '@/components/events/EventScriptPicker';
+import { ReferenceField } from '@/components/ui/reference-field';
 import ChoicePopover from '@/components/ui/choice-popover';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
 
@@ -38,6 +40,22 @@ export type PowerTarget = { type: 'power' | 'effect' | 'flag' | 'new'; id: strin
 
 
 const POWER_SCRIPT_TRIGGERS = ['on_cast', 'on_hit', 'on_wall'] as const;
+const POWER_SCRIPT_TRIGGER_LABELS: Record<string, string> = {
+  on_cast: 'When cast',
+  on_hit: 'When it hits',
+  on_wall: 'When it hits a wall',
+};
+const CASTER_ANIMATIONS = [
+  { value: 'cast', label: 'Cast' },
+  { value: 'swing', label: 'Swing' },
+  { value: 'shoot', label: 'Shoot' },
+  { value: 'instant', label: 'Instant' },
+];
+const DAMAGE_TYPE_OPTIONS = [
+  { value: 'melee', label: 'Melee' },
+  { value: 'ranged', label: 'Ranged' },
+  { value: 'ment', label: 'Mental' },
+];
 const parsePowerScript = (raw: string) => {
   const parts = String(raw || '').split(',').map((part) => part.trim()).filter((part, i, all) => !(part === '' && i === all.length - 1));
   if (parts.length && (POWER_SCRIPT_TRIGGERS as readonly string[]).includes(parts[0])) {
@@ -118,6 +136,8 @@ function includeChain(data: PowerProjectFiles, includes: string[] = []) {
 const PowerEditor = ({ target, data, onClose, onOpen }: Props) => {
   const soundOptions = useProjectReferences(data.projectPath, 'sounds');
   const animationOptions = useProjectReferences(data.projectPath, 'animations');
+  const damageTypeOptions = useProjectReferences(data.projectPath, 'damageTypes');
+  const { scripts: eventScripts } = useEventScripts(data.projectPath);
   const { project, kinds, textOf, writeFile, setKind } = data;
   const power = project.powers.find((p) => p.id === target.id);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -195,10 +215,24 @@ const PowerEditor = ({ target, data, onClose, onOpen }: Props) => {
         </Field>
         <PowerSlider label="Damage" flareKey="modifier_damage" raw={v('modifier_damage')} unit="%" tooltip="Percent of the caster's damage" onChange={(r) => set('modifier_damage', r)} />
         <Field label="Damage from" flareKey="base_damage">
-          <DraftInput className="h-7 text-xs" value={v('base_damage')} placeholder="melee, ranged, ment…" onChange={(e) => set('base_damage', e.target.value || null)} />
+          <ReferenceField
+            value={v('base_damage')}
+            onChange={(value) => set('base_damage', value || null)}
+            options={damageTypeOptions.length > 0 ? damageTypeOptions : DAMAGE_TYPE_OPTIONS}
+            searchLabel="damage types"
+            placeholder="Choose a damage type"
+            ariaLabel="Damage from"
+          />
         </Field>
         <Field label="Element" flareKey="trait_elemental">
-          <DraftInput className="h-7 text-xs" value={v('trait_elemental')} placeholder="fire, ice…" onChange={(e) => set('trait_elemental', e.target.value || null)} />
+          <ReferenceField
+            value={v('trait_elemental')}
+            onChange={(value) => set('trait_elemental', value || null)}
+            options={damageTypeOptions}
+            searchLabel="damage types"
+            placeholder="Choose an element"
+            ariaLabel="Element"
+          />
         </Field>
         <PowerSlider label="Area size" flareKey="radius" raw={v('radius')} tooltip="Tiles" onChange={(r) => set('radius', r)} />
         <PowerSlider label="Range" flareKey="target_range" raw={v('target_range')} tooltip="Tiles" onChange={(r) => set('target_range', r)} />
@@ -260,23 +294,21 @@ const PowerEditor = ({ target, data, onClose, onOpen }: Props) => {
             return (
               <div className="flex flex-wrap items-center gap-1" data-power-script={`${parsed.trigger},${parsed.path}`}>
                 <Select value={parsed.trigger} onValueChange={(trigger) => write(trigger, parsed.path)}>
-                  <SelectTrigger className="h-7 w-auto text-xs" aria-label="Script trigger">
+                  <SelectTrigger className="h-7 w-auto text-xs" aria-label="Event trigger">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {POWER_SCRIPT_TRIGGERS.map((trigger) => (
-                      <SelectItem key={trigger} value={trigger}>{trigger}</SelectItem>
+                      <SelectItem key={trigger} value={trigger}>{POWER_SCRIPT_TRIGGER_LABELS[trigger] || trigger}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Input
-                  width="path"
-                  className="h-7 text-xs"
-                  list={EVENT_SCRIPT_LIST_ID}
+                <EventScriptPicker
                   value={parsed.path}
-                  placeholder="scripts/…"
-                  aria-label="Script file"
-                  onChange={(e) => write(parsed.trigger, e.target.value)}
+                  scripts={eventScripts}
+                  onChange={(path) => write(parsed.trigger, path)}
+                  ariaLabel="Event"
+                  placeholder="Choose an event"
                 />
               </div>
             );
@@ -302,44 +334,35 @@ const PowerEditor = ({ target, data, onClose, onOpen }: Props) => {
       <Section title="How does it look and sound?">
         <Field label="Icon" flareKey="icon"><PowerIconField kind="power" id={power.id} value={v('icon')} onChange={(next) => set('icon', next)} /></Field>
         <Field label="Animation" flareKey="animation">
-          <div className="flex items-center gap-1">
-            <DraftInput className="h-7 text-xs" value={v('animation')} placeholder="animations/powers/…" onChange={(e) => set('animation', e.target.value || null)} />
-            {animationOptions.length > 0 && (
-              <ChoicePopover
-                options={animationOptions}
-                value={v('animation') || ''}
-                searchLabel="animations"
-                align="right"
-                trigger={(open, toggle) => (
-                  <Button type="button" variant="ghost" size="icon" aria-label="Choose power animation" aria-expanded={open} onClick={toggle} className="h-7 w-7 shrink-0">
-                    <Search className="h-3.5 w-3.5" />
-                  </Button>
-                )}
-                onSelect={(value) => set('animation', value)}
-              />
-            )}
-          </div>
+          <ReferenceField
+            value={v('animation')}
+            onChange={(value) => set('animation', value || null)}
+            options={animationOptions}
+            searchLabel="animations"
+            placeholder="Choose an animation"
+            ariaLabel="Animation"
+          />
         </Field>
         <Field label="Sound" flareKey="soundfx">
-          <div className="flex items-center gap-1">
-            <DraftInput className="h-7 text-xs" value={v('soundfx')} placeholder="soundfx/powers/…" onChange={(e) => set('soundfx', e.target.value || null)} />
-            {soundOptions.length > 0 && (
-              <ChoicePopover
-                options={soundOptions}
-                value={v('soundfx') || ''}
-                searchLabel="sounds"
-                align="right"
-                trigger={(open, toggle) => (
-                  <Button type="button" variant="ghost" size="icon" aria-label="Choose power sound" aria-expanded={open} onClick={toggle} className="h-7 w-7 shrink-0">
-                    <Search className="h-3.5 w-3.5" />
-                  </Button>
-                )}
-                onSelect={(value) => set('soundfx', value)}
-              />
-            )}
-          </div>
+          <ReferenceField
+            value={v('soundfx')}
+            onChange={(value) => set('soundfx', value || null)}
+            options={soundOptions}
+            searchLabel="sounds"
+            placeholder="Choose a sound"
+            ariaLabel="Sound"
+          />
         </Field>
-        <Field label="Caster animation" flareKey="new_state"><DraftInput className="h-7 text-xs" value={v('new_state')} placeholder="cast, swing, shoot, instant" onChange={(e) => set('new_state', e.target.value || null)} /></Field>
+        <Field label="Caster animation" flareKey="new_state">
+          <ReferenceField
+            value={v('new_state')}
+            onChange={(value) => set('new_state', value || null)}
+            options={CASTER_ANIMATIONS}
+            searchLabel="caster animations"
+            placeholder="Choose an animation"
+            ariaLabel="Caster animation"
+          />
+        </Field>
       </Section>
 
       <EditorPropertyList title="Properties" properties={properties} catalog={[]}

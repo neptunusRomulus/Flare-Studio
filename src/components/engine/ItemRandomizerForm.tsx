@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { RangeField } from '@/components/ui/structured-inputs';
 import { FieldHint, HintLabel } from '@/components/ui/field-hint';
 import { toast } from '@/hooks/use-toast';
 import { listTxtUnder } from '@/hooks/useEventScripts';
@@ -163,7 +164,7 @@ export default function ItemRandomizerForm({ projectPath }: { projectPath: strin
         ) : null}
         <Button type="button" size="sm" className="h-7 text-xs" onClick={() => { void save(); }} disabled={!root || busy || !dirty}>{dirty ? 'Save' : 'Saved'}</Button>
       </div>
-      <FieldHint hint="items/random/*.txt. An item's randomizer_def points at one of these files. Each [option] is a chance to assign a quality, bonus count and a level offset from base (the source item) or hero (the player). [bonuses] is the pool the chosen option draws from; bonus=stat,scaled value (example: hp,base:50:100:1) and bonus_power_level=power_id,scaled value. Only project tables are listed.">
+      <FieldHint hint="Each option sets a chance for a quality, how many bonuses are drawn, and the level used when scaling those bonuses.">
         <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Random item bonuses</div>
       </FieldHint>
       {selected ? (
@@ -181,11 +182,11 @@ export default function ItemRandomizerForm({ projectPath }: { projectPath: strin
               </div>
               <div className="flex flex-wrap items-center gap-1">
                 <HintLabel className="text-xs font-normal w-24 shrink-0" hint="Minimum and maximum number of bonuses drawn from the pool, e.g. 1,2.">bonus_count</HintLabel>
-                <Input width="short" className="h-7 text-xs" aria-label={`option ${index + 1} bonus_count`} placeholder="min,max" value={option.bonus_count} onChange={(e) => setOption(index, { bonus_count: e.target.value })} />
+                <RangeField value={option.bonus_count} onChange={(value) => setOption(index, { bonus_count: value })} ariaLabel={`option ${index + 1} bonus_count`} firstLabel="Minimum" secondLabel="Maximum" />
                 <HintLabel className="text-xs font-normal w-20 shrink-0" hint="base uses the source item's level; hero uses the player's current level.">level_src</HintLabel>
                 <Input width="short" className="h-7 text-xs" list="item-randomizer-level-src" aria-label={`option ${index + 1} level_src`} value={option.level_src} onChange={(e) => setOption(index, { level_src: e.target.value })} />
                 <HintLabel className="text-xs font-normal w-24 shrink-0" hint="Relative min,max added to the level_src level.">level_range</HintLabel>
-                <Input width="short" className="h-7 text-xs" aria-label={`option ${index + 1} level_range`} placeholder="min,max" value={option.level_range} onChange={(e) => setOption(index, { level_range: e.target.value })} />
+                <RangeField value={option.level_range} onChange={(value) => setOption(index, { level_range: value })} ariaLabel={`option ${index + 1} level_range`} firstLabel="Minimum" secondLabel="Maximum" />
               </div>
             </div>
           ))}
@@ -196,7 +197,7 @@ export default function ItemRandomizerForm({ projectPath }: { projectPath: strin
             <option value="base" />
             <option value="hero" />
           </datalist>
-          <FieldHint hint="bonus=stat_id,value where value can use base, item_level, player_level, min, max, round and a primary stat, each written as type:min:max:step. Append % to make it a multiplier. bonus_power_level=power_id,value grants bonus levels to that power.">
+          <FieldHint hint="Choose the stat or power to change and its value. Values can scale with level; scaling details are kept when you do not edit the value.">
             <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Bonus pool</div>
           </FieldHint>
           {table.bonuses.map((bonus, index) => (
@@ -205,7 +206,14 @@ export default function ItemRandomizerForm({ projectPath }: { projectPath: strin
                 const kind = e.target.value === 'bonus_power_level' ? 'bonus_power_level' : 'bonus';
                 setBonus(index, { kind });
               }} />
-              <Input width="path" className="h-7 text-xs" aria-label={`bonus ${index + 1} value`} placeholder="hp,base:50:100:1" value={bonus.value} onChange={(e) => setBonus(index, { value: e.target.value })} />
+              <Input width="id" className="h-7 text-xs" aria-label={`bonus ${index + 1} stat`} placeholder="Choose a stat" value={bonus.value.split(',')[0] ?? ''} onChange={(e) => {
+                const rest = bonus.value.split(',').slice(1).join(',');
+                setBonus(index, { value: rest ? `${e.target.value},${rest}` : e.target.value });
+              }} />
+              <Input width="path" className="h-7 text-xs" aria-label={`bonus ${index + 1} value`} placeholder="Value" value={bonus.value.split(',').slice(1).join(',')} onChange={(e) => {
+                const stat = bonus.value.split(',')[0] ?? '';
+                setBonus(index, { value: e.target.value ? `${stat},${e.target.value}` : stat });
+              }} />
               <Button type="button" variant="ghost" size="sm" className="h-7 px-2" aria-label={`Remove bonus ${index + 1}`} onClick={() => write({ ...table, bonuses: table.bonuses.filter((_, rowIndex) => rowIndex !== index) })}>
                 <Trash2 className="w-3 h-3" />
               </Button>

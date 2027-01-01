@@ -78,10 +78,18 @@ it('shows structured crafting and scaled damage/absorb fields for equipment', ()
   fireEvent.click(screen.getByText('Crafting'));
   fireEvent.click(screen.getByText('Usage and Power'));
   fireEvent.click(screen.getByText('Advanced damage scaling'));
-  for (const label of ['Required items', 'Crafting sound', 'Minimum damage', 'Maximum damage', 'Minimum absorb', 'Maximum absorb']) {
+  fireEvent.click(screen.getByText('+ Add minimum damage'));
+  fireEvent.click(screen.getByText('+ Add maximum damage'));
+  for (const label of ['Crafting sound', 'Minimum damage', 'Maximum damage', 'Minimum absorb', 'Maximum absorb']) {
     expect(screen.getByLabelText(label)).toBeVisible();
   }
 
-  fireEvent.change(screen.getByLabelText('Required items'), { target: { value: '10,11' } });
-  expect(update).toHaveBeenCalledWith('crafting_items', '10,11');
+  fireEvent.click(screen.getByText('+ Add required item'));
+  expect(screen.getByLabelText('Required item')).toBeVisible();
+  expect(screen.getByLabelText('Required items quantity')).toBeVisible();
+  fireEvent.click(screen.getByLabelText('Required item'));
+  fireEvent.change(screen.getByLabelText('Search crafting items'), { target: { value: '10' } });
+  fireEvent.click(screen.getByText('Use “10”'));
+  fireEvent.change(screen.getByLabelText('Required items quantity'), { target: { value: '11' } });
+  expect(update).toHaveBeenLastCalledWith('crafting_items', '10:11');
 });

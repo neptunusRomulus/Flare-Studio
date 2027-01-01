@@ -1,4 +1,5 @@
 import { Input } from '@/components/ui/input';
+import { OptionalRangeField } from '@/components/ui/structured-inputs';
 import { HintLabel } from '@/components/ui/field-hint';
 import { clampEnemyChance, formatEnemyIntRange } from '@/editor/enemyGroup';
 
@@ -40,13 +41,13 @@ export default function EnemyInstanceGroupFields({
         >
           Level
         </HintLabel>
-        <Input
-          aria-label="Enemy instance level"
-          className="h-8 mt-1"
+        <OptionalRangeField
+          ariaLabel="Enemy instance level"
+          className="mt-1"
           value={level}
-          placeholder="e.g. 5 or 3,7"
-          onChange={(e) => onChange('map_level', e.target.value || null)}
-          onBlur={(e) => normalizeRange('map_level', e.target.value)}
+          firstLabel="Level"
+          secondLabel="Max"
+          onChange={(value) => onChange('map_level', value || null)}
         />
       </div>
       <div>
@@ -56,13 +57,13 @@ export default function EnemyInstanceGroupFields({
         >
           Group Size
         </HintLabel>
-        <Input
-          aria-label="Enemy instance group size"
-          className="h-8 mt-1"
+        <OptionalRangeField
+          ariaLabel="Enemy instance group size"
+          className="mt-1"
           value={number}
-          placeholder="e.g. 1 or 2,4"
-          onChange={(e) => onChange('number', e.target.value || null)}
-          onBlur={(e) => normalizeRange('number', e.target.value)}
+          firstLabel="Count"
+          secondLabel="Max"
+          onChange={(value) => onChange('number', value || null)}
         />
       </div>
       <div>

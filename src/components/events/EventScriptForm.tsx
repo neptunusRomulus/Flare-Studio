@@ -30,7 +30,7 @@ export default function EventScriptForm({
   };
   return (
     <div className="space-y-4">
-      <FieldHint hint="A script is a queue of [event] sections. Each section runs EventManager components (set_status, reward_*, loot, spawn, msg, cutscene, book, script, and so on). delay is allowed per section. location and activate do not belong here; those are set on each map instance.">
+      <FieldHint hint="An event is a sequence of steps. Each step can change statuses, give rewards or loot, spawn or message, open a cutscene or book, and so on. Delay is allowed per step. Location and activation are set on each map instance.">
         <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">What happens</div>
       </FieldHint>
       {file.steps.map((step, index) => (

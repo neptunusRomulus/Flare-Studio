@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { RangeField } from '@/components/ui/structured-inputs';
 import { FieldHint, HintLabel } from '@/components/ui/field-hint';
 import { FlareColorField } from '@/components/ui/flare-color-field';
 import {
@@ -71,7 +72,7 @@ export default function SubtitlesForm({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <HintLabel className="text-xs font-normal w-36 shrink-0" hint="Position of the subtitle text relative to align.">pos</HintLabel>
-        <Input aria-label="pos" width="short" className="h-7 text-xs" placeholder="x,y" value={file.style.pos} onChange={(e) => setStyle({ pos: e.target.value })} />
+        <RangeField value={file.style.pos} onChange={(value) => setStyle({ pos: value })} ariaLabel="Subtitle position" firstLabel="X" secondLabel="Y" className="max-w-[10rem]" />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <HintLabel className="text-xs font-normal w-36 shrink-0" hint="Screen alignment: topleft, top, topright, left, center, right, bottomleft, bottom, bottomright. Frame alignments also work.">align</HintLabel>

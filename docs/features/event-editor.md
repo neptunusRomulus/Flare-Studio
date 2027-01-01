@@ -26,11 +26,11 @@ instance's **Edit preset** button.
 - Add any event component to a step from a searchable card grid: every flare-engine component is a labeled
   card with an inline value (booleans are switches), not a raw-key datalist.
 - Pick values from the project instead of typing paths: a map link lists every map in the project and keeps
-  its X/Y and optional spawn ID, random-map links list `maps/random/lists`, and script/book/cutscene/procgen
-  cards search their project files while still allowing free text.
+  its X/Y and optional spawn ID in separate fields, random-map links list `maps/random/lists`, and
+  event/book/cutscene/procgen cards search their project files while still allowing free text.
 - Add engine keys the form has no field for, through the searchable extra-property palette.
-- Pick a `script=` target from the same suggestion list books and NPC dialogue use. Script targets are shown
-  as events, not engine paths: the step card is labeled **Calls event** and has a visible event picker that
+- Pick a `script=` target from the same suggestion list books and NPC dialogue use. Event targets are shown
+  as events everywhere in the UI, not as engine paths or scripts: the step card is labeled **Calls event** and has a visible event picker that
   lists every event in the project by name (search still matches the path). A pencil button switches to
   manual path entry. In the instance window the same picker sits in the **Calls Event** card with **Edit event**,
   **Make unique** and **Delete event** actions; there is no separate "Actions" field.

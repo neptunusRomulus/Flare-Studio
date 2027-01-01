@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { RangeField } from '@/components/ui/structured-inputs';
 import { FieldHint, HintLabel } from '@/components/ui/field-hint';
 import { toast } from '@/hooks/use-toast';
 import { listTxtUnder } from '@/hooks/useEventScripts';
@@ -370,9 +371,9 @@ export default function AnimationEditor({ projectPath, initialFile }: { projectP
             </div>
             <div className="flex flex-wrap items-center gap-1">
               <HintLabel className="text-xs font-normal w-20 shrink-0" hint="Unpacked frame width,height. Packed animations ignore this and use each frame= size.">render_size</HintLabel>
-              <Input width="short" className="h-7 text-xs" placeholder="w,h" aria-label="render_size" value={file.headerKeys.render_size} onChange={(e) => setHeader({ render_size: e.target.value })} />
+              <RangeField value={file.headerKeys.render_size} onChange={(value) => setHeader({ render_size: value })} ariaLabel="Render size" firstLabel="Width" secondLabel="Height" className="max-w-[10rem]" />
               <HintLabel className="text-xs font-normal w-24 shrink-0" hint="Unpacked render offset x,y.">render_offset</HintLabel>
-              <Input width="short" className="h-7 text-xs" placeholder="x,y" aria-label="render_offset" value={file.headerKeys.render_offset} onChange={(e) => setHeader({ render_offset: e.target.value })} />
+              <RangeField value={file.headerKeys.render_offset} onChange={(value) => setHeader({ render_offset: value })} ariaLabel="Render offset" firstLabel="X" secondLabel="Y" className="max-w-[10rem]" />
               <HintLabel className="text-xs font-normal w-20 shrink-0" hint="normal or add.">blend_mode</HintLabel>
               <Input width="short" className="h-7 text-xs" list="animation-blend-mode" aria-label="blend_mode" value={file.headerKeys.blend_mode} onChange={(e) => setHeader({ blend_mode: e.target.value })} />
               <HintLabel className="text-xs font-normal w-16 shrink-0" hint="0-255. 255 is fully opaque.">alpha_mod</HintLabel>

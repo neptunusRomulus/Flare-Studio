@@ -26,7 +26,7 @@ describe('power editor', () => {
     expect(html).toContain('Has a mana cost but no player can use it');
     expect(html).toContain('Wall reflect');
     expect(html).toContain('>Slow<');
-    expect(html).toContain('list="event-script-suggestions"');
+    expect(html).toContain('aria-label="Event"');
     expect(html).toContain('data-power-script="on_hit,scripts/powers/dev_tome.txt"');
   });
 

@@ -9,6 +9,7 @@ import { listTxtUnder } from '@/hooks/useEventScripts';
 import { loadConfigDocument, writeProjectFiles } from '@/editor/projectFiles';
 import {
   ITEM_RANDOM_DIR,
+  ITEM_RANDOMIZER_CHANGED_EVENT,
   emptyItemRandomizer,
   emptyRandomizerOption,
   itemRandomizerDisplayName,
@@ -114,7 +115,8 @@ export default function ItemRandomizerForm({ projectPath }: { projectPath: strin
       }
       setOriginal(Object.keys(files));
       setDirty(false);
-      toast({ title: 'Saved', description: payload.length ? `Wrote ${payload.length} randomizer table(s).` : 'Removed randomizer tables.' });
+      window.dispatchEvent(new CustomEvent(ITEM_RANDOMIZER_CHANGED_EVENT));
+      toast({ title: 'Saved', description: payload.length ? `Wrote ${payload.length} random variant table(s).` : 'Removed random variant tables.' });
     } finally {
       setBusy(false);
     }
@@ -228,7 +230,7 @@ export default function ItemRandomizerForm({ projectPath }: { projectPath: strin
           </datalist>
         </>
       ) : (
-        <div className="text-xs text-muted-foreground">No randomizer tables in items/random/ yet. Create one, then set an item's randomizer_def to its path.</div>
+        <div className="text-xs text-muted-foreground">No random variant tables in items/random/ yet. Create one, then choose it as an item's random variant table.</div>
       )}
     </div>
   );

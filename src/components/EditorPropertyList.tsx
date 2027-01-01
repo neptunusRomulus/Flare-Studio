@@ -25,7 +25,7 @@ export type EditorProperty = {
 };
 
 type Props = {
-  title?: string;
+  title?: string | null;
   properties: EditorProperty[];
   catalog: SearchablePaletteEntry[];
   onChange: (key: string, value: string) => void;
@@ -38,7 +38,7 @@ const EditorPropertyList = ({ title = 'Properties', properties, catalog, onChang
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
   return (
     <section className="space-y-2">
-      <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</div>
+      {title ? <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</div> : null}
       <div className="space-y-1">
         {properties.map((property) => (
           <div key={property.key} className="flex items-center gap-2">

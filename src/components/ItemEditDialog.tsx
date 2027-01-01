@@ -1,4 +1,3 @@
-import { RANDOMIZER_DEF_LIST_ID } from '@/editor/itemRandomizer';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as SliderPrimitive from '@radix-ui/react-slider';
@@ -12,7 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import Tooltip from '@/components/ui/tooltip';
 import EditorPropertyList from '@/components/EditorPropertyList';
-import { extraItemPropertyKeys, ITEM_EXTRA_CATALOG } from '@/editor/itemFileHydrate';
+import { extraItemPropertyKeys } from '@/editor/itemFileHydrate';
 import { useDraggableResizable } from '@/hooks/useDraggableResizable';
 import { Apple, Book, Check, ChevronDown, ChevronRight, Coins, Folder, Gift, Hammer, Key, Layers, Save, Search, Shield, Sparkles, Sword, Tag, Trash2, Volume2, X, Zap } from 'lucide-react';
 import { ITEM_ROLE_META, ITEM_ROLE_SELECTIONS, RESOURCE_SUBTYPE_META } from '@/editor/itemRoles'
@@ -20,9 +19,8 @@ import { bookRelPath, DEFAULT_BOOK_TEMPLATE } from '@/editor/bookFile'
 import { OPEN_BOOK_EVENT } from '@/components/BookEditorView';
 import type { ItemResourceSubtype } from '@/editor/itemRoles'
 import { useAppContext } from '@/context/AppContext';
-import { buildPowerProject } from '@/editor/powers/powerProject';
-import { loadTextFiles } from '@/editor/powers/powerFiles';
-import { projectRoot } from '@/editor/projectFiles';
+import { ITEM_RANDOM_DIR } from '@/editor/itemRandomizer';
+import { openEngineStudio } from '@/components/studio/engineStudio';
 import { askConfirm } from '@/components/ui/inline-confirm';
 import ResizeHandle from '@/components/ResizeHandle';
 import { FieldHint, HintIcon } from '@/components/ui/field-hint';
@@ -483,7 +481,7 @@ type EditingItem = {
   stepfx?: string;
   loot_animation?: string;
   randomizer_def?: string;
-  loot_drops_max?: number;
+  loot_drops_max?: number | '';
   [key: string]: unknown;
 };
 
@@ -502,13 +500,13 @@ const ITEM_SECTION_SEARCH_TEXT: Record<string, string> = {
   'Identity': 'name description icon level quality rarity role custom quality flavor',
   'Trade and Inventory Properties': 'stash private shared buy price sell price max stack size no_stash price_sell max_quantity',
   'Equipment and Requirements': 'item type equipment slot equip flags requires level requires stat requires class disable slots gfx animation item_type equip_flags requires_level requires_stat requires_class disable_slots',
-  'Bonuses and Effects': 'bonus stat bonuses bonus power level bonus_power_level power',
+  'Bonuses and Effects': 'bonus stat bonuses bonus power level bonus skill level skill bonus_power_level power',
   'Crafting': 'required items crafting sound override crafting sound crafting_items soundfx_craft soundfx_craft_override recipe',
-  'Usage and Power': 'damage absorb minimum damage maximum damage minimum absorb maximum absorb advanced damage scaling item use power description replace power script dmg abs dmg_min dmg_max abs_min abs_max power power_desc replace_power script',
+  'Usage and Power': 'damage absorb minimum damage maximum damage minimum absorb maximum absorb advanced damage scaling item use skill used power description skill description replace power action bar skill swap script dmg abs dmg_min dmg_max abs_min abs_max power power_desc replace_power script',
   'Quest Item Settings': 'quest item pickup status quest_item pickup_status',
   'Book / Lore': 'book lore book file read readable book_is_readable',
   'Visual and Audio': 'loot animation sound fx step fx loot_animation soundfx step_fx',
-  'Randomization and Loot': 'randomization loot drop max randomizer definition loot_drops_max randomizer_def',
+  'Random Variants and Drop Limit': 'randomization random variants random variant table loot drop limit max copies per loot roll loot_drops_max randomizer_def no limit',
 };
 
 const sectionMatchesQuery = (title: string, searchText: string, query: string) => {
@@ -574,8 +572,6 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   } = props;
   const propEditingItem = props.editingItem;
   const updateEditingItemFieldProp = props.updateEditingItemField;
-  const [powerIds, setPowerIds] = useState<string[]>([]);
-  const [powerNames, setPowerNames] = useState<Record<string, string>>({});
   const [itemQualities, setItemQualities] = useState<ItemQuality[]>(DEFAULT_ITEM_QUALITIES);
   const [searchQuery, setSearchQuery] = useState('');
   const [iconLibraryOpen, setIconLibraryOpen] = useState(false);
@@ -593,6 +589,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   const statOptions = useProjectReferences(currentProjectPath, 'stats');
   const itemOptions = useProjectReferences(currentProjectPath, 'items');
   const damageTypeOptions = useProjectReferences(currentProjectPath, 'damageTypes');
+  const randomizerTableOptions = useProjectReferences(currentProjectPath, 'itemRandomizers');
   const { scripts: eventScripts } = useEventScripts(currentProjectPath);
   const itemBaseline = React.useRef('');
   const itemOpen = React.useRef(false);
@@ -672,23 +669,6 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
     return () => document.removeEventListener('keydown', handleEsc);
   }, [showItemEditDialog]);
 
-  useEffect(() => {
-    if (!showItemEditDialog || !currentProjectPath || !window.electronAPI?.readFile) {
-      setPowerIds([]);
-      return;
-    }
-    let cancelled = false;
-    void loadTextFiles(window.electronAPI, projectRoot(currentProjectPath), ['powers']).then((files) => {
-      if (cancelled) return;
-      const project = buildPowerProject(files);
-      setPowerIds(project.powers.map((power) => power.id));
-      setPowerNames(Object.fromEntries(project.powers.map((power) => [power.id, power.name])));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [showItemEditDialog, currentProjectPath]);
-
   if (!showItemEditDialog || !propEditingItem || !displayedItem) return null;
   const editingItem = displayedItem;
 
@@ -726,18 +706,17 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   const showDamage = isEquipment || hasAnyItemValue(['dmg', 'abs']);
   const showDamageScaling = isEquipment || hasAnyItemValue(['dmg_min', 'dmg_max', 'abs_min', 'abs_max']);
   const showQuest = isQuest || hasAnyItemValue(['quest_item', 'pickup_status']);
-  const showRandomization = !isQuest || hasItemValue('randomizer_def') || (editingItem.loot_drops_max != null && editingItem.loot_drops_max !== 1);
+  const showRandomization = !isQuest || hasItemValue('randomizer_def')
+    || (hasItemValue('loot_drops_max') && editingItem.loot_drops_max !== 1);
 
-  const extraItemSearchText = [
-    ...ITEM_EXTRA_CATALOG.map((entry) => `${entry.id} ${entry.label} ${entry.tooltip}`),
-    ...extraItemPropertyKeys((editingItem || {}) as Record<string, unknown>),
-  ].join(' ');
+  const extraItemKeys = extraItemPropertyKeys((editingItem || {}) as Record<string, unknown>);
+  const extraItemSearchText = extraItemKeys.join(' ');
   const sectionSearchText = (title: string) => {
     if (title === 'Resource') {
       return `${Object.values(RESOURCE_SUBTYPE_META).map((meta) => `${meta.label} ${meta.hint}`).join(' ')} resource subtype resourceSubtype`;
     }
-    if (title === 'Properties') {
-      return `${extraItemSearchText} custom properties extra`;
+    if (title === 'Unknown fields') {
+      return `${extraItemSearchText} unknown fields extra`;
     }
     return ITEM_SECTION_SEARCH_TEXT[title] ?? '';
   };
@@ -752,8 +731,8 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
     [showQuest, 'Quest Item Settings'],
     [true, 'Book / Lore'],
     [true, 'Visual and Audio'],
-    [showRandomization, 'Randomization and Loot'],
-    [true, 'Properties'],
+    [showRandomization, 'Random Variants and Drop Limit'],
+    [extraItemKeys.length > 0, 'Unknown fields'],
   ];
   const hasVisibleSectionMatch = sectionEntries.some(([visible, title]) => (
     visible && sectionMatchesQuery(title, sectionSearchText(title), searchQuery)
@@ -1216,16 +1195,19 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
               />
             </div>
             <div>
-              <Label className="text-xs text-muted-foreground font-normal">Bonus Power Level</Label>
+              <div className="flex items-center gap-1">
+                <Label className="text-xs text-muted-foreground font-normal">Bonus Skill Level</Label>
+                <HintIcon hint={"Adds extra levels to a skill while this item is equipped. Pick the skill and the number of bonus levels."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
+              </div>
               <CommaRowsField
                 value={editingItem.bonus_power_level ?? ''}
                 onChange={(value) => updateEditingItemField('bonus_power_level', value)}
                 columns={[
-                  { kind: 'reference', options: powerOptions, ariaLabel: 'Bonus power', searchLabel: 'powers', placeholder: 'Choose a power', className: 'flex-1' },
-                  { kind: 'number', ariaLabel: 'Bonus power level', placeholder: '0', className: 'w-16' },
+                  { kind: 'reference', options: powerOptions, ariaLabel: 'Bonus skill', searchLabel: 'skills', placeholder: 'Choose a skill', className: 'flex-1' },
+                  { kind: 'number', ariaLabel: 'Bonus skill level', placeholder: '0', className: 'w-16' },
                 ]}
-                addLabel="Add power bonus"
-                removeAriaLabel="Remove power bonus"
+                addLabel="Add skill bonus"
+                removeAriaLabel="Remove skill bonus"
               />
             </div>
           </CollapsibleSection>
@@ -1340,20 +1322,20 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
             )}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Tooltip content="The power this item casts when used.">
-                  <Label className="text-xs text-muted-foreground font-normal">Item Use</Label>
+                <Tooltip content="The skill this item uses when activated.">
+                  <Label className="text-xs text-muted-foreground font-normal">Skill Used</Label>
                 </Tooltip>
                 <ReferenceField
                   value={editingItem.power ?? ''}
                   onChange={(value) => updateEditingItemField('power', value)}
                   options={powerOptions}
-                  searchLabel="powers"
-                  placeholder="Choose a power"
-                  ariaLabel="Item Use"
+                  searchLabel="skills"
+                  placeholder="Choose a skill"
+                  ariaLabel="Skill Used"
                 />
               </div>
               <div>
-                <Label className="text-xs text-muted-foreground font-normal">Power Description</Label>
+                <Label className="text-xs text-muted-foreground font-normal">Skill Description</Label>
                 <Input
                   value={editingItem.power_desc}
                   onChange={(e) => updateEditingItemField('power_desc', e.target.value)}
@@ -1363,16 +1345,19 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
               </div>
             </div>
             <div>
-              <Label className="text-xs text-muted-foreground font-normal">Replace Power</Label>
+              <div className="flex items-center gap-1">
+                <Label className="text-xs text-muted-foreground font-normal">Action Bar Skill Swap</Label>
+                <HintIcon hint={"When this item is equipped, the first skill is swapped for the second in action bar slots. Used for ammo and equipment variants."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
+              </div>
               <CommaRowsField
                 value={editingItem.replace_power ?? ''}
                 onChange={(value) => updateEditingItemField('replace_power', value)}
                 columns={[
-                  { kind: 'reference', options: powerOptions, ariaLabel: 'Old power', searchLabel: 'powers', placeholder: 'Choose the old power', className: 'flex-1' },
-                  { kind: 'reference', options: powerOptions, ariaLabel: 'New power', searchLabel: 'powers', placeholder: 'Choose the new power', className: 'flex-1' },
+                  { kind: 'reference', options: powerOptions, ariaLabel: 'Skill to replace', searchLabel: 'skills', placeholder: 'Replace', className: 'flex-1' },
+                  { kind: 'reference', options: powerOptions, ariaLabel: 'Replacement skill', searchLabel: 'skills', placeholder: 'With', className: 'flex-1' },
                 ]}
-                addLabel="Add power replacement"
-                removeAriaLabel="Remove power replacement"
+                addLabel="Add skill swap"
+                removeAriaLabel="Remove skill swap"
               />
             </div>
             <div>
@@ -1505,60 +1490,78 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
           </div>
         </CollapsibleSection>
 
-        {/* Randomization and Loot */}
+        {/* Random Variants and Drop Limit */}
         {showRandomization && (
-          <CollapsibleSection title="Randomization and Loot" searchQuery={searchQuery} searchText={sectionSearchText('Randomization and Loot')} icon={Gift} className="border-none">
+          <CollapsibleSection title="Random Variants and Drop Limit" searchQuery={searchQuery} searchText={sectionSearchText('Random Variants and Drop Limit')} icon={Gift} className="border-none">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="text-xs text-muted-foreground font-normal">Randomizer Definition</Label>
-                <Input
-                  value={editingItem.randomizer_def}
-                  onChange={(e) => updateEditingItemField('randomizer_def', e.target.value)}
+                <div className="flex items-center gap-1">
+                  <Label className="text-xs text-muted-foreground font-normal">Random variant table</Label>
+                  <HintIcon hint={"Each time this item is generated as loot or vendor stock, Flare rolls a random version from this table: quality, item level and bonus count."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
+                </div>
+                <ReferenceField
+                  value={editingItem.randomizer_def ?? ''}
+                  onChange={(value) => updateEditingItemField('randomizer_def', value)}
+                  options={randomizerTableOptions}
+                  searchLabel="random variant tables"
                   placeholder="Choose a table"
-                  list={RANDOMIZER_DEF_LIST_ID}
-                  className="h-8"
+                  ariaLabel="Random variant table"
                 />
               </div>
               <div>
-                <Label className="text-xs text-muted-foreground font-normal">Loot Drops Max</Label>
+                <div className="flex items-center gap-1">
+                  <Label className="text-xs text-muted-foreground font-normal">Max copies per loot roll</Label>
+                  <HintIcon hint={"How many copies of this item can drop in one loot event. Leave empty for no limit; 1 makes it unique."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
+                </div>
                 <Input
                   type="number"
-                  value={editingItem.loot_drops_max}
-                  onChange={(e) => updateEditingItemField('loot_drops_max', parseInt(e.target.value) || 1)}
+                  value={editingItem.loot_drops_max ?? ''}
+                  onChange={(e) => {
+                    const raw = e.target.value.trim();
+                    updateEditingItemField('loot_drops_max', raw === '' ? '' : Math.max(1, parseInt(raw, 10) || 1));
+                  }}
                   min={1}
+                  placeholder="No limit"
+                  aria-label="Max copies per loot roll"
                   className="h-8"
                 />
               </div>
             </div>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                disabled={!currentProjectPath}
+                onClick={() => openEngineStudio('items', ITEM_RANDOM_DIR)}
+              >
+                Edit random tables
+              </Button>
+            </div>
           </CollapsibleSection>
         )}
 
-        <CollapsibleSection title="Properties" searchQuery={searchQuery} searchText={sectionSearchText('Properties')} icon={Layers} className="border-none">
-          <EditorPropertyList
-            properties={extraItemPropertyKeys((editingItem || {}) as Record<string, unknown>).map((key) => {
-              const entry = ITEM_EXTRA_CATALOG.find((item) => item.id === key);
-              const raw = editingItem ? editingItem[key] : '';
-              return {
-                key,
-                label: entry?.label || key,
-                value: raw == null ? '' : String(raw),
-                tooltip: entry?.tooltip || key,
-              };
-            })}
-            catalog={ITEM_EXTRA_CATALOG.filter((entry) => {
-              const raw = editingItem ? editingItem[entry.id] : undefined;
-              return raw == null || raw === '';
-            }).map((entry) => ({
-              id: entry.id,
-              label: entry.label,
-              tooltip: entry.tooltip,
-              searchText: `${entry.label} ${entry.tooltip}`,
-            }))}
-            onChange={(key, value) => updateEditingItemField(key, value)}
-            onAdd={(key) => updateEditingItemField(key, '')}
-            onRemove={(key) => updateEditingItemField(key, '')}
-          />
-        </CollapsibleSection>
+        {extraItemKeys.length > 0 && (
+          <CollapsibleSection title="Unknown fields" searchQuery={searchQuery} searchText={sectionSearchText('Unknown fields')} icon={Layers} className="border-none">
+            <EditorPropertyList
+              title=""
+              properties={extraItemKeys.map((key) => {
+                const raw = editingItem[key];
+                return {
+                  key,
+                  label: key,
+                  value: raw == null ? '' : String(raw),
+                  tooltip: key,
+                };
+              })}
+              catalog={[]}
+              onChange={(key, value) => updateEditingItemField(key, value)}
+              onAdd={() => {}}
+              onRemove={(key) => updateEditingItemField(key, '')}
+            />
+          </CollapsibleSection>
+        )}
       </div>
 
       {/* Footer */}

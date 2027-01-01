@@ -2,6 +2,7 @@
 
 export const ITEM_RANDOM_DIR = 'items/random';
 export const RANDOMIZER_DEF_LIST_ID = 'item-randomizer-suggestions';
+export const ITEM_RANDOMIZER_CHANGED_EVENT = 'flare-studio:item-randomizers';
 
 export type RandomizerOption = {
   chance: string;

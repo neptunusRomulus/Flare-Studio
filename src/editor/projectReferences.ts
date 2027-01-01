@@ -5,11 +5,14 @@ import { CORE_STATS, DAMAGE_TYPES_PATH, HERO_STATS_PATH, PRIMARY_STATS_PATH, RES
 import { loadEngineFileWithFallback } from './engineFileFallback';
 import { parseItemQualities } from './itemQualities';
 import { parseClassesFile } from './heroClasses';
+import { buildPowerProject } from './powers/powerProject';
+import { ITEM_RANDOM_DIR } from './itemRandomizer';
 
 export type ProjectReferenceKind =
   | 'statuses' | 'items' | 'sounds' | 'portraits' | 'lootTables' | 'animations'
   | 'powers' | 'effects' | 'classes' | 'cutscenes' | 'mapLists' | 'images' | 'music' | 'books'
-  | 'primaryStats' | 'itemTypes' | 'itemQualities' | 'equipFlags' | 'stats' | 'damageTypes' | 'resourceStats';
+  | 'primaryStats' | 'itemTypes' | 'itemQualities' | 'equipFlags' | 'stats' | 'damageTypes' | 'resourceStats'
+  | 'itemRandomizers';
 
 export type ReferenceApi = {
   listItems?: (projectPath: string) => Promise<{
@@ -150,6 +153,26 @@ function blockDefs(text: string, section: 'type' | 'flag'): ChoiceOption[] {
 async function loadPowers(api: ReferenceApi, roots: string[], section: 'power' | 'effect'): Promise<ChoiceOption[]> {
   if (!api.readFile) return [];
   const files = textFiles(await walkRoots(api, roots, 'powers'));
+  if (section === 'power') {
+    const texts: Array<{ path: string; text: string }> = [];
+    for (const file of files) {
+      const text = await readFirst(api, roots, file);
+      if (text) texts.push({ path: file, text });
+    }
+    // Power names often live in included files, so reuse the project index that resolves them through INCLUDE.
+    const seen = new Set<string>();
+    const options: ChoiceOption[] = [];
+    for (const power of buildPowerProject(texts).powers) {
+      if (seen.has(power.id)) continue;
+      seen.add(power.id);
+      const named = Boolean(power.name) && power.name.toLowerCase() !== power.id.toLowerCase();
+      options.push({
+        value: power.id,
+        label: named ? `${power.name} (${power.id})` : power.name || power.id,
+      });
+    }
+    return options.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  }
   const ids = new Set<string>();
   for (const file of files) {
     const text = await readFirst(api, roots, file);
@@ -176,6 +199,7 @@ async function loadKind(kind: ProjectReferenceKind, projectPath: string, api: Re
   if (kind === 'sounds') return fileOptions(soundFiles(await walkRoots(api, roots, 'soundfx')));
   if (kind === 'portraits') return fileOptions(imageFiles(await walkRoots(api, roots, 'images/portraits')));
   if (kind === 'lootTables') return fileOptions(textFiles(await walkRoots(api, roots, 'loot')));
+  if (kind === 'itemRandomizers') return fileOptions(textFiles(await walkRoots(api, roots, ITEM_RANDOM_DIR)));
   if (kind === 'animations') return fileOptions(textFiles(await walkRoots(api, roots, 'animations')));
   if (kind === 'cutscenes') return fileOptions(textFiles(await walkRoots(api, roots, 'cutscenes')));
   if (kind === 'mapLists') return fileOptions(textFiles(await walkRoots(api, roots, 'maps/random/lists')));

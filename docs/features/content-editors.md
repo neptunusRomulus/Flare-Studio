@@ -15,11 +15,11 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   input beside the icon-only `+`.
 - [x] Project references stay searchable and self-describing: shared `ReferenceField` / `ReferenceListField`
   pickers show project labels and allow a custom value. Item editing picks item types, equipment flags,
-  classes, animations, statuses, books, powers, sounds and crafting sounds from the effective project and
+  classes, animations, statuses, books, skills, sounds and crafting sounds from the effective project and
   required-mod files (`items/types.txt`, `engine/equip_flags.txt`, `engine/classes.txt`, `items/qualities.txt`,
   `engine/stats.txt`). Quest rewards pick loot tables and items, quest step status/class chips pick project
-  values, enemies pick power IDs, powers pick animation/sound files, items pick post effects, crafting sounds,
-  powers and sound FX, books pick header sounds plus block statuses, and cutscenes pick header music plus scene
+  values, enemies pick skills by name with their ID, powers pick animation/sound files, items pick post effects,
+  crafting sounds, skills and sound FX, books pick header sounds plus block statuses, and cutscenes pick header
   images and sound effects. Enforced by `src/editor/projectReferences.test.ts`,
   `src/components/QuestStepCards.test.tsx` and `src/components/WhenDoneRow.test.tsx`.
 
@@ -46,8 +46,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 
 ## Items, animations, cutscenes
 
-- `items/random/*.txt` randomizer definitions are edited on the Items Random tab; `randomizer_def` on an item
-  points at one of those files.
+- `items/random/*.txt` random variant tables are edited on the Items Random tab; `randomizer_def` on an item
+  points at one. The item editor shows the table name instead of the path and its **Edit random tables** button
+  opens the Random tab.
 - The Items sidebar mirrors the NPC/Enemy/Event lists: an `Items` title row with a compact `Types` button,
   then a local `Search...` field beside the icon-only `+`, and flat rows with a tooltip/context menu. Typing
   filters items by name inside this sidebar only; empty role groups are hidden, and roles stay plain title
@@ -60,8 +61,13 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - Animation definitions in `animations/*.txt` are edited from Engine data → Animations. Unpacked sections use
   `render_size` and `position` on an 8-direction sheet; packed sections list `frame=` rows. The editor previews
   the selected section and direction from the project image.
-- Item `bonus_power_level` and `replace_power` keep their comma tail while picking a power; the helper is
-  `setPowerToken` in `src/editor/itemPowerValues.ts`.
+- Item skill pickers resolve names through `INCLUDE` and show the name with its ID when they differ (`Shoot (42)`),
+  so numbered IDs stay explainable while variants that share a name stay distinguishable. Fields are **Skill Used**,
+  **Skill Description**, **Action Bar Skill Swap** and **Bonus Skill Level**; the swap tooltip states that the first
+  skill replaces the second in action bar slots while equipped.
+- **Max copies per loot roll** writes `loot_drops_max`. Empty means the engine default (no limit), 1 makes the item
+  unique; missing keys stay missing on save until changed. The field previously forced 1 and could not express
+  unlimited.
 - Opening an item in the editor shows its effective values from the item's INCLUDE chain as well as its own
   lines. Repeatable engine keys (`bonus`, `requires_stat`, `bonus_power_level`, `dmg`, `dmg_min`, `dmg_max`,
   `abs`, `abs_min`, `abs_max`, `replace_power`, `loot_animation`, `crafting_items`) are edited as one line per
@@ -86,9 +92,11 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   edit marks the draft dirty, so typing does not re-render the rest of Studio.
 - The item editor shows only keys the target engine reads. Legacy item keys (`type`, `speed`, `radius`,
   `trait_elemental`, `wall_power`, `use_hazard`, `post_power`, `post_effect`, `requires_hpmp_state`,
-  `requires_item`, `new_state`, `modifier_damage`, `lifespan`, `face`) are hidden from the form and Properties
-  list; existing lines stay untouched in the file. Deprecated `price_per_level` is hidden too, with existing
-  lines preserved on save; list-valued fields explain their comma-separated syntax in tooltips.
+  `requires_item`, `new_state`, `modifier_damage`, `lifespan`, `face`) are hidden from the form; existing lines
+  stay untouched in the file. Deprecated `price_per_level` is hidden too, with existing lines preserved on save;
+  list-valued fields explain their comma-separated syntax in tooltips. The **Unknown fields** section appears only
+  when the file contains keys the target engine does not know; it has no Add palette, and those keys are preserved
+  on save.
 - Item damage and absorb are grouped separately from their level-scaled `dmg_min`/`dmg_max` and
   `abs_min`/`abs_max` components, which stay collapsed under "Advanced damage scaling".
 - Repeatable and composite item values use labeled rows instead of raw comma text: stat pairs, damage/absorb

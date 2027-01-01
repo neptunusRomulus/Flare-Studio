@@ -19,9 +19,6 @@ export const ITEM_UNSUPPORTED_KEYS = new Set([
   'requires_hpmp_state', 'requires_item', 'new_state', 'modifier_damage', 'lifespan', 'face',
 ]);
 
-/** Official item keys that the form does not give a dedicated field. */
-export const ITEM_EXTRA_CATALOG: Array<{ id: string; label: string; tooltip: string }> = [];
-
 export function isStudioOnlyItemKey(key: string): boolean {
   return STUDIO_ONLY.has(key) || key.startsWith('_');
 }

@@ -106,40 +106,69 @@ type ItemEditDialogProps = {
   onDeleteItem?: (item: { id: number; name: string; filePath: string }, anchor?: { left: number; top: number; width: number; height: number }) => Promise<boolean | void>;
 };
 
+const ITEM_SECTION_SEARCH_TEXT: Record<string, string> = {
+  'Identity': 'name description icon level quality rarity role custom quality flavor',
+  'Trade and Inventory Properties': 'stash private shared buy price sell price price per level max stack size no_stash price_sell price_per_level max_quantity',
+  'Equipment and Requirements': 'item type equipment slot equip flags requires level requires stat requires class disable slots gfx animation item_type equip_flags requires_level requires_stat requires_class disable_slots',
+  'Bonuses and Effects': 'bonus stat bonuses bonus power level bonus_power_level power',
+  'Crafting': 'required items crafting sound override crafting sound crafting_items soundfx_craft soundfx_craft_override recipe',
+  'Usage and Power': 'damage absorb minimum damage maximum damage minimum absorb maximum absorb advanced damage scaling item use power description replace power script dmg abs dmg_min dmg_max abs_min abs_max power power_desc replace_power script',
+  'Quest Item Settings': 'quest item pickup status quest_item pickup_status',
+  'Book / Lore': 'book lore book file read readable book_is_readable',
+  'Visual and Audio': 'loot animation sound fx step fx loot_animation soundfx step_fx',
+  'Randomization and Loot': 'randomization loot drop max randomizer definition loot_drops_max randomizer_def',
+};
+
+const sectionMatchesQuery = (title: string, searchText: string, query: string) => {
+  const q = query.trim().toLowerCase();
+  return !q || `${title} ${searchText}`.toLowerCase().includes(q);
+};
+
 const CollapsibleSection = ({
   title,
   icon: Icon,
   children,
   defaultOpen = false,
-  className = ""
+  className = "",
+  searchQuery = "",
+  searchText = ""
 }: {
   title: string;
   icon: React.ElementType;
   children: React.ReactNode;
   defaultOpen?: boolean;
   className?: string;
+  searchQuery?: string;
+  searchText?: string;
 }) => {
   const [isOpen, setIsOpen] = React.useState(defaultOpen);
+  const forceOpen = searchQuery.trim().length > 0;
+  const open = forceOpen || isOpen;
+
+  if (!sectionMatchesQuery(title, searchText, searchQuery)) return null;
 
   return (
     <div className={`space-y-3 border-b border-border/50 pb-4 ${className}`}>
       <Button
         type="button"
         variant="ghost"
-        onClick={() => setIsOpen(!isOpen)}
+        aria-expanded={open}
+        onClick={() => {
+          if (!forceOpen) setIsOpen(!isOpen);
+        }}
         className="w-full h-auto flex items-center justify-between group py-1 px-0 hover:bg-transparent"
       >
         <h4 className="text-sm font-semibold flex items-center gap-2">
           <Icon className="w-4 h-4 text-orange-500" />
           {title}
         </h4>
-        {isOpen ? (
+        {open ? (
           <ChevronDown className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors" />
         ) : (
           <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors" />
         )}
       </Button>
-      {isOpen && <div className="animate-in fade-in slide-in-from-top-1 duration-200">{children}</div>}
+      {open && <div className="animate-in fade-in slide-in-from-top-1 duration-200">{children}</div>}
     </div>
   );
 };
@@ -155,6 +184,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   } = props;
   const [powerIds, setPowerIds] = useState<string[]>([]);
   const [powerNames, setPowerNames] = useState<Record<string, string>>({});
+  const [searchQuery, setSearchQuery] = useState('');
   const ctx = useAppContext();
   const currentProjectPath = typeof ctx.currentProjectPath === 'string' ? ctx.currentProjectPath : null;
   const powerOptions = useProjectReferences(currentProjectPath, 'powers');
@@ -180,6 +210,10 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
     handleHeaderMouseDown,
     handleResizeMouseDown,
   } = useDraggableResizable({ id: 'item_edit_dialog', initialWidth: 900, initialHeight: 700 });
+
+  useEffect(() => {
+    setSearchQuery('');
+  }, [showItemEditDialog, editingItem?.id, editingItem?.filePath]);
 
   useEffect(() => {
     if (!showItemEditDialog) return;
@@ -235,6 +269,41 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   const showQuest = isQuest || hasAnyItemValue(['quest_item', 'pickup_status']);
   const showRandomization = !isQuest || hasItemValue('randomizer_def') || (editingItem.loot_drops_max != null && editingItem.loot_drops_max !== 1);
 
+  const extraItemSearchText = [
+    ...ITEM_EXTRA_CATALOG.map((entry) => `${entry.id} ${entry.label} ${entry.tooltip}`),
+    ...extraItemPropertyKeys((editingItem || {}) as Record<string, unknown>),
+  ].join(' ');
+  const sectionSearchText = (title: string) => {
+    if (title === 'Resource') {
+      return `${Object.values(RESOURCE_SUBTYPE_META).map((meta) => `${meta.label} ${meta.hint}`).join(' ')} resource subtype resourceSubtype`;
+    }
+    if (title === 'Properties') {
+      return `${extraItemSearchText} custom properties extra`;
+    }
+    return ITEM_SECTION_SEARCH_TEXT[title] ?? '';
+  };
+  const sectionEntries: Array<[boolean, string]> = [
+    [true, 'Identity'],
+    [true, 'Trade and Inventory Properties'],
+    [showResource, 'Resource'],
+    [showEquipment, 'Equipment and Requirements'],
+    [showBonuses, 'Bonuses and Effects'],
+    [showCrafting, 'Crafting'],
+    [showUsage, 'Usage and Power'],
+    [showQuest, 'Quest Item Settings'],
+    [true, 'Book / Lore'],
+    [true, 'Visual and Audio'],
+    [showRandomization, 'Randomization and Loot'],
+    [true, 'Properties'],
+  ];
+  const hasVisibleSectionMatch = sectionEntries.some(([visible, title]) => (
+    visible && sectionMatchesQuery(title, sectionSearchText(title), searchQuery)
+  ));
+  const searchMatchesField = (...terms: string[]) => {
+    const q = searchQuery.trim().toLowerCase();
+    return Boolean(q) && terms.some((term) => term.toLowerCase().includes(q));
+  };
+
   const dialogContent = (
     <div
       ref={dialogRef}
@@ -266,9 +335,26 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         </Button>
       </div>
 
+      <div className="px-6 pt-3">
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" aria-hidden="true" />
+          <Input
+            width="full"
+            aria-label="Search item fields"
+            placeholder="Search fields..."
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            className="h-8 pl-8 text-xs"
+          />
+        </div>
+      </div>
+
       <div className="flex-1 overflow-y-auto space-y-4 px-6 py-4 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-white/15 [&::-webkit-scrollbar-thumb]:rounded-full">
+        {!hasVisibleSectionMatch && (
+          <div className="py-8 text-center text-xs text-muted-foreground">No matching fields.</div>
+        )}
         {/* Identity */}
-        <CollapsibleSection title="Identity" icon={Tag}>
+        <CollapsibleSection title="Identity" searchQuery={searchQuery} searchText={sectionSearchText('Identity')} icon={Tag}>
           <div className="grid grid-cols-2 gap-3 items-start">
             <div className="space-y-2">
               <div className="flex flex-col gap-1">
@@ -385,7 +471,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                           );
                         })}
                       </div>
-                      <details className="rounded-md border border-border/70 bg-muted/20 px-2 py-1.5">
+                      <details open={searchMatchesField('custom quality', 'quality') ? true : undefined} className="rounded-md border border-border/70 bg-muted/20 px-2 py-1.5">
                         <summary className="cursor-pointer text-[11px] text-muted-foreground">Use a custom quality</summary>
                         <div className="pt-1.5">
                           <Label className="text-xs font-normal">Custom quality</Label>
@@ -408,7 +494,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         </CollapsibleSection>
 
         {/* Trade and Inventory Properties */}
-        <CollapsibleSection title="Trade and Inventory Properties" icon={Coins}>
+        <CollapsibleSection title="Trade and Inventory Properties" searchQuery={searchQuery} searchText={sectionSearchText('Trade and Inventory Properties')} icon={Coins}>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
             <div className="md:col-span-1">
               {(() => {
@@ -555,7 +641,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
 
         {/* Resource-specific */}
         {showResource && (
-          <CollapsibleSection title="Resource" icon={Layers}>
+          <CollapsibleSection title="Resource" searchQuery={searchQuery} searchText={sectionSearchText('Resource')} icon={Layers}>
             <div className="grid sm:grid-cols-2 gap-2">
               {(Object.keys(RESOURCE_SUBTYPE_META) as Array<Exclude<ItemResourceSubtype, ''>>).map((key) => {
                 const meta = RESOURCE_SUBTYPE_META[key];
@@ -585,7 +671,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
 
         {/* Equipment and Requirements */}
         {showEquipment && (
-          <CollapsibleSection title="Equipment and Requirements" icon={Shield}>
+          <CollapsibleSection title="Equipment and Requirements" searchQuery={searchQuery} searchText={sectionSearchText('Equipment and Requirements')} icon={Shield}>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">Item Type (equipment slot)</Label>
@@ -673,7 +759,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
 
         {/* Bonuses and Effects */}
         {showBonuses && (
-          <CollapsibleSection title="Bonuses and Effects" icon={Sparkles}>
+          <CollapsibleSection title="Bonuses and Effects" searchQuery={searchQuery} searchText={sectionSearchText('Bonuses and Effects')} icon={Sparkles}>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Bonus (stat bonuses)</Label>
               <Textarea
@@ -716,7 +802,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         )}
 
         {showCrafting && (
-          <CollapsibleSection title="Crafting" icon={Hammer}>
+          <CollapsibleSection title="Crafting" searchQuery={searchQuery} searchText={sectionSearchText('Crafting')} icon={Hammer}>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Required items</Label>
               <Textarea aria-label="Required items" value={editingItem.crafting_items ?? ''} onChange={(e) => updateEditingItemField('crafting_items', e.target.value)} placeholder="Item IDs, one recipe line per row" rows={2} className="min-h-[52px]" />
@@ -752,7 +838,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
 
         {/* Usage and Power */}
         {showUsage && (
-          <CollapsibleSection title="Usage and Power" icon={Zap}>
+          <CollapsibleSection title="Usage and Power" searchQuery={searchQuery} searchText={sectionSearchText('Usage and Power')} icon={Zap}>
             {showDamage && (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
@@ -786,7 +872,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
               </div>
             )}
             {showDamageScaling && (
-              <details className="rounded-md border border-border/70 bg-muted/20 px-2 py-1.5">
+              <details open={searchMatchesField('minimum damage', 'maximum damage', 'minimum absorb', 'maximum absorb', 'dmg_min', 'dmg_max', 'abs_min', 'abs_max', 'advanced damage scaling') ? true : undefined} className="rounded-md border border-border/70 bg-muted/20 px-2 py-1.5">
                 <summary className="cursor-pointer text-[11px] text-muted-foreground">Advanced damage scaling</summary>
                 <div className="space-y-2 pt-1.5">
                   <div className="grid grid-cols-2 gap-3">
@@ -912,7 +998,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
 
         {/* Quest-only */}
         {showQuest && (
-          <CollapsibleSection title="Quest Item Settings" icon={Key}>
+          <CollapsibleSection title="Quest Item Settings" searchQuery={searchQuery} searchText={sectionSearchText('Quest Item Settings')} icon={Key}>
             <div className="flex items-center gap-2 text-sm">
               <Checkbox
                 id="quest_item_lock"
@@ -938,7 +1024,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         )}
 
         {/* Book / Lore */}
-        <CollapsibleSection title="Book / Lore" icon={Book}>
+        <CollapsibleSection title="Book / Lore" searchQuery={searchQuery} searchText={sectionSearchText('Book / Lore')} icon={Book}>
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -985,7 +1071,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         </CollapsibleSection>
 
         {/* Visual and Audio */}
-        <CollapsibleSection title="Visual and Audio" icon={Volume2}>
+        <CollapsibleSection title="Visual and Audio" searchQuery={searchQuery} searchText={sectionSearchText('Visual and Audio')} icon={Volume2}>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Sound FX</Label>
@@ -1037,7 +1123,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
 
         {/* Randomization and Loot */}
         {showRandomization && (
-          <CollapsibleSection title="Randomization and Loot" icon={Gift} className="border-none">
+          <CollapsibleSection title="Randomization and Loot" searchQuery={searchQuery} searchText={sectionSearchText('Randomization and Loot')} icon={Gift} className="border-none">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">Randomizer Definition</Label>
@@ -1063,7 +1149,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
           </CollapsibleSection>
         )}
 
-        <CollapsibleSection title="Properties" icon={Layers} className="border-none">
+        <CollapsibleSection title="Properties" searchQuery={searchQuery} searchText={sectionSearchText('Properties')} icon={Layers} className="border-none">
           <EditorPropertyList
             properties={extraItemPropertyKeys((editingItem || {}) as Record<string, unknown>).map((key) => {
               const entry = ITEM_EXTRA_CATALOG.find((item) => item.id === key);

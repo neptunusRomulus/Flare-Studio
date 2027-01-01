@@ -66,7 +66,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   lines. Repeatable engine keys (`bonus`, `requires_stat`, `bonus_power_level`, `dmg`, `dmg_min`, `dmg_max`,
   `abs`, `abs_min`, `abs_max`, `replace_power`, `loot_animation`, `crafting_items`) are edited as one line per
   entry; saving writes only changed values as local lines and leaves INCLUDE, comments, and untouched repeated
-  lines intact.
+  lines intact. The Requires Stat and Bonus lists edit each stat as a picker row connected to the effective
+  project/mod hero and resource stats, with a numeric value and per-row remove/add controls.
 - Opening an item starts with every section collapsed; expand only the sections needed to edit. The search box
   filters sections by title and field name and expands the matching sections.
 - Item `icon=` is an engine icon-atlas index, not an image path. The item editor, Items sidebar, loot rows, and

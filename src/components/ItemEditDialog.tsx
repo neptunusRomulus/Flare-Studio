@@ -41,6 +41,89 @@ const setFirstLinePowerToken = (value: string, index: number, token: string) => 
   return [setPowerToken(first, index, token), ...rest].join('\n');
 };
 
+type StatPair = { stat: string; value: string };
+
+const parseStatPairs = (raw: string): StatPair[] => raw
+  .split(/\r?\n/)
+  .map((line) => line.trim())
+  .filter(Boolean)
+  .map((line) => {
+    const comma = line.indexOf(',');
+    if (comma < 0) return { stat: line, value: '' };
+    return { stat: line.slice(0, comma).trim(), value: line.slice(comma + 1).trim() };
+  });
+
+const serializeStatPairs = (rows: StatPair[]): string => rows
+  .filter((row) => row.stat.trim() || row.value.trim())
+  .map((row) => (row.value.trim() ? `${row.stat.trim()},${row.value.trim()}` : row.stat.trim()))
+  .join('\n');
+
+const StatPairListField = ({
+  value,
+  onChange,
+  options,
+  searchLabel,
+  statPlaceholder,
+  statAriaLabel,
+  valueAriaLabel,
+  addLabel,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string; hint?: string }[];
+  searchLabel: string;
+  statPlaceholder: string;
+  statAriaLabel: string;
+  valueAriaLabel: string;
+  addLabel: string;
+}) => {
+  const rows = parseStatPairs(value);
+  const updateRow = (index: number, patch: Partial<StatPair>) => {
+    onChange(serializeStatPairs(rows.map((row, i) => (i === index ? { ...row, ...patch } : row))));
+  };
+  const addRow = () => onChange(serializeStatPairs([...rows, { stat: '', value: '' }]));
+  const removeRow = (index: number) => onChange(serializeStatPairs(rows.filter((_, i) => i !== index)));
+  return (
+    <div className="space-y-1.5">
+      {rows.map((row, index) => (
+        <div key={index} className="flex items-center gap-1.5">
+          <ReferenceField
+            value={row.stat}
+            onChange={(stat) => updateRow(index, { stat })}
+            options={options}
+            searchLabel={searchLabel}
+            placeholder={statPlaceholder}
+            ariaLabel={statAriaLabel}
+            className="flex-1"
+          />
+          <Input
+            type="text"
+            inputMode="decimal"
+            aria-label={valueAriaLabel}
+            value={row.value}
+            onChange={(e) => updateRow(index, { value: e.target.value })}
+            placeholder="0"
+            className="h-8 w-16 shrink-0"
+          />
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label="Remove stat requirement"
+            className="h-8 w-8 shrink-0"
+            onClick={() => removeRow(index)}
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ))}
+      <Button type="button" variant="ghost" size="sm" className="h-7 px-1.5 text-xs text-muted-foreground" onClick={addRow}>
+        + {addLabel}
+      </Button>
+    </div>
+  );
+};
+
 const ItemQualityPicker = ({
   qualities,
   value,
@@ -270,6 +353,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   const animationOptions = useProjectReferences(currentProjectPath, 'animations');
   const statusOptions = useProjectReferences(currentProjectPath, 'statuses');
   const bookOptions = useProjectReferences(currentProjectPath, 'books');
+  const statOptions = useProjectReferences(currentProjectPath, 'stats');
   const itemBaseline = React.useRef('');
   const itemOpen = React.useRef(false);
   const itemDeleteBusy = React.useRef(false);
@@ -825,13 +909,15 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
               </div>
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">Requires Stat</Label>
-                <Textarea
-                  aria-label="Requires Stat"
+                <StatPairListField
                   value={editingItem.requires_stat ?? ''}
-                  onChange={(e) => updateEditingItemField('requires_stat', e.target.value)}
-                  placeholder={'physical,6\nlevel,5'}
-                  rows={2}
-                  className="min-h-[52px]"
+                  onChange={(value) => updateEditingItemField('requires_stat', value)}
+                  options={statOptions}
+                  searchLabel="stats"
+                  statPlaceholder="Choose a stat"
+                  statAriaLabel="Required stat"
+                  valueAriaLabel="Required stat value"
+                  addLabel="Add stat requirement"
                 />
               </div>
               <div>
@@ -878,13 +964,15 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
           <CollapsibleSection title="Bonuses and Effects" searchQuery={searchQuery} searchText={sectionSearchText('Bonuses and Effects')} icon={Sparkles}>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Bonus (stat bonuses)</Label>
-              <Textarea
-                aria-label="Bonus"
+              <StatPairListField
                 value={editingItem.bonus ?? ''}
-                onChange={(e) => updateEditingItemField('bonus', e.target.value)}
-                placeholder={'hp,50\nspeed,10'}
-                rows={2}
-                className="min-h-[52px]"
+                onChange={(value) => updateEditingItemField('bonus', value)}
+                options={statOptions}
+                searchLabel="stats"
+                statPlaceholder="Choose a stat"
+                statAriaLabel="Bonus stat"
+                valueAriaLabel="Bonus stat value"
+                addLabel="Add stat bonus"
               />
             </div>
             <div>

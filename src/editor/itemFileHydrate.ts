@@ -5,14 +5,18 @@ const STUDIO_ONLY = new Set(['role', 'resourceSubtype', 'category', 'filePath', 
 /** First-class ItemEditDialog fields (not shown in the extra Properties list). */
 export const ITEM_FORM_KEYS = new Set([
   'id', 'name', 'flavor', 'icon', 'level', 'quality', 'no_stash', 'quest_item', 'pickup_status',
-  'price', 'price_per_level', 'price_sell', 'max_quantity', 'item_type', 'type', 'equip_flags',
+  'price', 'price_per_level', 'price_sell', 'max_quantity', 'item_type', 'equip_flags',
   'requires_level', 'requires_stat', 'requires_class', 'disable_slots', 'gfx', 'bonus', 'bonus_power_level',
-  'dmg', 'abs', 'trait_elemental', 'power', 'power_desc', 'replace_power', 'script', 'book', 'book_is_readable',
-  'soundfx', 'stepfx', 'loot_animation', 'randomizer_def', 'loot_drops_max', 'wall_power', 'use_hazard',
-  'post_power', 'post_effect', 'speed', 'radius', 'requires_hpmp_state', 'requires_item', 'new_state',
-  'modifier_damage', 'lifespan', 'face',
+  'dmg', 'abs', 'power', 'power_desc', 'replace_power', 'script', 'book', 'book_is_readable',
+  'soundfx', 'stepfx', 'loot_animation', 'randomizer_def', 'loot_drops_max',
   'dmg_min', 'dmg_max', 'abs_min', 'abs_max',
   'crafting_items', 'soundfx_craft', 'soundfx_craft_override',
+]);
+
+/** Keys from older item formats that the target engine's item loader does not read. */
+export const ITEM_UNSUPPORTED_KEYS = new Set([
+  'type', 'speed', 'radius', 'trait_elemental', 'wall_power', 'use_hazard', 'post_power', 'post_effect',
+  'requires_hpmp_state', 'requires_item', 'new_state', 'modifier_damage', 'lifespan', 'face',
 ]);
 
 /** Official item keys that the form does not give a dedicated field. */
@@ -25,7 +29,7 @@ export function isStudioOnlyItemKey(key: string): boolean {
 export function hydrateItemDraft<T extends Record<string, unknown>>(file: Record<string, unknown>, draft: T): T {
   const next: Record<string, unknown> = { ...draft };
   for (const [key, value] of Object.entries(file)) {
-    if (isStudioOnlyItemKey(key)) continue;
+    if (isStudioOnlyItemKey(key) || ITEM_UNSUPPORTED_KEYS.has(key)) continue;
     const current = next[key];
     const empty = current == null || current === '';
     if (!empty) continue;
@@ -41,7 +45,7 @@ export function hydrateItemDraft<T extends Record<string, unknown>>(file: Record
 export function extraItemPropertyKeys(item: Record<string, unknown>): string[] {
   const keys = new Set<string>();
   for (const key of Object.keys(item)) {
-    if (ITEM_FORM_KEYS.has(key) || isStudioOnlyItemKey(key)) continue;
+    if (ITEM_FORM_KEYS.has(key) || ITEM_UNSUPPORTED_KEYS.has(key) || isStudioOnlyItemKey(key)) continue;
     if (item[key] === undefined || item[key] === null) continue;
     keys.add(key);
   }

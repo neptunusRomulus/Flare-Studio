@@ -1,6 +1,7 @@
 import { RANDOMIZER_DEF_LIST_ID } from '@/editor/itemRandomizer';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import * as SliderPrimitive from '@radix-ui/react-slider';
 import { Button } from '@/components/ui/button';
 import { EVENT_SCRIPT_LIST_ID } from '@/hooks/useEventScripts';
 import { Input } from '@/components/ui/input';
@@ -36,6 +37,72 @@ const EMPTY_POWER = '__empty__';
 const setFirstLinePowerToken = (value: string, index: number, token: string) => {
   const [first = '', ...rest] = value.split('\n');
   return [setPowerToken(first, index, token), ...rest].join('\n');
+};
+
+const ItemQualityPicker = ({
+  qualities,
+  value,
+  onChange,
+}: {
+  qualities: ItemQuality[];
+  value: string;
+  onChange: (id: string) => void;
+}) => {
+  const foundIndex = qualities.findIndex((quality) => quality.id === value);
+  const index = foundIndex >= 0 ? foundIndex : 0;
+  const selected = qualities[index] ?? qualities[0];
+  const max = Math.max(0, qualities.length - 1);
+  const color = selected?.color || '#ffffff';
+  return (
+    <div className="space-y-1.5">
+      <SliderPrimitive.Root
+        aria-label="Quality (Rarity)"
+        value={[index]}
+        min={0}
+        max={Math.max(1, max)}
+        step={1}
+        disabled={qualities.length <= 1}
+        onValueChange={(values) => {
+          const quality = qualities[values[0] ?? 0];
+          if (quality) onChange(quality.id);
+        }}
+        className="relative flex h-6 w-full touch-none select-none items-center"
+      >
+        <SliderPrimitive.Track className="relative h-1.5 w-full grow overflow-hidden rounded-full border border-border/60 bg-muted">
+          <SliderPrimitive.Range
+            className="absolute h-full transition-colors"
+            style={{ backgroundColor: color }}
+          />
+        </SliderPrimitive.Track>
+        <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-between px-1">
+          {qualities.map((quality, stopIndex) => (
+            <span
+              key={quality.id || 'none'}
+              className="h-2 w-2 rounded-full border transition-colors"
+              style={{
+                backgroundColor: quality.color,
+                borderColor: stopIndex === index ? quality.color : 'hsl(var(--background))',
+                opacity: stopIndex === index ? 1 : 0.65,
+              }}
+            />
+          ))}
+        </div>
+        <SliderPrimitive.Thumb
+          aria-label={selected?.name || selected?.id || 'Quality'}
+          className="block h-4 w-4 rounded-full border-2 bg-background shadow-md transition-transform duration-150 hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
+          style={{ borderColor: color, boxShadow: `0 0 0 3px ${color}22` }}
+        />
+      </SliderPrimitive.Root>
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-medium" style={{ color }}>
+          {selected?.name || selected?.id || 'None'}
+        </span>
+        <span className="tabular-nums text-muted-foreground">
+          {index + 1} / {qualities.length}
+        </span>
+      </div>
+    </div>
+  );
 };
 
 const RoleIcon = ({ roleId, className }: { roleId: string; className?: string }) => {
@@ -264,9 +331,14 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
 
   const itemIconPreview = previewIcon(editingItem.icon);
   const qualityValue = editingItem.quality || '';
-  const selectedQuality = itemQualities.find((quality) => quality.id === qualityValue)
-    ?? { id: qualityValue, name: qualityValue || 'None', color: '#ffffff', overlayIcon: null };
-  const customQualityValue = qualityValue && !itemQualities.some((quality) => quality.id === qualityValue) ? qualityValue : '';
+  const customQuality = qualityValue && !itemQualities.some((quality) => quality.id === qualityValue)
+    ? { id: qualityValue, name: qualityValue, color: '#ffffff', overlayIcon: null }
+    : null;
+  const pickerQualities = customQuality ? [...itemQualities, customQuality] : itemQualities;
+  const selectedQuality = pickerQualities.find((quality) => quality.id === qualityValue)
+    ?? pickerQualities[0]
+    ?? { id: '', name: 'None', color: '#ffffff', overlayIcon: null };
+  const customQualityValue = customQuality?.id ?? '';
   const role = editingItem.role || 'unspecified';
   const isUnspecified = role === 'unspecified';
   const isEquipment = role === 'equipment' || isUnspecified;
@@ -468,35 +540,11 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                   <HintIcon hint={"Controls rarity color & overlay; does not affect stats."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
                 </div>
                 <div className="space-y-2">
-                  <div
-                    role="group"
-                    aria-label="Quality (Rarity)"
-                    className="flex items-center gap-1.5 overflow-x-auto pb-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/20"
-                  >
-                    {itemQualities.map((quality) => {
-                      const isActive = qualityValue === quality.id;
-                      return (
-                        <Button
-                          key={quality.id || 'none'}
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          aria-pressed={isActive}
-                          className={`h-8 shrink-0 px-2 text-xs flex items-center gap-2 border-border bg-card text-foreground hover:border-muted-foreground/60 ${isActive ? 'font-semibold' : ''}`}
-                          onClick={() => updateEditingItemField('quality', quality.id)}
-                          style={isActive
-                            ? { borderColor: quality.color, backgroundColor: `${quality.color}22`, boxShadow: `inset 0 0 0 1px ${quality.color}` }
-                            : undefined}
-                        >
-                          <span
-                            className="h-3 w-3 shrink-0 rounded-full border border-border"
-                            style={{ backgroundColor: quality.color }}
-                          ></span>
-                          <span className="whitespace-nowrap">{quality.name || quality.id || 'None'}</span>
-                        </Button>
-                      );
-                    })}
-                  </div>
+                  <ItemQualityPicker
+                    qualities={pickerQualities}
+                    value={qualityValue}
+                    onChange={(quality) => updateEditingItemField('quality', quality)}
+                  />
                   <details open={searchMatchesField('custom quality', 'quality') ? true : undefined} className="rounded-md border border-border/70 bg-muted/20 px-2 py-1.5">
                     <summary className="cursor-pointer text-[11px] text-muted-foreground">Use a custom quality</summary>
                     <div className="pt-1.5">

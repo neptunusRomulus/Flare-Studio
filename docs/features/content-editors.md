@@ -58,6 +58,11 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   the selected section and direction from the project image.
 - Item `bonus_power_level` and `replace_power` keep their comma tail while picking a power; the helper is
   `setPowerToken` in `src/editor/itemPowerValues.ts`.
+- Opening an item in the editor shows its effective values from the item's INCLUDE chain as well as its own
+  lines. Repeatable engine keys (`bonus`, `requires_stat`, `bonus_power_level`, `dmg`, `dmg_min`, `dmg_max`,
+  `abs`, `abs_min`, `abs_max`, `replace_power`, `loot_animation`, `crafting_items`) are edited as one line per
+  entry; saving writes only changed values as local lines and leaves INCLUDE, comments, and untouched repeated
+  lines intact.
 - Cutscenes in `cutscenes/*.txt` are edited on the World Settings card. The editor lists those files, keeps
   component order and INCLUDE lines, and writes the engine file (not a JSON sidecar). Header `music` picks
   from `music/`; a scene's `image` and `soundfx` pick from `images/` and `soundfx/` with a searchable card

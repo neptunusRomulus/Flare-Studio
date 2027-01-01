@@ -15,8 +15,9 @@ module.exports = function registerItemIpc({
   flareAdapter,
   rememberProjectRoot,
   isAllowedProjectPath,
+  isAllowedReadPath,
 }) {
-  const { inferItemRole } = createItemRoleInference({ fs, path });
+  const { inferItemRole, readItemFields } = createItemRoleInference({ fs, path, isAllowedReadPath });
 
 // ============================================================================
 // Item helpers
@@ -685,25 +686,18 @@ ipcMain.handle("read-item-file", async (event, filePath) => {
     const itemIdMatch = hashPart.match(/^item_(\d+)$/);
     const targetId = itemIdMatch ? parseInt(itemIdMatch[1], 10) : null;
 
-    const parsed = parseItemsInCategoryFile(realPath);
+    const { data: item, local, inherited } = readItemFields(realPath, targetId);
 
     if (targetId !== null) {
-      // Find the specific item
-      const item = parsed.find(i => i.id === targetId);
-      if (item) {
-        // Convert numeric fields
-        if (item.level) item.level = parseInt(item.level, 10) || 1;
-        if (item.max_quantity) item.max_quantity = parseInt(item.max_quantity, 10) || 1;
-        if (item.requires_level) item.requires_level = parseInt(item.requires_level, 10) || 0;
-        if (item.loot_drops_max) item.loot_drops_max = parseInt(item.loot_drops_max, 10) || 1;
-        return { success: true, data: item };
+      if (item && item.id === targetId) {
+        return { success: true, data: item, local, inherited };
       }
       return { success: false, error: `Item with id=${targetId} not found in file` };
     }
 
     // Fallback: return first item if no fragment provided
-    if (parsed.length > 0) {
-      return { success: true, data: parsed[0] };
+    if (item && item.id != null) {
+      return { success: true, data: item, local, inherited };
     }
 
     return { success: false, error: "No items found in file" };

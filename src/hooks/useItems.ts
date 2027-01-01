@@ -12,6 +12,15 @@ const safeString = (value: unknown) => {
   return '';
 };
 
+const MULTI_VALUE_ITEM_KEYS = new Set([
+  'bonus', 'requires_stat', 'bonus_power_level', 'loot_animation', 'replace_power',
+  'dmg', 'dmg_min', 'dmg_max', 'abs', 'abs_min', 'abs_max', 'crafting_items',
+]);
+
+const fieldText = (value: unknown) => (
+  Array.isArray(value) ? value.map(safeString).filter(Boolean).join('\n') : safeString(value)
+);
+
 const normalizePathForJoin = (input: string) => input.replace(/\\/g, '/');
 
 export const serializeLootGroupText = (data: Record<string, unknown>, existingText?: string) => (
@@ -50,6 +59,8 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
 
   const [showItemEditDialog, setShowItemEditDialog] = useState(false);
   const [editingItem, setEditingItem] = useState<ItemEdit>(null);
+  const [itemInheritedFields, setItemInheritedFields] = useState<Record<string, string[]>>({});
+  const [itemBaseline, setItemBaseline] = useState('');
 
   const [showLootGroupEditDialog, setShowLootGroupEditDialog] = useState(false);
   const [lootGroupEditingItem, setLootGroupEditingItem] = useState<ItemSummary | null>(null);
@@ -241,7 +252,10 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
       try {
         const result = await window.electronAPI.readItemFile(item.filePath);
         if (result.success && result.data) {
-              const d = result.data as Record<string, unknown>;
+          const d = result.data as Record<string, unknown>;
+          setItemInheritedFields(result.inherited && typeof result.inherited === 'object'
+            ? result.inherited as Record<string, string[]>
+            : {});
           const itemRole = (typeof item.role === 'string' ? item.role : 'unspecified') as ItemRole;
           const explicitRole = typeof d._role === 'string' ? d._role.trim().toLowerCase() : '';
           const isQuestRole = itemRole === 'quest';
@@ -256,52 +270,54 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
             role: itemRole,
             _role: explicitRole,
             _initialRole: itemRole,
-            resourceSubtype: (typeof item.resourceSubtype === 'string' ? item.resourceSubtype : '') as ItemResourceSubtype,
-            flavor: (typeof d.flavor === 'string' ? d.flavor : ''),
+            resourceSubtype: (typeof d._resourceSubtype === 'string'
+              ? d._resourceSubtype
+              : (typeof item.resourceSubtype === 'string' ? item.resourceSubtype : '')) as ItemResourceSubtype,
+            flavor: fieldText(d.flavor),
             level: (typeof d.level === 'number' ? d.level : 1),
-            icon: (typeof d.icon === 'string' ? d.icon : ''),
-            quality: (typeof d.quality === 'string' ? d.quality : ''),
-            price: (typeof d.price === 'string' ? d.price : (typeof d.price === 'number' ? String(d.price) : '0')),
-            price_per_level: (typeof d.price_per_level === 'string' ? d.price_per_level : (typeof d.price_per_level === 'number' ? String(d.price_per_level) : '')),
-            price_sell: (typeof d.price_sell === 'string' ? d.price_sell : (typeof d.price_sell === 'number' ? String(d.price_sell) : '0')),
+            icon: fieldText(d.icon),
+            quality: fieldText(d.quality),
+            price: fieldText(d.price) || '0',
+            price_per_level: fieldText(d.price_per_level),
+            price_sell: fieldText(d.price_sell) || '0',
             max_quantity: (typeof d.max_quantity === 'number' ? d.max_quantity : roleDefaultMaxQuantity),
             quest_item: isQuestRole ? true : (d.quest_item === 'true' || d.quest_item === true),
-            no_stash: (typeof d.no_stash === 'string' ? d.no_stash : 'ignore'),
-            item_type: (typeof d.item_type === 'string' ? d.item_type : ''),
-            type: (typeof d.type === 'string' ? d.type : ''),
-            equip_flags: (typeof d.equip_flags === 'string' ? d.equip_flags : ''),
-            requires_level: (typeof d.requires_level === 'number' ? d.requires_level : 0),
-            requires_stat: (typeof d.requires_stat === 'string' ? d.requires_stat : ''),
-            requires_class: (typeof d.requires_class === 'string' ? d.requires_class : ''),
-            disable_slots: (typeof d.disable_slots === 'string' ? d.disable_slots : ''),
-            gfx: (typeof d.gfx === 'string' ? d.gfx : ''),
-            bonus: (typeof d.bonus === 'string' ? d.bonus : ''),
-            bonus_power_level: (typeof d.bonus_power_level === 'string' ? d.bonus_power_level : ''),
-            dmg: (typeof d.dmg === 'string' ? d.dmg : ''),
-            abs: (typeof d.abs === 'string' ? d.abs : ''),
-            trait_elemental: (typeof d.trait_elemental === 'string' ? d.trait_elemental : ''),
-            power: (typeof d.power === 'string' ? d.power : ''),
-            power_desc: (typeof d.power_desc === 'string' ? d.power_desc : ''),
-            replace_power: (typeof d.replace_power === 'string' ? d.replace_power : ''),
-            script: (typeof d.script === 'string' ? d.script : ''),
-            book: (typeof d.book === 'string' ? d.book : ''),
+            no_stash: fieldText(d.no_stash) || 'ignore',
+            item_type: fieldText(d.item_type),
+            type: fieldText(d.type),
+            equip_flags: fieldText(d.equip_flags),
+            requires_level: fieldText(d.requires_level),
+            requires_stat: fieldText(d.requires_stat),
+            requires_class: fieldText(d.requires_class),
+            disable_slots: fieldText(d.disable_slots),
+            gfx: fieldText(d.gfx),
+            bonus: fieldText(d.bonus),
+            bonus_power_level: fieldText(d.bonus_power_level),
+            dmg: fieldText(d.dmg),
+            abs: fieldText(d.abs),
+            trait_elemental: fieldText(d.trait_elemental),
+            power: fieldText(d.power),
+            power_desc: fieldText(d.power_desc),
+            replace_power: fieldText(d.replace_power),
+            script: fieldText(d.script),
+            book: fieldText(d.book),
             book_is_readable: d.book_is_readable === 'true' || d.book_is_readable === true,
-            soundfx: (typeof d.soundfx === 'string' ? d.soundfx : ''),
-            stepfx: (typeof d.stepfx === 'string' ? d.stepfx : ''),
-            loot_animation: (typeof d.loot_animation === 'string' ? d.loot_animation : ''),
-            randomizer_def: (typeof d.randomizer_def === 'string' ? d.randomizer_def : ''),
+            soundfx: fieldText(d.soundfx),
+            stepfx: fieldText(d.stepfx),
+            loot_animation: fieldText(d.loot_animation),
+            randomizer_def: fieldText(d.randomizer_def),
             loot_drops_max: (typeof d.loot_drops_max === 'number' ? d.loot_drops_max : 1),
-            wall_power: (typeof d.wall_power === 'string' ? d.wall_power : ''),
+            wall_power: fieldText(d.wall_power),
             use_hazard: d.use_hazard === 'true' || d.use_hazard === true,
-            post_power: (typeof d.post_power === 'string' ? d.post_power : ''),
-            post_effect: (typeof d.post_effect === 'string' ? d.post_effect : ''),
-            speed: (typeof d.speed === 'string' ? d.speed : ''),
-            radius: (typeof d.radius === 'string' ? d.radius : ''),
-            requires_hpmp_state: (typeof d.requires_hpmp_state === 'string' ? d.requires_hpmp_state : ''),
-            requires_item: (typeof d.requires_item === 'string' ? d.requires_item : ''),
-            new_state: (typeof d.new_state === 'string' ? d.new_state : ''),
-            modifier_damage: (typeof d.modifier_damage === 'string' ? d.modifier_damage : ''),
-            lifespan: (typeof d.lifespan === 'string' ? d.lifespan : ''),
+            post_power: fieldText(d.post_power),
+            post_effect: fieldText(d.post_effect),
+            speed: fieldText(d.speed),
+            radius: fieldText(d.radius),
+            requires_hpmp_state: fieldText(d.requires_hpmp_state),
+            requires_item: fieldText(d.requires_item),
+            new_state: fieldText(d.new_state),
+            modifier_damage: fieldText(d.modifier_damage),
+            lifespan: fieldText(d.lifespan),
             face: d.face === 'true' || d.face === true,
             category: item.category,
             filePath: item.filePath,
@@ -315,6 +331,7 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
             if (fallbackRole === 'resource') return 99;
             return 1;
           })();
+          setItemInheritedFields({});
           setEditingItem({
             id: item.id,
             name: item.name,
@@ -335,7 +352,7 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
             item_type: '',
             type: '',
             equip_flags: '',
-            requires_level: 0,
+            requires_level: '',
             requires_stat: '',
             requires_class: '',
             disable_slots: '',
@@ -448,6 +465,7 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
   const handleCloseItemEdit = useCallback(() => {
     setShowItemEditDialog(false);
     setEditingItem(null);
+    setItemInheritedFields({});
   }, []);
 
   const handleCloseLootGroupEdit = useCallback(() => {
@@ -498,7 +516,33 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
   const handleSaveItemEdit = useCallback(async () => {
     if (!editingItem || !window.electronAPI?.writeItemFile) return;
     const { role, _role, _initialRole, ...rest } = editingItem;
-    const payload: Record<string, unknown> = { ...rest };
+    let baseline: Record<string, unknown> | null = null;
+    try {
+      baseline = itemBaseline ? JSON.parse(itemBaseline) as Record<string, unknown> : null;
+    } catch {
+      baseline = null;
+    }
+    const payload: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(rest)) {
+      if (key === 'category' || key === 'filePath' || key === 'fileName') continue;
+      if (baseline && JSON.stringify(value) === JSON.stringify(baseline[key])) continue;
+      if (MULTI_VALUE_ITEM_KEYS.has(key) && typeof value === 'string') {
+        const inheritedCounts = new Map<string, number>();
+        for (const line of itemInheritedFields[key] || []) {
+          inheritedCounts.set(line, (inheritedCounts.get(line) || 0) + 1);
+        }
+        const localLines: string[] = [];
+        for (const line of value.split('\n').map((part) => part.trim()).filter(Boolean)) {
+          const left = inheritedCounts.get(line) || 0;
+          if (left > 0) inheritedCounts.set(line, left - 1);
+          else localLines.push(line);
+        }
+        payload[key] = localLines;
+      } else {
+        payload[key] = value;
+      }
+    }
+    if (rest.id != null) payload.id = rest.id;
     if (role !== _initialRole) payload._role = role;
     else if (typeof _role === 'string' && _role) payload._role = _role;
     try {
@@ -519,13 +563,12 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
       console.error('Error saving item:', err);
       toast({ title: 'Error', description: 'Failed to save item file.', variant: 'destructive' });
     }
-  }, [editingItem, currentProjectPath, toast, handleCloseItemEdit, normalizeItemsForState]);
+  }, [editingItem, itemBaseline, itemInheritedFields, currentProjectPath, toast, handleCloseItemEdit, normalizeItemsForState]);
 
   const updateEditingItemField = useCallback((key: string, value: unknown) => {
     setEditingItem((prev: ItemEdit) => (prev ? { ...prev, [key]: value } as ItemEdit : null));
   }, []);
 
-  const [itemBaseline, setItemBaseline] = useState('');
   const [lootBaseline, setLootBaseline] = useState('');
   useEffect(() => {
     if (!showItemEditDialog || !editingItem) {

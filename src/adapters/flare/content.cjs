@@ -1099,6 +1099,89 @@ function itemRoleComment(item) {
   return item._role.trim().toLowerCase();
 }
 
+// Item keys the engine appends to vectors instead of replacing. Each line is one value.
+const ITEM_MULTI_KEYS = new Set([
+  "bonus", "requires_stat", "bonus_power_level", "loot_animation", "replace_power",
+  "dmg", "dmg_min", "dmg_max", "abs", "abs_min", "abs_max", "crafting_items",
+]);
+
+function itemKeyLines(raw) {
+  if (raw == null) return [];
+  const values = Array.isArray(raw) ? raw : [raw];
+  const lines = [];
+  for (const value of values) {
+    for (const line of String(value).replace(/\r/g, "").split("\n")) {
+      const trimmed = line.trim();
+      if (trimmed) lines.push(trimmed);
+    }
+  }
+  return lines;
+}
+
+function lastItemAnchor(doc, start, end) {
+  let anchor = start - 1;
+  for (let i = start; i < end; i += 1) {
+    const entry = doc[i];
+    if (!entry) continue;
+    if (entry.kind === "key" || (entry.kind === "raw" && /^INCLUDE\b/i.test(String(entry.text || "")))) {
+      anchor = i;
+    }
+  }
+  return anchor;
+}
+
+/** Update a scalar item key: the last line wins in the engine, so edit the last one and keep earlier lines. */
+function setItemScalarKey(doc, start, end, key, value, removeIfEmpty) {
+  const indices = [];
+  for (let i = start; i < end; i += 1) {
+    const entry = doc[i];
+    if (entry && entry.kind === "key" && entry.key === key) indices.push(i);
+  }
+  if (!value) {
+    if (!removeIfEmpty) return;
+    for (let j = indices.length - 1; j >= 0; j -= 1) doc.splice(indices[j], 1);
+    return;
+  }
+  if (indices.length) {
+    const last = indices[indices.length - 1];
+    if (doc[last].value !== value) doc[last].value = value;
+    return;
+  }
+  doc.splice(lastItemAnchor(doc, start, end) + 1, 0, { kind: "key", key, value });
+}
+
+/** Replace all lines of an additive item key in place, keeping the block's INCLUDE and comments. */
+function setItemMultiKey(doc, start, end, key, raw, removeIfEmpty) {
+  const wanted = itemKeyLines(raw);
+  const indices = [];
+  for (let i = start; i < end; i += 1) {
+    const entry = doc[i];
+    if (entry && entry.kind === "key" && entry.key === key) indices.push(i);
+  }
+  const current = indices.map((i) => doc[i].value);
+  if (current.length === wanted.length && current.every((v, i) => v === wanted[i])) return;
+  if (!wanted.length) {
+    if (!removeIfEmpty) return;
+    for (let j = indices.length - 1; j >= 0; j -= 1) doc.splice(indices[j], 1);
+    return;
+  }
+  if (indices.length) {
+    const shared = Math.min(indices.length, wanted.length);
+    for (let j = 0; j < shared; j += 1) {
+      if (doc[indices[j]].value !== wanted[j]) doc[indices[j]].value = wanted[j];
+    }
+    if (wanted.length > indices.length) {
+      const extra = wanted.slice(indices.length).map((value) => ({ kind: "key", key, value }));
+      doc.splice(indices[indices.length - 1] + 1, 0, ...extra);
+    } else if (wanted.length < indices.length) {
+      for (let j = indices.length - 1; j >= wanted.length; j -= 1) doc.splice(indices[j], 1);
+    }
+    return;
+  }
+  const insertAt = lastItemAnchor(doc, start, end) + 1;
+  doc.splice(insertAt, 0, ...wanted.map((value) => ({ kind: "key", key, value })));
+}
+
 function applyItemToBlock(block, item) {
   const { ITEM_KEYS } = require("./attributeKeys.cjs");
   const next = (block && block.length ? block : [{ kind: "section", name: "item" }]).map((entry) => (entry && typeof entry === "object" ? { ...entry } : entry));
@@ -1109,8 +1192,12 @@ function applyItemToBlock(block, item) {
   for (const key of ITEM_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
     const raw = source[key];
-    if (Array.isArray(raw)) setDocListKey(next, 1, next.length, key, raw.join(","), true);
-    else setDocKey(next, 1, next.length, key, raw === true ? "true" : raw == null ? "" : String(raw), true);
+    if (ITEM_MULTI_KEYS.has(key)) {
+      setItemMultiKey(next, 1, next.length, key, raw, true);
+    } else {
+      const value = raw === true ? "true" : raw == null || raw === false ? "" : String(raw);
+      setItemScalarKey(next, 1, next.length, key, value, true);
+    }
   }
   return next;
 }
@@ -1124,8 +1211,12 @@ function newItemBlock(item) {
   for (const key of ITEM_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
     const raw = source[key];
+    if (ITEM_MULTI_KEYS.has(key)) {
+      for (const value of itemKeyLines(raw)) block.push({ kind: "key", key, value });
+      continue;
+    }
     if (raw == null || raw === "" || raw === false) continue;
-    const value = Array.isArray(raw) ? raw.join(",") : raw === true ? "true" : String(raw);
+    const value = raw === true ? "true" : String(raw);
     if (value) block.push({ kind: "key", key, value });
   }
   block.push({ kind: "blank" });

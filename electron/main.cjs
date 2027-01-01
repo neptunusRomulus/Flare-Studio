@@ -828,6 +828,7 @@ registerItemIpc({
   flareAdapter,
   rememberProjectRoot,
   isAllowedProjectPath,
+  isAllowedReadPath,
 });
 
 registerFileIpc({

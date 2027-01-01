@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { EVENT_SCRIPT_LIST_ID } from '@/hooks/useEventScripts';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
@@ -28,6 +29,11 @@ import { useProjectReferences } from '@/hooks/useProjectReferences';
 import { setPowerToken } from '@/editor/itemPowerValues';
 
 const EMPTY_POWER = '__empty__';
+
+const setFirstLinePowerToken = (value: string, index: number, token: string) => {
+  const [first = '', ...rest] = value.split('\n');
+  return [setPowerToken(first, index, token), ...rest].join('\n');
+};
 
 const RoleIcon = ({ roleId, className }: { roleId: string; className?: string }) => {
   switch (roleId) {
@@ -60,7 +66,7 @@ type EditingItem = {
   item_type?: string;
   type?: string;
   equip_flags?: string;
-  requires_level?: number;
+  requires_level?: string;
   requires_stat?: string;
   requires_class?: string;
   disable_slots?: string;
@@ -225,6 +231,24 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   const isQuest = role === 'quest';
   const isResource = role === 'resource';
   const isBook = role === 'book';
+  const hasItemValue = (key: string) => {
+    const value = editingItem[key];
+    return Array.isArray(value) ? value.length > 0 : value != null && value !== '' && value !== false;
+  };
+  const hasAnyItemValue = (keys: string[]) => keys.some(hasItemValue);
+  const showResource = isResource || hasItemValue('resourceSubtype');
+  const showEquipment = isEquipment || hasAnyItemValue([
+    'item_type', 'equip_flags', 'requires_level', 'requires_stat', 'requires_class', 'disable_slots', 'gfx',
+  ]);
+  const showBonuses = isEquipment || hasAnyItemValue(['bonus', 'bonus_power_level']);
+  const showCrafting = isEquipment || hasAnyItemValue(['crafting_items', 'soundfx_craft', 'soundfx_craft_override']);
+  const showUsage = isEquipment || isConsumable || hasAnyItemValue([
+    'dmg', 'abs', 'dmg_min', 'dmg_max', 'abs_min', 'abs_max', 'power', 'power_desc', 'replace_power', 'script',
+  ]);
+  const showDamage = isEquipment || hasAnyItemValue(['dmg', 'abs']);
+  const showDamageScaling = isEquipment || hasAnyItemValue(['dmg_min', 'dmg_max', 'abs_min', 'abs_max']);
+  const showQuest = isQuest || hasAnyItemValue(['quest_item', 'pickup_status']);
+  const showRandomization = !isQuest || hasItemValue('randomizer_def') || (editingItem.loot_drops_max != null && editingItem.loot_drops_max !== 1);
 
   const dialogContent = (
     <div
@@ -546,7 +570,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         </CollapsibleSection>
 
         {/* Resource-specific */}
-        {isResource && (
+        {showResource && (
           <CollapsibleSection title="Resource" icon={Layers}>
             <div className="grid sm:grid-cols-2 gap-2">
               {(Object.keys(RESOURCE_SUBTYPE_META) as Array<Exclude<ItemResourceSubtype, ''>>).map((key) => {
@@ -576,7 +600,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         )}
 
         {/* Equipment and Requirements */}
-        {isEquipment && (
+        {showEquipment && (
           <CollapsibleSection title="Equipment and Requirements" icon={Shield}>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -602,20 +626,23 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">Requires Level</Label>
                 <Input
-                  type="number"
-                  value={editingItem.requires_level}
-                  onChange={(e) => updateEditingItemField('requires_level', parseInt(e.target.value) || 0)}
-                  min={0}
+                  type="text"
+                  aria-label="Requires Level"
+                  value={editingItem.requires_level ?? ''}
+                  onChange={(e) => updateEditingItemField('requires_level', e.target.value)}
+                  placeholder="1,2"
                   className="h-8"
                 />
               </div>
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">Requires Stat</Label>
-                <Input
-                  value={editingItem.requires_stat}
+                <Textarea
+                  aria-label="Requires Stat"
+                  value={editingItem.requires_stat ?? ''}
                   onChange={(e) => updateEditingItemField('requires_stat', e.target.value)}
-                  placeholder="physical,6"
-                  className="h-8"
+                  placeholder={'physical,6\nlevel,5'}
+                  rows={2}
+                  className="min-h-[52px]"
                 />
               </div>
               <div>
@@ -652,30 +679,34 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         )}
 
         {/* Bonuses and Effects */}
-        {isEquipment && (
+        {showBonuses && (
           <CollapsibleSection title="Bonuses and Effects" icon={Sparkles}>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Bonus (stat bonuses)</Label>
-              <Input
-                value={editingItem.bonus}
+              <Textarea
+                aria-label="Bonus"
+                value={editingItem.bonus ?? ''}
                 onChange={(e) => updateEditingItemField('bonus', e.target.value)}
-                placeholder="hp,50 or speed,10"
-                className="h-8"
+                placeholder={'hp,50\nspeed,10'}
+                rows={2}
+                className="min-h-[52px]"
               />
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Bonus Power Level</Label>
-              <div className="flex items-center gap-1">
-                <Input
-                  value={editingItem.bonus_power_level}
+              <div className="flex items-start gap-1">
+                <Textarea
+                  aria-label="Bonus Power Level"
+                  value={editingItem.bonus_power_level ?? ''}
                   onChange={(e) => updateEditingItemField('bonus_power_level', e.target.value)}
                   placeholder="power_id,level"
-                  className="h-8"
+                  rows={2}
+                  className="min-h-[52px]"
                 />
                 {powerOptions.length > 0 && (
                   <ChoicePopover
                     options={powerOptions}
-                    value={(editingItem.bonus_power_level ?? '').split(',')[0] || ''}
+                    value={(editingItem.bonus_power_level ?? '').split('\n')[0].split(',')[0] || ''}
                     searchLabel="power"
                     align="right"
                     trigger={(open, toggle) => (
@@ -683,7 +714,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                         <Search className="h-3.5 w-3.5" />
                       </Button>
                     )}
-                    onSelect={(value) => updateEditingItemField('bonus_power_level', setPowerToken(editingItem.bonus_power_level ?? '', 0, value))}
+                    onSelect={(value) => updateEditingItemField('bonus_power_level', setFirstLinePowerToken(editingItem.bonus_power_level ?? '', 0, value))}
                   />
                 )}
               </div>
@@ -691,11 +722,11 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
           </CollapsibleSection>
         )}
 
-        {isEquipment && (
+        {showCrafting && (
           <CollapsibleSection title="Crafting" icon={Hammer}>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Required items</Label>
-              <Input aria-label="Required items" value={editingItem.crafting_items || ''} onChange={(e) => updateEditingItemField('crafting_items', e.target.value)} placeholder="Item IDs, separated by commas" className="h-8" />
+              <Textarea aria-label="Required items" value={editingItem.crafting_items ?? ''} onChange={(e) => updateEditingItemField('crafting_items', e.target.value)} placeholder="Item IDs, one recipe line per row" rows={2} className="min-h-[52px]" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -727,31 +758,35 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         )}
 
         {/* Usage and Power */}
-        {(isEquipment || isConsumable) && (
+        {showUsage && (
           <CollapsibleSection title="Usage and Power" icon={Zap}>
-            {isEquipment && (
+            {showDamage && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="text-xs text-muted-foreground font-normal">Damage</Label>
-                  <Input
-                    value={editingItem.dmg}
+                  <Textarea
+                    aria-label="Damage"
+                    value={editingItem.dmg ?? ''}
                     onChange={(e) => updateEditingItemField('dmg', e.target.value)}
                     placeholder="melee,1,10"
-                    className="h-8"
+                    rows={2}
+                    className="min-h-[52px]"
                   />
                 </div>
                 <div>
                   <Label className="text-xs text-muted-foreground font-normal">Absorb</Label>
-                  <Input
-                    value={editingItem.abs}
+                  <Textarea
+                    aria-label="Absorb"
+                    value={editingItem.abs ?? ''}
                     onChange={(e) => updateEditingItemField('abs', e.target.value)}
                     placeholder="1,5"
-                    className="h-8"
+                    rows={2}
+                    className="min-h-[52px]"
                   />
                 </div>
               </div>
             )}
-            {isEquipment && (
+            {showDamageScaling && (
               <details className="rounded-md border border-border/70 bg-muted/20 px-2 py-1.5">
                 <summary className="cursor-pointer text-[11px] text-muted-foreground">Advanced damage scaling</summary>
                 <div className="space-y-2 pt-1.5">
@@ -759,19 +794,19 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <Label className="text-xs text-muted-foreground font-normal">Minimum damage</Label>
-                      <Input aria-label="Minimum damage" value={editingItem.dmg_min || ''} onChange={(e) => updateEditingItemField('dmg_min', e.target.value)} placeholder="melee,base:10" className="h-8" />
+                      <Textarea aria-label="Minimum damage" value={editingItem.dmg_min || ''} onChange={(e) => updateEditingItemField('dmg_min', e.target.value)} placeholder="melee,base:10" rows={2} className="min-h-[52px]" />
                     </div>
                     <div>
                       <Label className="text-xs text-muted-foreground font-normal">Maximum damage</Label>
-                      <Input aria-label="Maximum damage" value={editingItem.dmg_max || ''} onChange={(e) => updateEditingItemField('dmg_max', e.target.value)} placeholder="melee,item_level:1" className="h-8" />
+                      <Textarea aria-label="Maximum damage" value={editingItem.dmg_max || ''} onChange={(e) => updateEditingItemField('dmg_max', e.target.value)} placeholder="melee,item_level:1" rows={2} className="min-h-[52px]" />
                     </div>
                     <div>
                       <Label className="text-xs text-muted-foreground font-normal">Minimum absorb</Label>
-                      <Input aria-label="Minimum absorb" value={editingItem.abs_min || ''} onChange={(e) => updateEditingItemField('abs_min', e.target.value)} placeholder="base:5" className="h-8" />
+                      <Textarea aria-label="Minimum absorb" value={editingItem.abs_min || ''} onChange={(e) => updateEditingItemField('abs_min', e.target.value)} placeholder="base:5" rows={2} className="min-h-[52px]" />
                     </div>
                     <div>
                       <Label className="text-xs text-muted-foreground font-normal">Maximum absorb</Label>
-                      <Input aria-label="Maximum absorb" value={editingItem.abs_max || ''} onChange={(e) => updateEditingItemField('abs_max', e.target.value)} placeholder="item_level:1" className="h-8" />
+                      <Textarea aria-label="Maximum absorb" value={editingItem.abs_max || ''} onChange={(e) => updateEditingItemField('abs_max', e.target.value)} placeholder="item_level:1" rows={2} className="min-h-[52px]" />
                     </div>
                   </div>
                 </div>
@@ -821,19 +856,21 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Replace Power</Label>
-              <div className="flex items-center gap-1">
-                <Input
-                  value={editingItem.replace_power}
+              <div className="flex items-start gap-1">
+                <Textarea
+                  aria-label="Replace Power"
+                  value={editingItem.replace_power ?? ''}
                   onChange={(e) => updateEditingItemField('replace_power', e.target.value)}
                   placeholder="old_power_id,new_power_id"
-                  className="h-8"
+                  rows={2}
+                  className="min-h-[52px]"
                 />
                 {powerOptions.length > 0 && (
                   <>
                     <Tooltip content="Old power" side="top">
                       <ChoicePopover
                         options={powerOptions}
-                        value={(editingItem.replace_power ?? '').split(',')[0] || ''}
+                        value={(editingItem.replace_power ?? '').split('\n')[0].split(',')[0] || ''}
                         searchLabel="old power"
                         align="right"
                         trigger={(open, toggle) => (
@@ -841,13 +878,13 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                             <Search className="h-3.5 w-3.5" />
                           </Button>
                         )}
-                        onSelect={(value) => updateEditingItemField('replace_power', setPowerToken(editingItem.replace_power ?? '', 0, value))}
+                        onSelect={(value) => updateEditingItemField('replace_power', setFirstLinePowerToken(editingItem.replace_power ?? '', 0, value))}
                       />
                     </Tooltip>
                     <Tooltip content="New power" side="top">
                       <ChoicePopover
                         options={powerOptions}
-                        value={(editingItem.replace_power ?? '').split(',')[1] || ''}
+                        value={(editingItem.replace_power ?? '').split('\n')[0].split(',')[1] || ''}
                         searchLabel="new power"
                         align="right"
                         trigger={(open, toggle) => (
@@ -855,7 +892,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                             <Search className="h-3.5 w-3.5" />
                           </Button>
                         )}
-                        onSelect={(value) => updateEditingItemField('replace_power', setPowerToken(editingItem.replace_power ?? '', 1, value))}
+                        onSelect={(value) => updateEditingItemField('replace_power', setFirstLinePowerToken(editingItem.replace_power ?? '', 1, value))}
                       />
                     </Tooltip>
                   </>
@@ -1057,7 +1094,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         </CollapsibleSection>
 
         {/* Quest-only */}
-        {isQuest && (
+        {showQuest && (
           <CollapsibleSection title="Quest Item Settings" icon={Key}>
             <div className="flex items-center gap-2 text-sm">
               <Checkbox
@@ -1167,17 +1204,19 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
           </div>
           <div>
             <Label className="text-xs text-muted-foreground font-normal">Loot Animation</Label>
-            <Input
-              value={editingItem.loot_animation}
+            <Textarea
+              aria-label="Loot Animation"
+              value={editingItem.loot_animation ?? ''}
               onChange={(e) => updateEditingItemField('loot_animation', e.target.value)}
               placeholder="Loot table, min, max"
-              className="h-8"
+              rows={2}
+              className="min-h-[52px]"
             />
           </div>
         </CollapsibleSection>
 
         {/* Randomization and Loot */}
-        {!isQuest && (
+        {showRandomization && (
           <CollapsibleSection title="Randomization and Loot" icon={Gift} className="border-none">
             <div className="grid grid-cols-2 gap-3">
               <div>

@@ -107,7 +107,7 @@ declare global {
       ensureItemsFolders: (projectPath: string) => Promise<{ success: boolean; error?: string }>;
       getNextItemId: (projectPath: string) => Promise<{ success: boolean; nextId: number; error?: string }>;
       listItems: (projectPath: string) => Promise<{ success: boolean; items: Array<{ id: number; name: string; category: string; filePath: string; fileName: string }>; error?: string }>;
-      readItemFile: (filePath: string) => Promise<{ success: boolean; data?: Record<string, unknown>; error?: string }>;
+      readItemFile: (filePath: string) => Promise<{ success: boolean; data?: Record<string, unknown>; local?: Record<string, string[]>; inherited?: Record<string, string[]>; error?: string }>;
       writeItemFile: (filePath: string, itemData: Record<string, unknown>) => Promise<{ success: boolean; error?: string }>;
       deleteItemFile: (filePath: string) => Promise<{ success: boolean; error?: string }>;
       // Generic filesystem helpers for renderer

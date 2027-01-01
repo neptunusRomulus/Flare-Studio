@@ -248,12 +248,12 @@ const CollapsibleSection = ({
 const ItemEditDialog = (props: ItemEditDialogProps) => {
   const {
     showItemEditDialog,
-    editingItem,
-    updateEditingItemField,
     handleCloseItemEdit,
     handleSaveItemEdit,
     onDeleteItem
   } = props;
+  const propEditingItem = props.editingItem;
+  const updateEditingItemFieldProp = props.updateEditingItemField;
   const [powerIds, setPowerIds] = useState<string[]>([]);
   const [powerNames, setPowerNames] = useState<Record<string, string>>({});
   const [itemQualities, setItemQualities] = useState<ItemQuality[]>(DEFAULT_ITEM_QUALITIES);
@@ -273,17 +273,46 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   const itemBaseline = React.useRef('');
   const itemOpen = React.useRef(false);
   const itemDeleteBusy = React.useRef(false);
-  if (showItemEditDialog && editingItem && !itemOpen.current) {
-    itemBaseline.current = JSON.stringify(editingItem);
+  const activeItemKey = showItemEditDialog && propEditingItem
+    ? `${propEditingItem.id ?? ''}|${propEditingItem.filePath ?? ''}`
+    : '';
+  // Keep item edits in this dialog. The parent only needs the latest draft when saving,
+  // so we avoid lifting every keystroke through App-wide state.
+  const [draftState, setDraftState] = useState<{ key: string; item: EditingItem | null }>(() => ({
+    key: activeItemKey,
+    item: propEditingItem,
+  }));
+  const displayedItem = showItemEditDialog && propEditingItem
+    ? (draftState.key === activeItemKey && draftState.item ? draftState.item : propEditingItem)
+    : null;
+  const updateEditingItemField = React.useCallback((key: string, value: FieldValue) => {
+    setDraftState((prev) => {
+      const base = prev.key === activeItemKey && prev.item ? prev.item : propEditingItem;
+      if (!base) return prev;
+      return { key: activeItemKey, item: { ...base, [key]: value } as EditingItem };
+    });
+    updateEditingItemFieldProp(key, value);
+  }, [activeItemKey, propEditingItem, updateEditingItemFieldProp]);
+  useEffect(() => {
+    if (!activeItemKey || !propEditingItem) {
+      setDraftState((prev) => (prev.key === '' && prev.item === null ? prev : { key: '', item: null }));
+      return;
+    }
+    setDraftState((prev) => (prev.key === activeItemKey ? prev : { key: activeItemKey, item: propEditingItem }));
+  }, [activeItemKey, propEditingItem]);
+  if (showItemEditDialog && propEditingItem && !itemOpen.current) {
+    itemBaseline.current = JSON.stringify(propEditingItem);
     itemOpen.current = true;
   }
   if (!showItemEditDialog && itemOpen.current) itemOpen.current = false;
   const requestCloseItem = async () => {
-    if (editingItem && JSON.stringify(editingItem) !== itemBaseline.current) {
+    if (displayedItem && JSON.stringify(displayedItem) !== itemBaseline.current) {
       if (!(await askConfirm('Discard changes?'))) return;
     }
     handleCloseItemEdit();
   };
+  const requestCloseRef = React.useRef(requestCloseItem);
+  requestCloseRef.current = requestCloseItem;
   const {
     position,
     size,
@@ -294,7 +323,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
 
   useEffect(() => {
     setSearchQuery('');
-  }, [showItemEditDialog, editingItem?.id, editingItem?.filePath]);
+  }, [showItemEditDialog, propEditingItem?.id, propEditingItem?.filePath]);
 
   useEffect(() => {
     if (!showItemEditDialog || !currentProjectPath) {
@@ -313,11 +342,11 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   useEffect(() => {
     if (!showItemEditDialog) return;
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') requestCloseItem();
+      if (e.key === 'Escape') void requestCloseRef.current();
     };
     document.addEventListener('keydown', handleEsc);
     return () => document.removeEventListener('keydown', handleEsc);
-  }, [showItemEditDialog, handleCloseItemEdit, editingItem]);
+  }, [showItemEditDialog]);
 
   useEffect(() => {
     if (!showItemEditDialog || !currentProjectPath || !window.electronAPI?.readFile) {
@@ -336,7 +365,8 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
     };
   }, [showItemEditDialog, currentProjectPath]);
 
-  if (!showItemEditDialog || !editingItem) return null;
+  if (!showItemEditDialog || !propEditingItem || !displayedItem) return null;
+  const editingItem = displayedItem;
 
   const itemIconPreview = previewIcon(editingItem.icon);
   const qualityValue = editingItem.quality || '';

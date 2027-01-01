@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ItemRole, ItemResourceSubtype } from '../editor/itemRoles';
 import type { RawItem, ItemSummary } from '@/utils/items';
 import { canonicalJson, exportLootFile, importLootText, mergeLootText, slugFileName } from '../adapters/flare/flareAdapter.cjs';
 import { loadConfigDocument, writeProjectFiles } from '../editor/projectFiles';
 import { hydrateItemDraft } from '@/editor/itemFileHydrate';
-import { useRegisterDirty } from '@/context/SaveHealthContext';
+import { useRegisterDirty, useSaveHealthOptional } from '@/context/SaveHealthContext';
 
 const safeString = (value: unknown) => {
   if (typeof value === 'string') return value;
@@ -61,6 +61,15 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
   const [editingItem, setEditingItem] = useState<ItemEdit>(null);
   const [itemInheritedFields, setItemInheritedFields] = useState<Record<string, string[]>>({});
   const [itemBaseline, setItemBaseline] = useState('');
+  const saveHealth = useSaveHealthOptional();
+  const [itemDraftDirty, setItemDraftDirty] = useState(false);
+  const itemDraftDirtyRef = useRef(false);
+  // Item text fields update the dialog locally; keep the latest draft in a ref so typing
+  // does not re-render the whole app through useAppMainState on every keystroke.
+  const editingItemRef = useRef<ItemEdit>(null);
+  useEffect(() => {
+    editingItemRef.current = showItemEditDialog && editingItem ? editingItem : null;
+  }, [showItemEditDialog, editingItem]);
 
   const [showLootGroupEditDialog, setShowLootGroupEditDialog] = useState(false);
   const [lootGroupEditingItem, setLootGroupEditingItem] = useState<ItemSummary | null>(null);
@@ -206,6 +215,8 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
   }, [performCreateItem]);
 
   const handleOpenItemEdit = useCallback(async (item: ItemSummary) => {
+    itemDraftDirtyRef.current = false;
+    setItemDraftDirty(false);
     const itemRole = (typeof item.role === 'string' ? item.role : 'unspecified') as ItemRole;
     if (itemRole === 'loot_groups') {
       setLootGroupEditingItem(item);
@@ -437,6 +448,8 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
     setShowItemEditDialog(false);
     setEditingItem(null);
     setItemInheritedFields({});
+    itemDraftDirtyRef.current = false;
+    setItemDraftDirty(false);
   }, []);
 
   const handleCloseLootGroupEdit = useCallback(() => {
@@ -485,8 +498,9 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
   }, [lootGroupEditingItem, lootGroupEditingData, currentProjectPath, toast, handleCloseLootGroupEdit]);
 
   const handleSaveItemEdit = useCallback(async () => {
-    if (!editingItem || !window.electronAPI?.writeItemFile) return;
-    const { role, _role, _initialRole, ...rest } = editingItem;
+    const currentItem = editingItemRef.current;
+    if (!currentItem || !window.electronAPI?.writeItemFile) return;
+    const { role, _role, _initialRole, ...rest } = currentItem;
     let baseline: Record<string, unknown> | null = null;
     try {
       baseline = itemBaseline ? JSON.parse(itemBaseline) as Record<string, unknown> : null;
@@ -517,9 +531,9 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
     if (role !== _initialRole) payload._role = role;
     else if (typeof _role === 'string' && _role) payload._role = _role;
     try {
-      const result = await window.electronAPI.writeItemFile(editingItem.filePath, payload);
+      const result = await window.electronAPI.writeItemFile(currentItem.filePath, payload);
       if (result.success) {
-        toast({ title: 'Item Saved', description: `${editingItem.name} has been updated.` });
+        toast({ title: 'Item Saved', description: `${currentItem.name} has been updated.` });
         if (window.electronAPI?.listItems && currentProjectPath) {
           const itemsResult = await window.electronAPI.listItems(currentProjectPath);
           if (itemsResult.success && itemsResult.items) {
@@ -534,11 +548,23 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
       console.error('Error saving item:', err);
       toast({ title: 'Error', description: 'Failed to save item file.', variant: 'destructive' });
     }
-  }, [editingItem, itemBaseline, itemInheritedFields, currentProjectPath, toast, handleCloseItemEdit, normalizeItemsForState]);
+  }, [itemBaseline, itemInheritedFields, currentProjectPath, toast, handleCloseItemEdit, normalizeItemsForState]);
 
   const updateEditingItemField = useCallback((key: string, value: unknown) => {
-    setEditingItem((prev: ItemEdit) => (prev ? { ...prev, [key]: value } as ItemEdit : null));
-  }, []);
+    const prev = editingItemRef.current;
+    if (!prev) return;
+    const next = { ...prev, [key]: value } as ItemEdit;
+    editingItemRef.current = next;
+    if (!itemDraftDirtyRef.current) {
+      itemDraftDirtyRef.current = true;
+      setItemDraftDirty(true);
+    }
+    // Update the persisted draft without a React state change: the item dialog renders
+    // its own local draft, so only the first edit ever touches parent state.
+    saveHealth?.setSource('item-template', true, undefined, [
+      { path: 'content/documents/studio-item-edit.json', content: JSON.stringify(next) },
+    ], true);
+  }, [saveHealth]);
 
   const [lootBaseline, setLootBaseline] = useState('');
   useEffect(() => {
@@ -556,10 +582,13 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
     setLootBaseline((current) => current || JSON.stringify(lootGroupEditingData));
   }, [showLootGroupEditDialog, lootGroupEditingData]);
 
-  const itemDirty = Boolean(showItemEditDialog && editingItem && itemBaseline && JSON.stringify(editingItem) !== itemBaseline);
+  const itemDirty = Boolean(showItemEditDialog && editingItem && itemDraftDirty);
   const lootDirty = Boolean(showLootGroupEditDialog && lootGroupEditingData && lootBaseline && JSON.stringify(lootGroupEditingData) !== lootBaseline);
   const itemDrafts = useMemo(
-    () => (itemDirty && editingItem ? [{ path: 'content/documents/studio-item-edit.json', content: JSON.stringify(editingItem) }] : []),
+    () => (itemDirty && editingItem ? [{
+      path: 'content/documents/studio-item-edit.json',
+      content: JSON.stringify(editingItemRef.current ?? editingItem),
+    }] : []),
     [itemDirty, editingItem],
   );
   const lootDrafts = useMemo(
@@ -572,6 +601,9 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
     try {
       const parsed = JSON.parse(file.content) as ItemEdit;
       if (!parsed) return;
+      editingItemRef.current = parsed;
+      itemDraftDirtyRef.current = true;
+      setItemDraftDirty(true);
       setEditingItem(parsed);
       setShowItemEditDialog(true);
       setItemBaseline('{}');

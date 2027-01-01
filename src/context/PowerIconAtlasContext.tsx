@@ -208,6 +208,32 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
     const electron = api()!;
     const flarePath = getStoredFlarePath();
     const fs = { readFile: electron.readFile!, fileExists: electron.fileExists! };
+    // Ask main for the project + required-mod roots. Besides giving the canonical
+    // read order, this grants read access to required-mod atlases before we load them.
+    const listRoots = (electron as {
+      listProjectAssetRoots?: (projectPath: string, flarePath?: string | null) => Promise<string[]>;
+    }).listProjectAssetRoots?.bind(electron);
+    const assetRoots = listRoots
+      ? await listRoots(projectPath, flarePath).catch(() => [projectPath])
+      : [];
+    const resolveAsset = async (relative: string) => {
+      const cleaned = relative.replace(/\\/g, '/').replace(/^\/+/, '');
+      if (!cleaned) return null;
+      if (assetRoots.length) {
+        for (const root of assetRoots) {
+          const candidate = joinPath(root, cleaned);
+          if (await fs.fileExists(candidate)) return candidate;
+        }
+        return null;
+      }
+      return resolveExistingPath({
+        projectPath,
+        relative: cleaned,
+        flarePath,
+        fileExists: fs.fileExists,
+        readFile: fs.readFile,
+      });
+    };
     const [mapText, resolutions, projectIconsTxt, projectJson] = await Promise.all([
       electron.readFile(joinPath(projectPath, STUDIO_ICON_MAP_PATH)),
       loadEngineFileWithFallback({ projectPath, relative: RESOLUTIONS_PATH, flarePath, fs }),
@@ -229,15 +255,7 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
     const firstId = packTarget.exists
       ? packTarget.firstId
       : (Number.isInteger(Number(listed?.firstId)) && Number(listed?.firstId) >= 0 ? Number(listed?.firstId) : 0);
-    const abs = packTarget.exists
-      ? joinPath(projectPath, packTarget.rel)
-      : await resolveExistingPath({
-          projectPath,
-          relative: displayRel,
-          flarePath,
-          fileExists: fs.fileExists,
-          readFile: fs.readFile,
-        });
+    const abs = packTarget.exists ? joinPath(projectPath, packTarget.rel) : await resolveAsset(displayRel);
     const targetFirstId = packTarget.exists ? packTarget.firstId : firstId;
     const iconSetEntries = parseIconsFile(resolvedIcons.text).sets
       .map((set) => ({
@@ -254,13 +272,7 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
     const decodedFiles = new Map<string, { dataUrl: string; width: number; height: number; pixels: Uint8ClampedArray } | null>();
     const nextAtlases: AtlasImage[] = [];
     for (const set of effectiveSets) {
-      const setAbs = await resolveExistingPath({
-        projectPath,
-        relative: set.rel,
-        flarePath,
-        fileExists: fs.fileExists,
-        readFile: fs.readFile,
-      });
+      const setAbs = await resolveAsset(set.rel);
       if (!setAbs) continue;
       if (!decodedFiles.has(setAbs)) {
         const dataUrl = electron.readFileAsDataURL ? await electron.readFileAsDataURL(setAbs) : null;

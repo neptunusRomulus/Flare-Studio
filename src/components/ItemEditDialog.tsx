@@ -109,7 +109,7 @@ type ItemEditDialogProps = {
 
 const ITEM_SECTION_SEARCH_TEXT: Record<string, string> = {
   'Identity': 'name description icon level quality rarity role custom quality flavor',
-  'Trade and Inventory Properties': 'stash private shared buy price sell price price per level max stack size no_stash price_sell price_per_level max_quantity',
+  'Trade and Inventory Properties': 'stash private shared buy price sell price max stack size no_stash price_sell max_quantity',
   'Equipment and Requirements': 'item type equipment slot equip flags requires level requires stat requires class disable slots gfx animation item_type equip_flags requires_level requires_stat requires_class disable_slots',
   'Bonuses and Effects': 'bonus stat bonuses bonus power level bonus_power_level power',
   'Crafting': 'required items crafting sound override crafting sound crafting_items soundfx_craft soundfx_craft_override recipe',
@@ -617,21 +617,6 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                       );
                     })()}
                   </div>
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1">
-                    <Label className="text-xs text-muted-foreground font-normal">Price per Level</Label>
-                    <HintIcon hint={"Deprecated since Flare 1.14.17. Prefer Buy Price with player_level scaling (for example player_level:10)."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
-                  </div>
-                  <Input
-                    type="text"
-                    value={editingItem.price_per_level ?? ''}
-                    onChange={(e) => updateEditingItemField('price_per_level', e.target.value)}
-                    placeholder="10"
-                    className="h-8 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                  />
                 </div>
                 <div>
                   <div className="flex items-center gap-1">

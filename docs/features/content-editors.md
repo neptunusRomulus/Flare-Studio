@@ -71,8 +71,8 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - The item editor shows only keys the target engine reads. Legacy item keys (`type`, `speed`, `radius`,
   `trait_elemental`, `wall_power`, `use_hazard`, `post_power`, `post_effect`, `requires_hpmp_state`,
   `requires_item`, `new_state`, `modifier_damage`, `lifespan`, `face`) are hidden from the form and Properties
-  list; existing lines stay untouched in the file. `price_per_level` stays editable with a deprecation tooltip
-  pointing to level-scaled `price`, and list-valued fields explain their comma-separated syntax in tooltips.
+  list; existing lines stay untouched in the file. Deprecated `price_per_level` is hidden too, with existing
+  lines preserved on save; list-valued fields explain their comma-separated syntax in tooltips.
 - Item damage and absorb are grouped separately from their level-scaled `dmg_min`/`dmg_max` and
   `abs_min`/`abs_max` components, which stay collapsed under "Advanced damage scaling".
 - Cutscenes in `cutscenes/*.txt` are edited on the World Settings card. The editor lists those files, keeps

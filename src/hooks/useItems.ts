@@ -330,7 +330,6 @@ export default function useItems({ currentProjectPath, toast, normalizeItemsForS
             icon: '',
             quality: '',
             price: '0',
-            price_per_level: '',
             price_sell: '0',
             max_quantity: fallbackMaxQuantity,
             quest_item: item.role === 'quest',

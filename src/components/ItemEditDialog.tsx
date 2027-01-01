@@ -28,6 +28,8 @@ import ChoicePopover from '@/components/ui/choice-popover';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
 import { setPowerToken } from '@/editor/itemPowerValues';
 import { usePowerIconAtlas } from '@/context/PowerIconAtlasContext';
+import { DEFAULT_ITEM_QUALITIES, loadItemQualities, type ItemQuality } from '@/editor/itemQualities';
+import ItemGamePreview from '@/components/ItemGamePreview';
 
 const EMPTY_POWER = '__empty__';
 
@@ -185,6 +187,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   } = props;
   const [powerIds, setPowerIds] = useState<string[]>([]);
   const [powerNames, setPowerNames] = useState<Record<string, string>>({});
+  const [itemQualities, setItemQualities] = useState<ItemQuality[]>(DEFAULT_ITEM_QUALITIES);
   const [searchQuery, setSearchQuery] = useState('');
   const ctx = useAppContext();
   const { previewIcon } = usePowerIconAtlas();
@@ -218,6 +221,20 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   }, [showItemEditDialog, editingItem?.id, editingItem?.filePath]);
 
   useEffect(() => {
+    if (!showItemEditDialog || !currentProjectPath) {
+      setItemQualities(DEFAULT_ITEM_QUALITIES);
+      return;
+    }
+    let cancelled = false;
+    void loadItemQualities(currentProjectPath).then((qualities) => {
+      if (!cancelled) setItemQualities(qualities);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showItemEditDialog, currentProjectPath]);
+
+  useEffect(() => {
     if (!showItemEditDialog) return;
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') requestCloseItem();
@@ -246,6 +263,10 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   if (!showItemEditDialog || !editingItem) return null;
 
   const itemIconPreview = previewIcon(editingItem.icon);
+  const qualityValue = editingItem.quality || '';
+  const selectedQuality = itemQualities.find((quality) => quality.id === qualityValue)
+    ?? { id: qualityValue, name: qualityValue || 'None', color: '#ffffff', overlayIcon: null };
+  const customQualityValue = qualityValue && !itemQualities.some((quality) => quality.id === qualityValue) ? qualityValue : '';
   const role = editingItem.role || 'unspecified';
   const isUnspecified = role === 'unspecified';
   const isEquipment = role === 'equipment' || isUnspecified;
@@ -446,63 +467,56 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                   <Label className="text-xs text-muted-foreground font-normal">Quality (Rarity)</Label>
                   <HintIcon hint={"Controls rarity color & overlay; does not affect stats."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
                 </div>
-                {(() => {
-                  const qualityOptions = [
-                    { value: '', label: 'None', swatch: '#d4d4d8' },
-                    { value: 'low', label: 'Low', swatch: 'rgb(127,127,127)' },
-                    { value: 'normal', label: 'Normal', swatch: 'rgb(255,255,255)' },
-                    { value: 'high', label: 'High', swatch: 'rgb(64,255,64)' },
-                    { value: 'epic', label: 'Epic', swatch: 'rgb(64,128,255)' },
-                    { value: 'rare', label: 'Rare', swatch: 'rgb(160,64,255)' },
-                    { value: 'unique', label: 'Unique', swatch: 'rgb(255,192,64)' },
-                    { value: 'one_time_use', label: 'One-time Use', swatch: 'rgb(64,255,255)' },
-                    { value: 'currency', label: 'Currency', swatch: 'rgb(255,232,156)' }
-                  ];
-                  const currentValue = editingItem.quality || '';
-                  const customValue = qualityOptions.some((opt) => opt.value === currentValue) ? '' : currentValue;
-                  return (
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap gap-1.5">
-                        {qualityOptions.map((opt) => {
-                          const isActive = currentValue === opt.value;
-                          return (
-                            <Button
-                              key={opt.value ?? 'none'}
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="h-8 px-2 text-xs flex items-center gap-2 border-border bg-card text-foreground hover:border-muted-foreground/60"
-                              onClick={() => updateEditingItemField('quality', opt.value)}
-                              style={isActive ? { borderColor: opt.swatch } : undefined}
-                            >
-                              <span
-                                className="h-3 w-3 rounded-full border border-border"
-                                style={{ backgroundColor: opt.swatch }}
-                              ></span>
-                              <span className="truncate">{opt.label}</span>
-                            </Button>
-                          );
-                        })}
-                      </div>
-                      <details open={searchMatchesField('custom quality', 'quality') ? true : undefined} className="rounded-md border border-border/70 bg-muted/20 px-2 py-1.5">
-                        <summary className="cursor-pointer text-[11px] text-muted-foreground">Use a custom quality</summary>
-                        <div className="pt-1.5">
-                          <Label className="text-xs font-normal">Custom quality</Label>
-                          <Input
-                            aria-label="Custom quality"
-                            width="id"
-                            className="h-8"
-                            value={customValue}
-                            placeholder="e.g. legendary"
-                            onChange={(event) => updateEditingItemField('quality', event.target.value)}
-                          />
-                        </div>
-                      </details>
+                <div className="space-y-2">
+                  <div
+                    role="group"
+                    aria-label="Quality (Rarity)"
+                    className="flex items-center gap-1.5 overflow-x-auto pb-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/20"
+                  >
+                    {itemQualities.map((quality) => {
+                      const isActive = qualityValue === quality.id;
+                      return (
+                        <Button
+                          key={quality.id || 'none'}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-pressed={isActive}
+                          className={`h-8 shrink-0 px-2 text-xs flex items-center gap-2 border-border bg-card text-foreground hover:border-muted-foreground/60 ${isActive ? 'font-semibold' : ''}`}
+                          onClick={() => updateEditingItemField('quality', quality.id)}
+                          style={isActive
+                            ? { borderColor: quality.color, backgroundColor: `${quality.color}22`, boxShadow: `inset 0 0 0 1px ${quality.color}` }
+                            : undefined}
+                        >
+                          <span
+                            className="h-3 w-3 shrink-0 rounded-full border border-border"
+                            style={{ backgroundColor: quality.color }}
+                          ></span>
+                          <span className="whitespace-nowrap">{quality.name || quality.id || 'None'}</span>
+                        </Button>
+                      );
+                    })}
+                  </div>
+                  <details open={searchMatchesField('custom quality', 'quality') ? true : undefined} className="rounded-md border border-border/70 bg-muted/20 px-2 py-1.5">
+                    <summary className="cursor-pointer text-[11px] text-muted-foreground">Use a custom quality</summary>
+                    <div className="pt-1.5">
+                      <Label className="text-xs font-normal">Custom quality</Label>
+                      <Input
+                        aria-label="Custom quality"
+                        width="id"
+                        className="h-8"
+                        value={customQualityValue}
+                        placeholder="e.g. legendary"
+                        onChange={(event) => updateEditingItemField('quality', event.target.value)}
+                      />
                     </div>
-                  );
-                })()}
+                  </details>
+                </div>
               </div>
             </div>
+          </div>
+          <div className="mt-3">
+            <ItemGamePreview item={editingItem} quality={selectedQuality} />
           </div>
         </CollapsibleSection>
 

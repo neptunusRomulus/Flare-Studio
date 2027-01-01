@@ -68,6 +68,11 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - Item `icon=` is an engine icon-atlas index, not an image path. The item editor, Items sidebar, loot rows, and
   vendor shelves preview the icon from the project/mod `engine/icons.txt` icon sets (the last matching set wins,
   as in the engine).
+- Item quality (rarity) uses the effective `items/qualities.txt` from the project and its required mods,
+  including `APPEND` and `[settings] sort_order`. The horizontal scrollable picker shows each quality in its
+  engine color; a custom quality id still works. The Identity section also has an **In-game Preview** card with
+  Inventory, Storage, and Market tabs, showing the live icon and quality overlay, quality-colored name, level,
+  description, and market prices.
 - The item editor shows only keys the target engine reads. Legacy item keys (`type`, `speed`, `radius`,
   `trait_elemental`, `wall_power`, `use_hazard`, `post_power`, `post_effect`, `requires_hpmp_state`,
   `requires_item`, `new_state`, `modifier_damage`, `lifespan`, `face`) are hidden from the form and Properties

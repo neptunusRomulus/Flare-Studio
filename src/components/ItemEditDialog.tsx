@@ -454,6 +454,10 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         </div>
       </div>
 
+      <div className="shrink-0 px-6 pt-3">
+        <ItemGamePreview item={editingItem} quality={selectedQuality} />
+      </div>
+
       <div className="flex-1 overflow-y-auto space-y-4 px-6 py-4 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-white/15 [&::-webkit-scrollbar-thumb]:rounded-full">
         {!hasVisibleSectionMatch && (
           <div className="py-8 text-center text-xs text-muted-foreground">No matching fields.</div>
@@ -582,9 +586,6 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                 </div>
               </div>
             </div>
-          </div>
-          <div className="mt-3">
-            <ItemGamePreview item={editingItem} quality={selectedQuality} />
           </div>
         </CollapsibleSection>
 

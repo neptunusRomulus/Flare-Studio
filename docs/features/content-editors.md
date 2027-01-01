@@ -78,9 +78,10 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - Item quality (rarity) uses the effective `items/qualities.txt` from the project and its required mods,
   including `APPEND` and `[settings] sort_order`. The volume-style stepped picker has one stop per quality; its
   track, thumb, and selected label use the quality's engine color, and a custom quality id still works. The
-  Identity section also has an **In-game Preview** card with
+  top of the item edit window has an **In-game Preview** card with
   Inventory, Storage, and Market tabs, showing the live icon and quality overlay, quality-colored name, level,
-  description, and market prices.
+  description, and market prices. Icon previews are cached per icon ID so typing in the item form does not
+  re-encode the icon images on every keystroke.
 - The item editor shows only keys the target engine reads. Legacy item keys (`type`, `speed`, `radius`,
   `trait_elemental`, `wall_power`, `use_hazard`, `post_power`, `post_effect`, `requires_hpmp_state`,
   `requires_item`, `new_state`, `modifier_damage`, `lifespan`, `face`) are hidden from the form and Properties

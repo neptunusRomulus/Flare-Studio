@@ -354,16 +354,31 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  const previewCacheRef = useRef<{ atlases: AtlasImage[]; size: number; values: Map<number, string | null> }>({
+    atlases: [],
+    size: 0,
+    values: new Map(),
+  });
   const previewIndex = useCallback((index: number | null) => {
     if (index == null) return null;
     const currentAtlases = atlasesRef.current;
     const size = iconSizeRef.current;
+    if (previewCacheRef.current.atlases !== currentAtlases || previewCacheRef.current.size !== size) {
+      previewCacheRef.current = { atlases: currentAtlases, size, values: new Map() };
+    }
+    const cache = previewCacheRef.current.values;
+    if (cache.has(index)) return cache.get(index) ?? null;
+    let result: string | null = null;
     for (let i = currentAtlases.length - 1; i >= 0; i -= 1) {
       const currentAtlas = currentAtlases[i];
       const cropped = cropIconCell(currentAtlas.pixels, currentAtlas.width, currentAtlas.height, size, index, currentAtlas.firstId);
-      if (cropped) return dataURLFromPixels(size, size, cropped);
+      if (cropped) {
+        result = dataURLFromPixels(size, size, cropped);
+        break;
+      }
     }
-    return null;
+    cache.set(index, result);
+    return result;
   }, []);
 
   const previewFor = useCallback((kind: PowerIconKind, id: string, iconValue?: string | null) => {

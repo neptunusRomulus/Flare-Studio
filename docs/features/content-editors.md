@@ -63,6 +63,7 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   `abs`, `abs_min`, `abs_max`, `replace_power`, `loot_animation`, `crafting_items`) are edited as one line per
   entry; saving writes only changed values as local lines and leaves INCLUDE, comments, and untouched repeated
   lines intact.
+- Opening an item starts with every section collapsed; expand only the sections needed to edit.
 - The item editor shows only keys the target engine reads. Legacy item keys (`type`, `speed`, `radius`,
   `trait_elemental`, `wall_power`, `use_hazard`, `post_power`, `post_effect`, `requires_hpmp_state`,
   `requires_item`, `new_state`, `modifier_damage`, `lifespan`, `face`) are hidden from the form and Properties

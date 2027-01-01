@@ -110,7 +110,7 @@ const CollapsibleSection = ({
   title,
   icon: Icon,
   children,
-  defaultOpen = true,
+  defaultOpen = false,
   className = ""
 }: {
   title: string;
@@ -385,7 +385,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                           );
                         })}
                       </div>
-                      <details open={customValue ? true : undefined} className="rounded-md border border-border/70 bg-muted/20 px-2 py-1.5">
+                      <details className="rounded-md border border-border/70 bg-muted/20 px-2 py-1.5">
                         <summary className="cursor-pointer text-[11px] text-muted-foreground">Use a custom quality</summary>
                         <div className="pt-1.5">
                           <Label className="text-xs font-normal">Custom quality</Label>
@@ -938,7 +938,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
         )}
 
         {/* Book / Lore */}
-        <CollapsibleSection title="Book / Lore" icon={Book} defaultOpen={isBook || !!editingItem.book}>
+        <CollapsibleSection title="Book / Lore" icon={Book}>
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"

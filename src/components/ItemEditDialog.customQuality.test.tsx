@@ -46,6 +46,8 @@ function renderDialog(quality: string, updateEditingItemField = vi.fn()) {
 describe('ItemEditDialog custom quality', () => {
   it('writes a quality id that is not one of the built-in rarities', () => {
     const update = renderDialog('');
+    fireEvent.click(screen.getByText('Identity'));
+    fireEvent.click(screen.getByText('Use a custom quality'));
     const input = screen.getByLabelText('Custom quality');
     fireEvent.change(input, { target: { value: 'legendary' } });
     expect(update).toHaveBeenCalledWith('quality', 'legendary');
@@ -53,6 +55,8 @@ describe('ItemEditDialog custom quality', () => {
 
   it('shows an existing custom quality in the input', () => {
     renderDialog('legendary');
+    fireEvent.click(screen.getByText('Identity'));
+    fireEvent.click(screen.getByText('Use a custom quality'));
     expect(screen.getByLabelText('Custom quality')).toHaveValue('legendary');
   });
 });
@@ -71,6 +75,8 @@ it('shows structured crafting and scaled damage/absorb fields for equipment', ()
     </AppProvider>,
   );
 
+  fireEvent.click(screen.getByText('Crafting'));
+  fireEvent.click(screen.getByText('Usage and Power'));
   fireEvent.click(screen.getByText('Advanced damage scaling'));
   for (const label of ['Required items', 'Crafting sound', 'Minimum damage', 'Maximum damage', 'Minimum absorb', 'Maximum absorb']) {
     expect(screen.getByLabelText(label)).toBeVisible();

@@ -53,6 +53,12 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   then a local `Search...` field beside the icon-only `+`, and flat rows with a tooltip/context menu. Typing
   filters items by name inside this sidebar only; empty role groups are hidden, and roles stay plain title
   headings that are always visible.
+- The Types window edits `items/types.txt`, `items/qualities.txt` and `items/sets.txt` as labeled controls
+  instead of raw key/value rows: switches for the type flags, a color swatch plus rgb text for quality/set
+  colors, the Icon Library picker for quality overlay icons, project item chips for set membership, and
+  project stat/skill pickers for set bonuses. Type and quality sort orders use an ordered list fed by the
+  effective project and required-mod ids. File paths are not shown; unknown keys, comments, APPEND/INCLUDE
+  lines and field order stay preserved on save.
 - An explicit `# role=` comment wins. Without one, the Role shown in the sidebar and editor is Studio-only:
   inferred at read time from Flare fields and their INCLUDE chain (book, quest_item/key/relic, equipment
   fields, resource/crafting types, power/consumable, currency), never written back to the item file. The

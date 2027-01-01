@@ -14,12 +14,14 @@ export default function IconLibraryDialog({
   onSelect,
   title = 'Icon Library',
   selectedIndex,
+  zIndex,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect?: (index: number, entry: IconLibraryEntry) => void;
   title?: string;
   selectedIndex?: number | null;
+  zIndex?: number;
 }) {
   const { libraryEntries, previewIcon, importLibraryIcons, iconSize } = usePowerIconAtlas();
   const [query, setQuery] = useState('');
@@ -67,7 +69,7 @@ export default function IconLibraryDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} zIndex={zIndex}>
       <DialogContent className="max-w-3xl p-5 flex flex-col max-h-[82vh] gap-3">
         <DialogHeader className="flex-row items-start justify-between gap-3 space-y-0">
           <div className="space-y-1">

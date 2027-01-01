@@ -77,7 +77,7 @@ const SidebarItemsPanel = ({
     <div className="flex flex-col flex-1">
       <div className="flex items-center justify-between gap-2 px-1 py-1.5">
         <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Items</div>
-        <Tooltip content="items/types.txt, qualities.txt, sets.txt" side="bottom">
+        <Tooltip content="Manage item types, qualities and sets" side="bottom">
           <Button
             type="button"
             variant="outline"

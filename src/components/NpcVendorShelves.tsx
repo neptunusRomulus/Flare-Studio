@@ -6,6 +6,7 @@ import NpcAssetThumb from '@/components/NpcAssetThumb';
 import { X } from 'lucide-react';
 import type { ItemSummary } from '@/utils/items';
 import { useAppContext } from '@/context/AppContext';
+import { usePowerIconAtlas } from '@/context/PowerIconAtlasContext';
 import { HintIcon } from '@/components/ui/field-hint';
 import {
   effectiveVendorRatio,
@@ -37,6 +38,7 @@ const STOCK_KEY: Record<VendorShelf['kind'], { constant: string; status: string 
 };
 
 const NpcVendorShelves = ({ properties, itemsList, updateProperty }: Props) => {
+  const { previewIcon } = usePowerIconAtlas();
   const [files, setFiles] = useState<Record<string, ItemFileInfo>>({});
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { controls } = useAppContext() as any;
@@ -144,9 +146,19 @@ const NpcVendorShelves = ({ properties, itemsList, updateProperty }: Props) => {
             {shelf.items.map((item) => {
               const summary = itemsById.get(item.id);
               const prices = priceFor(item.id);
+              const iconPreview = previewIcon(files[item.id]?.icon || summary?.icon);
               return (
                 <div key={`${shelf.kind}-${item.status || ''}-${item.id}`} className="flex items-center gap-2 rounded-md border border-border/60 bg-muted/20 p-1.5">
-                  <NpcAssetThumb imagePath={iconPath(item.id)} alt={item.id} className="h-8 w-8 shrink-0" />
+                  {iconPreview ? (
+                    <span
+                      role="img"
+                      aria-label={`${summary?.name || `Item ${item.id}`} icon`}
+                      className="h-8 w-8 shrink-0 rounded-sm border border-border bg-muted/30 bg-contain bg-center bg-no-repeat"
+                      style={{ backgroundImage: `url("${iconPreview}")`, imageRendering: 'pixelated' }}
+                    />
+                  ) : (
+                    <NpcAssetThumb imagePath={iconPath(item.id)} alt={item.id} className="h-8 w-8 shrink-0" />
+                  )}
                   <div className="flex-1 min-w-0">
                     <div className="text-xs truncate">{summary?.name || `Item ${item.id}`}</div>
                     <div className="flex items-center gap-1 text-[10px] text-muted-foreground">

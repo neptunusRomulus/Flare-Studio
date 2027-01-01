@@ -50,6 +50,7 @@ type PowerIconAtlasValue = {
   workflow: IconWorkflow;
   canImport: boolean;
   previewFor: (kind: PowerIconKind, id: string, iconValue?: string | null) => string | null;
+  previewIcon: (iconValue?: string | number | null) => string | null;
   importFor: (kind: PowerIconKind, id: string, currentIcon?: string | null) => Promise<void>;
 };
 
@@ -59,6 +60,7 @@ const EMPTY: PowerIconAtlasValue = {
   workflow: 'author',
   canImport: true,
   previewFor: () => null,
+  previewIcon: () => null,
   importFor: async () => {},
 };
 
@@ -158,21 +160,21 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
   const [requiredModProvidesIcons, setRequiredModProvidesIcons] = useState(false);
   const [projectHasAtlas, setProjectHasAtlas] = useState(false);
   const [sourcePreviews, setSourcePreviews] = useState<Record<string, string>>({});
-  const [atlas, setAtlas] = useState<AtlasImage | null>(null);
+  const [atlases, setAtlases] = useState<AtlasImage[]>([]);
   const [diskMap, setDiskMap] = useState<StudioIconMap>(parseStudioIconMap(null));
   const mapRef = useRef(map);
   const workflowRef = useRef<IconWorkflow>('author');
   const requiredModRef = useRef(false);
   const hasAtlasRef = useRef(false);
   const iconSizeRef = useRef(iconSize);
-  const atlasRef = useRef(atlas);
+  const atlasesRef = useRef(atlases);
   const diskMapRef = useRef(diskMap);
   mapRef.current = map;
   workflowRef.current = workflow;
   requiredModRef.current = requiredModProvidesIcons;
   hasAtlasRef.current = projectHasAtlas;
   iconSizeRef.current = iconSize;
-  atlasRef.current = atlas;
+  atlasesRef.current = atlases;
   diskMapRef.current = diskMap;
 
   const skip = shouldSkipProjectAtlasBuild({
@@ -200,7 +202,7 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
       setRequiredModProvidesIcons(false);
       setProjectHasAtlas(false);
       setSourcePreviews({});
-      setAtlas(null);
+      setAtlases([]);
       return;
     }
     const electron = api()!;
@@ -236,20 +238,45 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
           fileExists: fs.fileExists,
           readFile: fs.readFile,
         });
-    let nextAtlas: AtlasImage | null = null;
-    if (abs && electron.readFileAsDataURL) {
-      const dataUrl = await electron.readFileAsDataURL(abs);
-      const decoded = dataUrl ? await pixelsFromDataURL(dataUrl) : null;
-      if (dataUrl && decoded) {
-        nextAtlas = {
-          rel: displayRel,
-          firstId,
-          dataUrl,
-          width: decoded.width,
-          height: decoded.height,
-          pixels: decoded.pixels,
-        };
+    const targetFirstId = packTarget.exists ? packTarget.firstId : firstId;
+    const iconSetEntries = parseIconsFile(resolvedIcons.text).sets
+      .map((set) => ({
+        rel: set.file.replace(/\\/g, '/').replace(/^\/+/, ''),
+        firstId: Number(set.firstId),
+      }))
+      .filter((set) => set.rel && Number.isInteger(set.firstId) && set.firstId >= 0);
+    if (packTarget.exists && !iconSetEntries.some((set) => set.rel === displayRel && set.firstId === targetFirstId)) {
+      iconSetEntries.push({ rel: displayRel, firstId: targetFirstId });
+    }
+    const effectiveSets = iconSetEntries.length
+      ? iconSetEntries
+      : [{ rel: displayRel, firstId: targetFirstId }];
+    const decodedFiles = new Map<string, { dataUrl: string; width: number; height: number; pixels: Uint8ClampedArray } | null>();
+    const nextAtlases: AtlasImage[] = [];
+    for (const set of effectiveSets) {
+      const setAbs = await resolveExistingPath({
+        projectPath,
+        relative: set.rel,
+        flarePath,
+        fileExists: fs.fileExists,
+        readFile: fs.readFile,
+      });
+      if (!setAbs) continue;
+      if (!decodedFiles.has(setAbs)) {
+        const dataUrl = electron.readFileAsDataURL ? await electron.readFileAsDataURL(setAbs) : null;
+        const decoded = dataUrl ? await pixelsFromDataURL(dataUrl) : null;
+        decodedFiles.set(setAbs, dataUrl && decoded ? { dataUrl, ...decoded } : null);
       }
+      const loaded = decodedFiles.get(setAbs);
+      if (!loaded) continue;
+      nextAtlases.push({
+        rel: set.rel,
+        firstId: set.firstId,
+        dataUrl: loaded.dataUrl,
+        width: loaded.width,
+        height: loaded.height,
+        pixels: loaded.pixels,
+      });
     }
 
     const previews: Record<string, string> = {};
@@ -281,10 +308,22 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
       requiredModProvidesIcons: requiredMod,
     }));
     setSourcePreviews(previews);
-    setAtlas(nextAtlas);
+    setAtlases(nextAtlases);
   }, [projectPath]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const previewIndex = useCallback((index: number | null) => {
+    if (index == null) return null;
+    const currentAtlases = atlasesRef.current;
+    const size = iconSizeRef.current;
+    for (let i = currentAtlases.length - 1; i >= 0; i -= 1) {
+      const currentAtlas = currentAtlases[i];
+      const cropped = cropIconCell(currentAtlas.pixels, currentAtlas.width, currentAtlas.height, size, index, currentAtlas.firstId);
+      if (cropped) return dataURLFromPixels(size, size, cropped);
+    }
+    return null;
+  }, []);
 
   const previewFor = useCallback((kind: PowerIconKind, id: string, iconValue?: string | null) => {
     const key = ownerKey(kind, id);
@@ -292,13 +331,12 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
     const source = current.sources[key];
     if (source && sourcePreviews[source]) return sourcePreviews[source];
     const index = current.indexes[key] ?? iconNumber(iconValue);
-    const currentAtlas = atlasRef.current;
-    if (index == null || !currentAtlas) return null;
-    const size = iconSizeRef.current;
-    const cropped = cropIconCell(currentAtlas.pixels, currentAtlas.width, currentAtlas.height, size, index, currentAtlas.firstId);
-    if (!cropped) return null;
-    return dataURLFromPixels(size, size, cropped);
-  }, [sourcePreviews]);
+    return previewIndex(index);
+  }, [sourcePreviews, previewIndex]);
+
+  const previewIcon = useCallback((iconValue?: string | number | null) => (
+    previewIndex(iconNumber(iconValue))
+  ), [previewIndex]);
 
   const importFor = useCallback(async (kind: PowerIconKind, id: string, currentIcon?: string | null) => {
     if (!projectPath) {
@@ -461,14 +499,18 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
     hasAtlasRef.current = true;
     setProjectHasAtlas(true);
     setRequiredModProvidesIcons(false);
-    setAtlas({
+    const packedAtlas: AtlasImage = {
       rel: packTarget.rel,
       firstId: packed.firstId,
       dataUrl,
       width: packed.width,
       height: packed.height,
       pixels: packed.pixels,
-    });
+    };
+    setAtlases((previous) => [
+      ...previous.filter((entry) => !(entry.rel === packTarget.rel && entry.firstId === packed.firstId)),
+      packedAtlas,
+    ]);
   }, [persistMap, projectPath]);
 
   const draftFiles = useMemo(
@@ -487,8 +529,9 @@ export function PowerIconAtlasProvider({ children }: { children: ReactNode }) {
     workflow,
     canImport: workflow === 'author',
     previewFor,
+    previewIcon,
     importFor,
-  }), [iconSize, warning, workflow, previewFor, importFor]);
+  }), [iconSize, warning, workflow, previewFor, previewIcon, importFor]);
 
   return <PowerIconAtlasContext.Provider value={value}>{children}</PowerIconAtlasContext.Provider>;
 }

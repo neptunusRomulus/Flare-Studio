@@ -27,6 +27,7 @@ import { FieldHint, HintIcon } from '@/components/ui/field-hint';
 import ChoicePopover from '@/components/ui/choice-popover';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
 import { setPowerToken } from '@/editor/itemPowerValues';
+import { usePowerIconAtlas } from '@/context/PowerIconAtlasContext';
 
 const EMPTY_POWER = '__empty__';
 
@@ -186,6 +187,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   const [powerNames, setPowerNames] = useState<Record<string, string>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const ctx = useAppContext();
+  const { previewIcon } = usePowerIconAtlas();
   const currentProjectPath = typeof ctx.currentProjectPath === 'string' ? ctx.currentProjectPath : null;
   const powerOptions = useProjectReferences(currentProjectPath, 'powers');
   const soundOptions = useProjectReferences(currentProjectPath, 'sounds');
@@ -243,6 +245,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
 
   if (!showItemEditDialog || !editingItem) return null;
 
+  const itemIconPreview = previewIcon(editingItem.icon);
   const role = editingItem.role || 'unspecified';
   const isUnspecified = role === 'unspecified';
   const isEquipment = role === 'equipment' || isUnspecified;
@@ -376,13 +379,23 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <Label className="text-xs text-muted-foreground font-normal">Icon</Label>
-                <Input
-                  value={editingItem.icon ?? ''}
-                  onChange={(e) => updateEditingItemField('icon', e.target.value)}
-                  placeholder="Icon ID or filename"
-                  className="h-8"
-                />
+                <FieldHint hint="Icon ID from engine/icons.txt. Icons are numbered from 0 in the icon atlas.">
+                  <Label className="text-xs text-muted-foreground font-normal">Icon</Label>
+                </FieldHint>
+                <div className="flex items-center gap-2">
+                  <div
+                    role="img"
+                    aria-label="Item icon preview"
+                    className="h-8 w-8 shrink-0 rounded-sm border border-border bg-muted/30 bg-contain bg-center bg-no-repeat"
+                    style={itemIconPreview ? { backgroundImage: `url("${itemIconPreview}")`, imageRendering: 'pixelated' } : undefined}
+                  />
+                  <Input
+                    value={editingItem.icon ?? ''}
+                    onChange={(e) => updateEditingItemField('icon', e.target.value)}
+                    placeholder="Icon ID"
+                    className="h-8"
+                  />
+                </div>
               </div>
               <div className="pt-2">
                 <Label className="text-xs text-muted-foreground block mb-2 font-normal">Role</Label>

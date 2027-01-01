@@ -10,6 +10,7 @@ type ItemSummary = {
   fileName: string;
   role: ItemRole;
   resourceSubtype?: ItemResourceSubtype;
+  icon?: string;
 };
 
 type Props = {

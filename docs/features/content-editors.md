@@ -65,6 +65,9 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
   lines intact.
 - Opening an item starts with every section collapsed; expand only the sections needed to edit. The search box
   filters sections by title and field name and expands the matching sections.
+- Item `icon=` is an engine icon-atlas index, not an image path. The item editor, Items sidebar, loot rows, and
+  vendor shelves preview the icon from the project/mod `engine/icons.txt` icon sets (the last matching set wins,
+  as in the engine).
 - The item editor shows only keys the target engine reads. Legacy item keys (`type`, `speed`, `radius`,
   `trait_elemental`, `wall_power`, `use_hazard`, `post_power`, `post_effect`, `requires_hpmp_state`,
   `requires_item`, `new_state`, `modifier_damage`, `lifespan`, `face`) are hidden from the form and Properties

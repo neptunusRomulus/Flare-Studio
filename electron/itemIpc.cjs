@@ -636,6 +636,7 @@ ipcMain.handle("list-items", async (event, projectPath) => {
           fileName: path.basename(categoryFilePath),
           role: inferItemRole(item, filePath, projectPath, roleIncludeCache),
           resourceSubtype: item._resourceSubtype || "",
+          icon: Array.isArray(item.icon) ? item.icon[0] || "" : item.icon || "",
         });
       }
     };

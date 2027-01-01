@@ -1,5 +1,5 @@
 import { Plus, X } from 'lucide-react';
-import NpcAssetThumb from '@/components/NpcAssetThumb';
+import { usePowerIconAtlas } from '@/context/PowerIconAtlasContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
@@ -38,6 +38,7 @@ const emptyTableRow = (): LootRow => ({
 });
 
 const LootRowsEditor = ({ rows, onChange, items = [], summary }: Props) => {
+  const { previewIcon } = usePowerIconAtlas();
   const update = (index: number, patch: Partial<LootRow>) => {
     onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   };
@@ -49,14 +50,16 @@ const LootRowsEditor = ({ rows, onChange, items = [], summary }: Props) => {
       <div className="space-y-1">
         {rows.map((row, index) => {
           const icon = !row.isTable ? items.find((item) => String(item.id) === row.id)?.icon : undefined;
+          const iconPreview = icon ? previewIcon(icon) : null;
           const missing = !row.isTable && Boolean(row.id) && row.id !== 'currency' && !items.some((item) => String(item.id) === row.id);
           return (
           <div key={`${row.id}-${index}`} className="flex flex-wrap items-center gap-1.5">
-            {icon ? (
-              <NpcAssetThumb
-                imagePath={icon}
-                alt={itemLabel(row.id)}
-                className="h-8 w-8 shrink-0"
+            {iconPreview ? (
+              <span
+                role="img"
+                aria-label={`${itemLabel(row.id)} icon`}
+                className="h-8 w-8 shrink-0 rounded-sm border border-border bg-muted/30 bg-contain bg-center bg-no-repeat"
+                style={{ backgroundImage: `url("${iconPreview}")`, imageRendering: 'pixelated' }}
               />
             ) : null}
             {row.isTable ? (

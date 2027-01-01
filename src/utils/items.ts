@@ -8,6 +8,7 @@ export type RawItem = {
   fileName: string;
   role?: string;
   resourceSubtype?: string;
+  icon?: string;
 };
 
 export type ItemSummary = {
@@ -18,6 +19,7 @@ export type ItemSummary = {
   fileName: string;
   role: ItemRole;
   resourceSubtype?: ItemResourceSubtype;
+  icon?: string;
 };
 
 const VALID_ITEM_ROLES: ItemRole[] = ['equipment', 'consumable', 'quest', 'resource', 'book', 'loot_groups', 'unspecified'];

@@ -9,6 +9,7 @@ import ElementContextMenu from '@/components/ElementContextMenu';
 import ListAddButton from '@/components/ListAddButton';
 import ListItemTooltip from '@/components/ListItemTooltip';
 import { openEngineStudio } from '@/components/studio/engineStudio';
+import { usePowerIconAtlas } from '@/context/PowerIconAtlasContext';
 
 type ItemEntry = {
   id: number;
@@ -18,6 +19,7 @@ type ItemEntry = {
   fileName: string;
   role: ItemRole;
   resourceSubtype?: ItemResourceSubtype;
+  icon?: string;
 };
 
 const CategoryIcon = ({ roleId, className }: { roleId: ItemRole; className?: string }) => {
@@ -64,6 +66,7 @@ const SidebarItemsPanel = ({
   onDeleteItem,
   onAddItem
 }: SidebarItemsPanelProps) => {
+  const { previewIcon } = usePowerIconAtlas();
   const [query, setQuery] = React.useState('');
   const q = query.trim().toLowerCase();
   const visibleItems = q
@@ -116,26 +119,38 @@ const SidebarItemsPanel = ({
                   <div className="px-1.5 pt-2 pb-0.5 first:pt-0 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     {meta.label}
                   </div>
-                  {items.map((item) => (
-                    <ElementContextMenu
-                      key={item.id}
-                      elementType="item"
-                      onEdit={() => onOpenItemEdit(item)}
-                      onDuplicate={() => onDuplicateItem(item)}
-                      onDelete={() => onDeleteItem(item)}
-                    >
-                      <ListItemTooltip item={{ id: item.id, name: item.name }}>
-                        <button
-                          type="button"
-                          className="group w-full box-border rounded px-1.5 py-1 hover:bg-background transition-colors cursor-pointer select-none flex items-center gap-1.5 text-xs text-left"
-                          onClick={() => onOpenItemEdit(item)}
-                        >
-                          <CategoryIcon roleId={roleId} className={`w-3.5 h-3.5 flex-shrink-0 ${getCategoryColor(roleId)}`} />
-                          <span className="flex-1 min-w-0 truncate text-foreground">{item.name}</span>
-                        </button>
-                      </ListItemTooltip>
-                    </ElementContextMenu>
-                  ))}
+                  {items.map((item) => {
+                    const iconPreview = previewIcon(item.icon);
+                    return (
+                      <ElementContextMenu
+                        key={item.id}
+                        elementType="item"
+                        onEdit={() => onOpenItemEdit(item)}
+                        onDuplicate={() => onDuplicateItem(item)}
+                        onDelete={() => onDeleteItem(item)}
+                      >
+                        <ListItemTooltip item={{ id: item.id, name: item.name }}>
+                          <button
+                            type="button"
+                            className="group w-full box-border rounded px-1.5 py-1 hover:bg-background transition-colors cursor-pointer select-none flex items-center gap-1.5 text-xs text-left"
+                            onClick={() => onOpenItemEdit(item)}
+                          >
+                            {iconPreview ? (
+                              <span
+                                role="img"
+                                aria-label={`${item.name} icon`}
+                                className="h-3.5 w-3.5 flex-shrink-0 bg-contain bg-center bg-no-repeat"
+                                style={{ backgroundImage: `url("${iconPreview}")`, imageRendering: 'pixelated' }}
+                              />
+                            ) : (
+                              <CategoryIcon roleId={roleId} className={`w-3.5 h-3.5 flex-shrink-0 ${getCategoryColor(roleId)}`} />
+                            )}
+                            <span className="flex-1 min-w-0 truncate text-foreground">{item.name}</span>
+                          </button>
+                        </ListItemTooltip>
+                      </ElementContextMenu>
+                    );
+                  })}
                 </React.Fragment>
               );
             })}

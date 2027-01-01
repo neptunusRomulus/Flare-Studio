@@ -13,6 +13,8 @@ export default function ChoicePopover({
   align = 'left',
   trigger,
   onSelect,
+  allowCustom = false,
+  customLabel = 'Use',
 }: {
   options: ChoiceOption[];
   value: string;
@@ -20,6 +22,8 @@ export default function ChoicePopover({
   align?: 'left' | 'right';
   trigger: (_open: boolean, _toggle: () => void) => React.ReactNode;
   onSelect: (_value: string) => void;
+  allowCustom?: boolean;
+  customLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -143,9 +147,19 @@ export default function ChoicePopover({
                 />
               </div>
               <div className="mt-1.5 min-h-0 space-y-1 overflow-y-auto">
-                {filtered.length === 0 ? (
+                {allowCustom && query.trim() && !filtered.some((option) => option.value === query.trim()) ? (
+                  <button
+                    type="button"
+                    className="mb-1 w-full rounded-md border border-dashed px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted/50"
+                    onClick={() => choose(query.trim())}
+                  >
+                    <span className="block break-words font-medium">{customLabel} “{query.trim()}”</span>
+                    <span className="mt-0.5 block text-[10px] leading-snug text-muted-foreground">Use this exact value</span>
+                  </button>
+                ) : null}
+                {filtered.length === 0 && (!allowCustom || !query.trim()) ? (
                   <p className="px-1 py-2 text-xs text-muted-foreground">No matches</p>
-                ) : (
+                ) : filtered.length > 0 ? (
                   filtered.map((option) => (
                     <button
                       key={option.value}
@@ -163,7 +177,7 @@ export default function ChoicePopover({
                       ) : null}
                     </button>
                   ))
-                )}
+                ) : null}
               </div>
             </div>,
             document.body,

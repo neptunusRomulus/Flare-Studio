@@ -338,7 +338,7 @@ function LootGroupEditDialog(props: LootGroupEditDialogProps) {
                   <Input
                     value={searchQuery}
                     onChange={(event) => setSearchQuery(event.target.value)}
-                    width="full" placeholder="Search by ID, name, category"
+                    width="full" placeholder="Search by name or category"
                     className="h-10 pl-10"
                   />
                 </div>
@@ -412,13 +412,13 @@ function LootGroupEditDialog(props: LootGroupEditDialogProps) {
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <HintLabel className="text-xs font-medium text-muted-foreground" hint={"Enter a campaign status ID that must be active for this loot to drop."}>requires_status</HintLabel>
+                  <HintLabel className="text-xs font-medium text-muted-foreground" hint={"Enter a campaign status ID that must be active for this loot to drop."}>Required status</HintLabel>
                 </div>
                 <div className="flex items-center gap-1">
                   <Input
                     value={requiresStatus}
                     onChange={(event) => updateLootGroupField('requires_status', event.target.value)}
-                    placeholder="status id"
+                    placeholder="Choose a status"
                     className="h-10"
                   />
                   {statusOptions.length > 0 && (
@@ -439,23 +439,23 @@ function LootGroupEditDialog(props: LootGroupEditDialogProps) {
               </div>
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <HintLabel className="text-xs font-medium text-muted-foreground" hint={"Specify a player level range in the form min,max for this loot to be eligible."}>requires_level</HintLabel>
+                  <HintLabel className="text-xs font-medium text-muted-foreground" hint={"Specify a player level range in the form min,max for this loot to be eligible."}>Required level</HintLabel>
                 </div>
                 <Input
                   value={requiresLevel}
                   onChange={(event) => updateLootGroupField('requires_level', event.target.value)}
-                  placeholder="min,max"
+                  placeholder="Minimum, maximum"
                   className="h-10"
                 />
               </div>
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <HintLabel className="text-xs font-medium text-muted-foreground" hint={"Enter a min,max pair to add scaled quantity based on player level."}>quantity_per_level</HintLabel>
+                  <HintLabel className="text-xs font-medium text-muted-foreground" hint={"Enter a min,max pair to add scaled quantity based on player level."}>Quantity per level</HintLabel>
                 </div>
                 <Input
                   value={quantityPerLevel}
                   onChange={(event) => updateLootGroupField('quantity_per_level', event.target.value)}
-                  placeholder="min,max"
+                  placeholder="Minimum, maximum"
                   className="h-10"
                 />
               </div>

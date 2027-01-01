@@ -408,7 +408,7 @@ export function MapPresentationFields({
       <Label className="block text-xs text-muted-foreground font-normal" htmlFor="map-background-color">Background color</Label>
       <FlareColorField aria-label="Background color" value={value.backgroundColor} onChange={(next) => set({ backgroundColor: next })} />
       <Label className="block text-xs text-muted-foreground font-normal" htmlFor="map-parallax">Parallax layers</Label>
-      <Input id="map-parallax" width="path" value={value.parallax} onChange={(event) => set({ parallax: event.target.value })} placeholder="maps/parallax/sky.txt" className="h-8" />
+      <Input id="map-parallax" width="path" value={value.parallax} onChange={(event) => set({ parallax: event.target.value })} placeholder="Choose a parallax background" className="h-8" />
       <Label className="block text-xs text-muted-foreground font-normal" htmlFor="header-fogofwar">Fog of war</Label>
       <Select value={value.fogofwar || '__empty__'} onValueChange={(next) => set({ fogofwar: next === '__empty__' ? '' : next })}>
         <SelectTrigger id="header-fogofwar" className={selectClass}>
@@ -443,7 +443,7 @@ export function MapPresentationFields({
         </SelectContent>
       </Select>
       <HintLabel className="block text-xs text-muted-foreground font-normal" htmlFor="header-procgen-unique" hint="On a chunk map: once this status is set, the chunk is no longer eligible for placement.">Procgen unique status</HintLabel>
-      <Input id="header-procgen-unique" value={value.procgen_unique_status} onChange={(event) => set({ procgen_unique_status: event.target.value })} placeholder="procgen_unique_status" width="id" className="h-8" aria-label="Procgen unique status" />
+      <Input id="header-procgen-unique" value={value.procgen_unique_status} onChange={(event) => set({ procgen_unique_status: event.target.value })} placeholder="Choose a status" width="id" className="h-8" aria-label="Procgen unique status" />
       <HintLabel className="block text-xs text-muted-foreground font-normal" htmlFor="header-procgen-reset" hint="If this status is set, the engine regenerates the region instead of loading the saved procgen cache.">Procgen reset status</HintLabel>
       <Input id="header-procgen-reset" value={value.procgen_reset_status} onChange={(event) => set({ procgen_reset_status: event.target.value })} placeholder="procgen_reset_status" width="id" className="h-8" aria-label="Procgen reset status" />
     </div>

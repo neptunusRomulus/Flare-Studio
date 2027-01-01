@@ -37,7 +37,7 @@ const EnemyStorySection = ({
         </div>
         <div className="space-y-1">
           <LabelWithTooltip field="questLoot">Quest loot</LabelWithTooltip>
-          <Input value={questLoot} onChange={(e) => setQuestLoot(e.target.value)} placeholder="required_status,required_not_status,item_id" className={`${enemyInputCls} font-mono`} />
+          <Input value={questLoot} onChange={(e) => setQuestLoot(e.target.value)} placeholder="Statuses or items required" className={`${enemyInputCls} font-mono`} />
           <Select value={questLoot.split(',').map((p) => p.trim()).slice(2).join(',')} onValueChange={handleSelectQuestLootItem}>
             <SelectTrigger className="h-7 text-xs"><SelectValue placeholder="Select item" /></SelectTrigger>
             <SelectContent>

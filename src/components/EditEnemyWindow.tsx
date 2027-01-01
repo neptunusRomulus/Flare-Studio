@@ -1065,7 +1065,7 @@ const [name, setName] = useState(() => enemy?.name || '');
                   <Input
                     value={path}
                     onChange={(e) => setIncludes((prev) => prev.map((item, i) => (i === index ? e.target.value : item)))}
-                    placeholder="enemies/base/..."
+                    placeholder="Choose a shared enemy file"
                     className="h-7 font-mono text-xs"
                   />
                   <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0 shrink-0" aria-label="Choose file" onClick={async () => {
@@ -1320,12 +1320,12 @@ const [name, setName] = useState(() => enemy?.name || '');
               </div>
               <div className="space-y-1">
                 <LabelWithTooltip field="sfxStep">Step sound</LabelWithTooltip>
-                <Input aria-label="Step sound" value={sfxStep} onChange={(e) => setSfxStep(e.target.value)} placeholder="items/step_sounds.txt id" list={STEP_SOUND_LIST_ID} className={inputCls} />
+                <Input aria-label="Step sound" value={sfxStep} onChange={(e) => setSfxStep(e.target.value)} placeholder="Choose a footstep sound" list={STEP_SOUND_LIST_ID} className={inputCls} />
               </div>
             </div>
             <div className="space-y-1">
               <LabelWithTooltip field="passivePowers">Passive powers</LabelWithTooltip>
-              <Input value={passivePowers} onChange={(e) => setPassivePowers(e.target.value)} placeholder="e.g. health_regen,armor_bonus" className={inputCls} />
+              <Input value={passivePowers} onChange={(e) => setPassivePowers(e.target.value)} placeholder="Choose passive powers" className={inputCls} />
             </div>
             <div className="space-y-1">
               <LabelWithTooltip field="powerFilter">Power filter</LabelWithTooltip>

@@ -67,7 +67,7 @@ const LootRowsEditor = ({ rows, onChange, items = [], summary }: Props) => {
                 aria-label="Loot table"
                 value={row.id}
                 onChange={(event) => update(index, { id: event.target.value, isTable: true })}
-                placeholder="loot/table.txt"
+                placeholder="Choose a loot table"
                 className="h-8 min-w-[10rem] flex-1 font-mono text-xs"
               />
             ) : (

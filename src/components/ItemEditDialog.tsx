@@ -26,6 +26,7 @@ import { askConfirm } from '@/components/ui/inline-confirm';
 import ResizeHandle from '@/components/ResizeHandle';
 import { FieldHint, HintIcon } from '@/components/ui/field-hint';
 import ChoicePopover from '@/components/ui/choice-popover';
+import { ReferenceField, ReferenceListField } from '@/components/ui/reference-field';
 import { useProjectReferences } from '@/hooks/useProjectReferences';
 import { setPowerToken } from '@/editor/itemPowerValues';
 import { usePowerIconAtlas } from '@/context/PowerIconAtlasContext';
@@ -261,6 +262,12 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
   const currentProjectPath = typeof ctx.currentProjectPath === 'string' ? ctx.currentProjectPath : null;
   const powerOptions = useProjectReferences(currentProjectPath, 'powers');
   const soundOptions = useProjectReferences(currentProjectPath, 'sounds');
+  const itemTypeOptions = useProjectReferences(currentProjectPath, 'itemTypes');
+  const equipFlagOptions = useProjectReferences(currentProjectPath, 'equipFlags');
+  const classOptions = useProjectReferences(currentProjectPath, 'classes');
+  const animationOptions = useProjectReferences(currentProjectPath, 'animations');
+  const statusOptions = useProjectReferences(currentProjectPath, 'statuses');
+  const bookOptions = useProjectReferences(currentProjectPath, 'books');
   const itemBaseline = React.useRef('');
   const itemOpen = React.useRef(false);
   const itemDeleteBusy = React.useRef(false);
@@ -472,7 +479,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <FieldHint hint="Icon ID from engine/icons.txt. Icons are numbered from 0 in the icon atlas.">
+                <FieldHint hint="Pick how the item looks in inventories and tooltips.">
                   <Label className="text-xs text-muted-foreground font-normal">Icon</Label>
                 </FieldHint>
                 <div className="flex items-center gap-2">
@@ -485,7 +492,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                   <Input
                     value={editingItem.icon ?? ''}
                     onChange={(e) => updateEditingItemField('icon', e.target.value)}
-                    placeholder="Icon ID"
+                    placeholder="Choose an icon"
                     className="h-8"
                   />
                 </div>
@@ -735,23 +742,25 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">Item Type (equipment slot)</Label>
-                <Input
-                  value={editingItem.item_type}
-                  onChange={(e) => updateEditingItemField('item_type', e.target.value)}
+                <ReferenceField
+                  value={editingItem.item_type ?? ''}
+                  onChange={(value) => updateEditingItemField('item_type', value)}
+                  options={itemTypeOptions}
+                  searchLabel="item types"
                   placeholder="Choose a type"
-                  className="h-8"
                 />
               </div>
               <div>
                 <div className="flex items-center gap-1">
                   <Label className="text-xs text-muted-foreground font-normal">Equip Flags</Label>
-                  <HintIcon hint={"Comma-separated equip flag IDs from engine/equip_flags.txt."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
+                  <HintIcon hint={"Choose the weapon or armor categories this item counts as."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
                 </div>
-                <Input
-                  value={editingItem.equip_flags}
-                  onChange={(e) => updateEditingItemField('equip_flags', e.target.value)}
-                  placeholder="flag1,flag2"
-                  className="h-8"
+                <ReferenceListField
+                  value={editingItem.equip_flags ?? ''}
+                  onChange={(value) => updateEditingItemField('equip_flags', value)}
+                  options={equipFlagOptions}
+                  searchLabel="equip flags"
+                  placeholder="Add flag"
                 />
               </div>
             </div>
@@ -759,7 +768,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
               <div>
                 <div className="flex items-center gap-1">
                   <Label className="text-xs text-muted-foreground font-normal">Requires Level</Label>
-                  <HintIcon hint={"Comma-separated minimum levels. Each entry can use level-scaled syntax."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
+                  <HintIcon hint={"Minimum character levels required to use this item."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
                 </div>
                 <Input
                   type="text"
@@ -783,11 +792,12 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
               </div>
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">Requires Class</Label>
-                <Input
-                  value={editingItem.requires_class}
-                  onChange={(e) => updateEditingItemField('requires_class', e.target.value)}
-                  placeholder="warrior"
-                  className="h-8"
+                <ReferenceField
+                  value={editingItem.requires_class ?? ''}
+                  onChange={(value) => updateEditingItemField('requires_class', value)}
+                  options={classOptions}
+                  searchLabel="classes"
+                  placeholder="Choose a class"
                 />
               </div>
             </div>
@@ -795,22 +805,24 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
               <div>
                 <div className="flex items-center gap-1">
                   <Label className="text-xs text-muted-foreground font-normal">Disable Slots</Label>
-                  <HintIcon hint={"Comma-separated equipment slot types to disable while equipped."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
+                  <HintIcon hint={"Equipment slots that cannot be used while this item is equipped."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
                 </div>
-                <Input
-                  value={editingItem.disable_slots}
-                  onChange={(e) => updateEditingItemField('disable_slots', e.target.value)}
-                  placeholder="slot1,slot2"
-                  className="h-8"
+                <ReferenceListField
+                  value={editingItem.disable_slots ?? ''}
+                  onChange={(value) => updateEditingItemField('disable_slots', value)}
+                  options={itemTypeOptions}
+                  searchLabel="equipment slots"
+                  placeholder="Add slot"
                 />
               </div>
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">GFX (Animation)</Label>
-                <Input
-                  value={editingItem.gfx}
-                  onChange={(e) => updateEditingItemField('gfx', e.target.value)}
+                <ReferenceField
+                  value={editingItem.gfx ?? ''}
+                  onChange={(value) => updateEditingItemField('gfx', value)}
+                  options={animationOptions}
+                  searchLabel="animations"
                   placeholder="Choose an animation"
-                  className="h-8"
                 />
               </div>
             </div>
@@ -838,7 +850,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                   aria-label="Bonus Power Level"
                   value={editingItem.bonus_power_level ?? ''}
                   onChange={(e) => updateEditingItemField('bonus_power_level', e.target.value)}
-                  placeholder="power_id,level"
+                  placeholder="Power, level"
                   rows={2}
                   className="min-h-[52px]"
                 />
@@ -865,28 +877,19 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
           <CollapsibleSection title="Crafting" searchQuery={searchQuery} searchText={sectionSearchText('Crafting')} icon={Hammer}>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Required items</Label>
-              <Textarea aria-label="Required items" value={editingItem.crafting_items ?? ''} onChange={(e) => updateEditingItemField('crafting_items', e.target.value)} placeholder="Item IDs, one recipe line per row" rows={2} className="min-h-[52px]" />
+              <Textarea aria-label="Required items" value={editingItem.crafting_items ?? ''} onChange={(e) => updateEditingItemField('crafting_items', e.target.value)} placeholder="Item and amount, one per line" rows={2} className="min-h-[52px]" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">Crafting sound</Label>
-                <div className="flex items-center gap-1">
-                  <Input aria-label="Crafting sound" value={editingItem.soundfx_craft || ''} onChange={(e) => updateEditingItemField('soundfx_craft', e.target.value)} placeholder="Default" className="h-8" />
-                  {soundOptions.length > 0 && (
-                    <ChoicePopover
-                      options={soundOptions}
-                      value={editingItem.soundfx_craft || ''}
-                      searchLabel="sounds"
-                      align="right"
-                      trigger={(open, toggle) => (
-                        <Button type="button" variant="ghost" size="icon" aria-label="Choose crafting sound" aria-expanded={open} onClick={toggle} className="h-7 w-7 shrink-0">
-                          <Search className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                      onSelect={(value) => updateEditingItemField('soundfx_craft', value)}
-                    />
-                  )}
-                </div>
+                <ReferenceField
+                  value={editingItem.soundfx_craft ?? ''}
+                  onChange={(value) => updateEditingItemField('soundfx_craft', value)}
+                  options={soundOptions}
+                  searchLabel="crafting sounds"
+                  placeholder="Default"
+                  ariaLabel="Crafting sound"
+                />
               </div>
               <Label className="flex items-center gap-2 text-xs font-normal text-foreground mt-6">
                 <Checkbox aria-label="Override crafting sound" className="h-4 w-4" checked={editingItem.soundfx_craft_override === true || editingItem.soundfx_craft_override === 'true'} onCheckedChange={(checked) => updateEditingItemField('soundfx_craft_override', checked === true)} />
@@ -910,7 +913,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                     aria-label="Damage"
                     value={editingItem.dmg ?? ''}
                     onChange={(e) => updateEditingItemField('dmg', e.target.value)}
-                    placeholder="melee,1,10"
+                    placeholder="Type, minimum, maximum"
                     rows={2}
                     className="min-h-[52px]"
                   />
@@ -924,7 +927,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                     aria-label="Absorb"
                     value={editingItem.abs ?? ''}
                     onChange={(e) => updateEditingItemField('abs', e.target.value)}
-                    placeholder="1,5"
+                    placeholder="Minimum, maximum"
                     rows={2}
                     className="min-h-[52px]"
                   />
@@ -938,19 +941,19 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <Label className="text-xs text-muted-foreground font-normal">Minimum damage</Label>
-                      <Textarea aria-label="Minimum damage" value={editingItem.dmg_min || ''} onChange={(e) => updateEditingItemField('dmg_min', e.target.value)} placeholder="melee,base:10" rows={2} className="min-h-[52px]" />
+                      <Textarea aria-label="Minimum damage" value={editingItem.dmg_min || ''} onChange={(e) => updateEditingItemField('dmg_min', e.target.value)} placeholder="Type, value" rows={2} className="min-h-[52px]" />
                     </div>
                     <div>
                       <Label className="text-xs text-muted-foreground font-normal">Maximum damage</Label>
-                      <Textarea aria-label="Maximum damage" value={editingItem.dmg_max || ''} onChange={(e) => updateEditingItemField('dmg_max', e.target.value)} placeholder="melee,item_level:1" rows={2} className="min-h-[52px]" />
+                      <Textarea aria-label="Maximum damage" value={editingItem.dmg_max || ''} onChange={(e) => updateEditingItemField('dmg_max', e.target.value)} placeholder="Type, value" rows={2} className="min-h-[52px]" />
                     </div>
                     <div>
                       <Label className="text-xs text-muted-foreground font-normal">Minimum absorb</Label>
-                      <Textarea aria-label="Minimum absorb" value={editingItem.abs_min || ''} onChange={(e) => updateEditingItemField('abs_min', e.target.value)} placeholder="base:5" rows={2} className="min-h-[52px]" />
+                      <Textarea aria-label="Minimum absorb" value={editingItem.abs_min || ''} onChange={(e) => updateEditingItemField('abs_min', e.target.value)} placeholder="Value" rows={2} className="min-h-[52px]" />
                     </div>
                     <div>
                       <Label className="text-xs text-muted-foreground font-normal">Maximum absorb</Label>
-                      <Textarea aria-label="Maximum absorb" value={editingItem.abs_max || ''} onChange={(e) => updateEditingItemField('abs_max', e.target.value)} placeholder="item_level:1" rows={2} className="min-h-[52px]" />
+                      <Textarea aria-label="Maximum absorb" value={editingItem.abs_max || ''} onChange={(e) => updateEditingItemField('abs_max', e.target.value)} placeholder="Value" rows={2} className="min-h-[52px]" />
                     </div>
                   </div>
                 </div>
@@ -983,7 +986,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                   <Input
                     value={editingItem.power}
                     onChange={(e) => updateEditingItemField('power', e.target.value)}
-                    placeholder="power_id"
+                    placeholder="Choose a power"
                     className="h-8"
                   />
                 )}
@@ -1005,7 +1008,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                   aria-label="Replace Power"
                   value={editingItem.replace_power ?? ''}
                   onChange={(e) => updateEditingItemField('replace_power', e.target.value)}
-                  placeholder="old_power_id,new_power_id"
+                  placeholder="Old power, new power"
                   rows={2}
                   className="min-h-[52px]"
                 />
@@ -1073,11 +1076,12 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
                 <Label className="text-xs text-muted-foreground font-normal">Pickup Status</Label>
                 <HintIcon hint={"Comma-separated campaign status IDs or names applied when this item is picked up."} side="right" className="w-3.5 h-3.5 text-muted-foreground" />
               </div>
-              <Input
-                value={editingItem.pickup_status}
-                onChange={(e) => updateEditingItemField('pickup_status', e.target.value)}
-                placeholder="status1,status2"
-                className="h-8"
+              <ReferenceListField
+                value={editingItem.pickup_status ?? ''}
+                onChange={(value) => updateEditingItemField('pickup_status', value)}
+                options={statusOptions}
+                searchLabel="statuses"
+                placeholder="Add status"
               />
             </div>
           </CollapsibleSection>
@@ -1107,16 +1111,17 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
               >
                 Make readable
               </Button>
-              <span className="text-[11px] text-muted-foreground">Sets book and book_is_readable, and can create a book file.</span>
+              <span className="text-[11px] text-muted-foreground">Marks this item as a readable book and opens its text.</span>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs text-muted-foreground font-normal">Book File</Label>
-                <Input
-                  value={editingItem.book || ''}
-                  onChange={(e) => updateEditingItemField('book', e.target.value)}
+                <ReferenceField
+                  value={editingItem.book ?? ''}
+                  onChange={(value) => updateEditingItemField('book', value)}
+                  options={bookOptions}
+                  searchLabel="books"
                   placeholder="Choose a book"
-                  className="h-8"
                 />
               </div>
               <Label className="flex items-center gap-2 text-xs font-normal text-foreground mt-6">
@@ -1135,35 +1140,20 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Sound FX</Label>
-              <div className="flex items-center gap-1">
-                <Input
-                  value={editingItem.soundfx}
-                  onChange={(e) => updateEditingItemField('soundfx', e.target.value)}
-                  placeholder="sounds/item.ogg"
-                  className="h-8"
-                />
-                {soundOptions.length > 0 && (
-                  <ChoicePopover
-                    options={soundOptions}
-                    value={editingItem.soundfx ?? ''}
-                    searchLabel="sound"
-                    align="right"
-                    trigger={(open, toggle) => (
-                      <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Choose item sound" aria-expanded={open} onClick={toggle}>
-                        <Search className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                    onSelect={(value) => updateEditingItemField('soundfx', value)}
-                  />
-                )}
-              </div>
+              <ReferenceField
+                value={editingItem.soundfx ?? ''}
+                onChange={(value) => updateEditingItemField('soundfx', value)}
+                options={soundOptions}
+                searchLabel="item sounds"
+                placeholder="Choose a sound"
+              />
             </div>
             <div>
               <Label className="text-xs text-muted-foreground font-normal">Step FX (for armor)</Label>
               <Input
                 value={editingItem.stepfx}
                 onChange={(e) => updateEditingItemField('stepfx', e.target.value)}
-                placeholder="step_fx_id"
+                placeholder="Choose a footstep sound"
                 className="h-8"
               />
             </div>
@@ -1174,7 +1164,7 @@ const ItemEditDialog = (props: ItemEditDialogProps) => {
               aria-label="Loot Animation"
               value={editingItem.loot_animation ?? ''}
               onChange={(e) => updateEditingItemField('loot_animation', e.target.value)}
-              placeholder="Loot table, min, max"
+              placeholder="Animation, min, max"
               rows={2}
               className="min-h-[52px]"
             />

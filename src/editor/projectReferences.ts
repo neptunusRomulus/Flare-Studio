@@ -1,9 +1,15 @@
 import type { ChoiceOption } from '@/components/ui/choice-popover';
-import { classOptions, fileOptions, itemOptions, readStoryFlagOptions } from './npcPropertyValues';
+import { classOptions, fileOptions, itemOptions, readStoryFlagOptions, statOptions } from './npcPropertyValues';
 import { CLASSES_PATH } from './heroClasses';
-import { PRIMARY_STATS_PATH, parsePrimaryStats } from './statsTitles';
+import { CORE_STATS, DAMAGE_TYPES_PATH, HERO_STATS_PATH, PRIMARY_STATS_PATH, RESOURCE_STATS_PATH, parseDamageTypes, parseHeroStats, parsePrimaryStats, parseResourceStats } from './statsTitles';
+import { loadEngineFileWithFallback } from './engineFileFallback';
+import { parseItemQualities } from './itemQualities';
+import { parseClassesFile } from './heroClasses';
 
-export type ProjectReferenceKind = 'statuses' | 'items' | 'sounds' | 'portraits' | 'lootTables' | 'animations' | 'powers' | 'effects' | 'classes' | 'cutscenes' | 'mapLists' | 'images' | 'music' | 'primaryStats';
+export type ProjectReferenceKind =
+  | 'statuses' | 'items' | 'sounds' | 'portraits' | 'lootTables' | 'animations'
+  | 'powers' | 'effects' | 'classes' | 'cutscenes' | 'mapLists' | 'images' | 'music' | 'books'
+  | 'primaryStats' | 'itemTypes' | 'itemQualities' | 'equipFlags' | 'stats' | 'damageTypes' | 'resourceStats';
 
 export type ReferenceApi = {
   listItems?: (projectPath: string) => Promise<{
@@ -17,17 +23,19 @@ export type ReferenceApi = {
 };
 
 const ROOT = (projectPath: string) => projectPath.replace(/\\/g, '/').replace(/\/+$/, '');
-
 const absolute = (root: string, rel: string) => `${ROOT(root)}/${rel}`;
+
+function storedFlarePath(api: ReferenceApi): string | null {
+  try {
+    return api.getFlarePath ? api.getFlarePath() : localStorage.getItem('flarePath');
+  } catch {
+    return null;
+  }
+}
 
 /** Project and its required mod roots (project first, then dependencies). */
 async function assetRoots(api: ReferenceApi, projectPath: string): Promise<string[]> {
-  let flarePath: string | null = null;
-  try {
-    flarePath = api.getFlarePath ? api.getFlarePath() : localStorage.getItem('flarePath');
-  } catch {
-    flarePath = null;
-  }
+  const flarePath = storedFlarePath(api);
   if (api.listProjectAssetRoots) {
     try {
       const roots = await api.listProjectAssetRoots(projectPath, flarePath);
@@ -65,6 +73,25 @@ async function readFirst(api: ReferenceApi, roots: string[], rel: string): Promi
   return null;
 }
 
+/** Effective project/mod/default text for a base game data file (respects APPEND and required mods). */
+async function effectiveText(api: ReferenceApi, projectPath: string, relative: string): Promise<string> {
+  if (!api.readFile) return '';
+  try {
+    if (api.listProjectAssetRoots) {
+      await api.listProjectAssetRoots(projectPath, storedFlarePath(api)).catch(() => []);
+    }
+    const source = await loadEngineFileWithFallback({
+      projectPath,
+      relative,
+      flarePath: storedFlarePath(api),
+      fs: { readFile: (path) => api.readFile!(path) },
+    });
+    return source.text || '';
+  } catch {
+    return (await readFirst(api, [projectPath], relative)) || '';
+  }
+}
+
 const textFiles = (paths: string[]) => paths.filter((file) => /\.txt$/i.test(file));
 const imageFiles = (paths: string[]) => paths.filter((file) => /\.(png|jpe?g|webp)$/i.test(file));
 const soundFiles = (paths: string[]) => paths.filter((file) => /\.(ogg|wav|opus|flac)$/i.test(file));
@@ -86,6 +113,40 @@ function sectionIds(text: string, section: 'power' | 'effect'): string[] {
   return ids;
 }
 
+/** `[type]` / `[flag]` definitions with readable names and their engine id as hint. */
+function blockDefs(text: string, section: 'type' | 'flag'): ChoiceOption[] {
+  const out: ChoiceOption[] = [];
+  const seen = new Set<string>();
+  let currentSection = '';
+  let current: { id: string; name: string } | null = null;
+  const flush = () => {
+    if (!current || !current.id || seen.has(current.id)) return;
+    seen.add(current.id);
+    out.push({ value: current.id, label: current.name || current.id, hint: current.id });
+  };
+  for (const raw of (text || '').split(/\r?\n/)) {
+    const line = raw.replace(/^\uFEFF/, '').trim();
+    if (!line || line.startsWith('#')) continue;
+    const header = /^\[([^\]]+)\]$/.exec(line);
+    if (header) {
+      flush();
+      current = null;
+      currentSection = header[1].trim().toLowerCase();
+      if (currentSection === section) current = { id: '', name: '' };
+      continue;
+    }
+    if (!current || currentSection !== section) continue;
+    const eq = line.indexOf('=');
+    if (eq < 0) continue;
+    const key = line.slice(0, eq).trim().toLowerCase();
+    const value = line.slice(eq + 1).trim();
+    if (key === 'id') current.id = value;
+    else if (key === 'name') current.name = value;
+  }
+  flush();
+  return out.sort((a, b) => a.label.localeCompare(b.label));
+}
+
 async function loadPowers(api: ReferenceApi, roots: string[], section: 'power' | 'effect'): Promise<ChoiceOption[]> {
   if (!api.readFile) return [];
   const files = textFiles(await walkRoots(api, roots, 'powers'));
@@ -96,6 +157,12 @@ async function loadPowers(api: ReferenceApi, roots: string[], section: 'power' |
     for (const id of sectionIds(text, section)) ids.add(id);
   }
   return [...ids].sort((a, b) => a.localeCompare(b)).map((id) => ({ value: id, label: id }));
+}
+
+function mergeOptions(...groups: ChoiceOption[][]): ChoiceOption[] {
+  const map = new Map<string, ChoiceOption>();
+  for (const group of groups) for (const option of group) if (option.value && !map.has(option.value)) map.set(option.value, option);
+  return [...map.values()];
 }
 
 async function loadKind(kind: ProjectReferenceKind, projectPath: string, api: ReferenceApi): Promise<ChoiceOption[]> {
@@ -114,13 +181,43 @@ async function loadKind(kind: ProjectReferenceKind, projectPath: string, api: Re
   if (kind === 'mapLists') return fileOptions(textFiles(await walkRoots(api, roots, 'maps/random/lists')));
   if (kind === 'images') return fileOptions(imageFiles(await walkRoots(api, roots, 'images')));
   if (kind === 'music') return fileOptions(soundFiles(await walkRoots(api, roots, 'music')));
-  if (kind === 'classes') {
-    const text = (await readFirst(api, roots, CLASSES_PATH)) || '';
-    return classOptions(text);
-  }
+  if (kind === 'books') return fileOptions(textFiles(await walkRoots(api, roots, 'books')));
+  if (kind === 'classes') return classOptions((await effectiveText(api, projectPath, CLASSES_PATH)) || '');
   if (kind === 'primaryStats') {
-    const text = (await readFirst(api, roots, PRIMARY_STATS_PATH)) || '';
-    return parsePrimaryStats(text).map((stat) => ({ value: stat.id, label: stat.name || stat.id }));
+    return parsePrimaryStats((await effectiveText(api, projectPath, PRIMARY_STATS_PATH)) || '').map((stat) => ({ value: stat.id, label: stat.name || stat.id }));
+  }
+  if (kind === 'itemTypes') return blockDefs((await effectiveText(api, projectPath, 'items/types.txt')) || '', 'type');
+  if (kind === 'equipFlags') return blockDefs((await effectiveText(api, projectPath, 'engine/equip_flags.txt')) || '', 'flag');
+  if (kind === 'itemQualities') {
+    return parseItemQualities((await effectiveText(api, projectPath, 'items/qualities.txt')) || '')
+      .filter((quality) => quality.id)
+      .map((quality) => ({ value: quality.id, label: quality.name || quality.id, hint: quality.id }));
+  }
+  if (kind === 'stats') {
+    const heroText = (await effectiveText(api, projectPath, HERO_STATS_PATH)) || '';
+    const hero = parseHeroStats(heroText);
+    const resources = parseResourceStats((await effectiveText(api, projectPath, RESOURCE_STATS_PATH)) || '');
+    const resourceKeys = resources.flatMap((resource) => [
+      resource.stat_base, resource.stat_regen, resource.stat_steal, resource.stat_resist_steal,
+      resource.stat_heal, resource.stat_heal_percent,
+    ]).filter(Boolean).map((id) => ({ value: id, label: id, hint: 'resource' }));
+    const heroOptions = statOptions(heroText).map((option) => {
+      const core = CORE_STATS.find((stat) => stat.key === option.value);
+      const listed = [...Object.keys(hero.base), ...Object.keys(hero.perLevel)].includes(option.value);
+      return { value: option.value, label: core?.name || option.value, hint: core ? core.key : listed ? 'hero stat' : undefined };
+    });
+    return mergeOptions(heroOptions, resourceKeys).sort((a, b) => a.label.localeCompare(b.label));
+  }
+  if (kind === 'damageTypes') {
+    return parseDamageTypes((await effectiveText(api, projectPath, DAMAGE_TYPES_PATH)) || '')
+      .filter((type) => type.id)
+      .map((type) => ({ value: type.id, label: type.name || type.id, hint: type.id }));
+  }
+  if (kind === 'resourceStats') {
+    return parseResourceStats((await effectiveText(api, projectPath, RESOURCE_STATS_PATH)) || '')
+      .map((resource) => resource.stat_base)
+      .filter(Boolean)
+      .map((id) => ({ value: id, label: id, hint: 'resource' }));
   }
   return loadPowers(api, roots, kind === 'effects' ? 'effect' : 'power');
 }

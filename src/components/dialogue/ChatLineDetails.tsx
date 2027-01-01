@@ -56,7 +56,7 @@ const ChatLineDetails = ({
             id={`voice-${line.id}`}
             className="h-6 flex-1 px-1 text-xs"
             value={line.voice || ''}
-            placeholder="sound id"
+            placeholder="Choose a sound"
             onChange={(e) => onPatch({ voice: e.target.value || undefined })}
           />
           {sounds.length > 0 && (
@@ -80,7 +80,7 @@ const ChatLineDetails = ({
             id={`portrait-${line.id}`}
             className="h-6 flex-1 px-1 text-xs"
             value={line.portrait || ''}
-            placeholder="image path"
+            placeholder="Choose an image"
             onChange={(e) => onPatch({ portrait: e.target.value || undefined })}
           />
           {portraits.length > 0 && (

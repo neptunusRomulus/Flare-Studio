@@ -50,7 +50,7 @@ const SidebarBooksArea = ({ projectPath }: Props) => {
   return (
     <div className="flex flex-col gap-2 p-2">
       <div className="flex items-center justify-between">
-        <FieldHint hint="Books are books/*.txt files. Open one to edit every MenuBook key on the page: text, images, buttons, and open/close events."><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Books</div></FieldHint>
+        <FieldHint hint="Open a book to edit its pages: text, images, buttons, and open or close events."><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Books</div></FieldHint>
         <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => setCreating(true)}>
           <Plus className="w-3 h-3 mr-1" /> Book
         </Button>

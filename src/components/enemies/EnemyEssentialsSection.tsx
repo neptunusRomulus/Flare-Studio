@@ -164,7 +164,7 @@ const EnemyEssentialsSection = ({
             <Input
               value={animations}
               onChange={(e) => setAnimations(e.target.value)}
-              placeholder="animations/enemies/goblin.txt"
+              placeholder="Choose an animation"
               className={`${enemyInputCls} font-mono ${enemyRequiredControlCls}`}
             />
           </div>
@@ -271,7 +271,7 @@ const EnemyEssentialsSection = ({
           <Input
             value={powersList}
             onChange={(e) => setPowersList(e.target.value)}
-            placeholder="power=melee,fireball,100"
+            placeholder="Category, powers, chance"
             className={`${enemyInputCls} font-mono ${enemyRequiredControlCls}`}
           />
         )}
@@ -297,7 +297,7 @@ const EnemyEssentialsSection = ({
                 </SelectContent>
               </Select>
               <Input
-                placeholder="Power ID"
+                placeholder="Choose a power"
                 value={pow.id}
                 onChange={(e) => {
                   const next = [...powers];

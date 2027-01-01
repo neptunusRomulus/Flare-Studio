@@ -99,7 +99,7 @@ function MapValueField({
         aria-label={`Travels to another map value ${index + 1}`}
         width="path"
         className="h-7 text-xs"
-        placeholder="maps/cave.txt, 10, 12"
+        placeholder="Map, X, Y"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />

@@ -193,7 +193,7 @@ const WhenDoneRow = ({ completeStatus, onCompleteStatusChange, rewards = {}, onR
       {open === 'loot' && (
         <Panel onClose={() => setOpen(null)}>
           <div className="flex items-center gap-1">
-            <Input className="h-7 font-mono text-xs" value={rewards.reward_loot || ''} placeholder="loot/table.txt" onChange={(e) => onRewardsChange({ ...rewards, reward_loot: e.target.value })} />
+            <Input className="h-7 font-mono text-xs" value={rewards.reward_loot || ''} placeholder="Choose a loot table" onChange={(e) => onRewardsChange({ ...rewards, reward_loot: e.target.value })} />
             {lootTables.length > 0 && (
               <ChoicePopover
                 options={lootTables}

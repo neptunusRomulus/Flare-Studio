@@ -13,10 +13,14 @@ Feature detail split out of `AGENTS.md` (2026-11-22). Rules and invariants live 
 - [ ] The Items sidebar lists items as flat rows grouped under plain role headings (no collapsible
   accordions), matching the NPC/Enemy/Event list style; the header keeps `Types` and a local `Search...`
   input beside the icon-only `+`.
-- [x] Project references stay searchable: quest rewards pick loot tables and items, quest step status/class
-  chips pick project values, enemies pick power IDs, powers pick animation/sound files, items pick post
-  effects, crafting sounds, powers and sound FX, books pick header sounds plus block statuses, and cutscenes
-  pick header music plus scene images and sound effects. Enforced by `src/editor/projectReferences.test.ts`,
+- [x] Project references stay searchable and self-describing: shared `ReferenceField` / `ReferenceListField`
+  pickers show project labels and allow a custom value. Item editing picks item types, equipment flags,
+  classes, animations, statuses, books, powers, sounds and crafting sounds from the effective project and
+  required-mod files (`items/types.txt`, `engine/equip_flags.txt`, `engine/classes.txt`, `items/qualities.txt`,
+  `engine/stats.txt`). Quest rewards pick loot tables and items, quest step status/class chips pick project
+  values, enemies pick power IDs, powers pick animation/sound files, items pick post effects, crafting sounds,
+  powers and sound FX, books pick header sounds plus block statuses, and cutscenes pick header music plus scene
+  images and sound effects. Enforced by `src/editor/projectReferences.test.ts`,
   `src/components/QuestStepCards.test.tsx` and `src/components/WhenDoneRow.test.tsx`.
 
 ## Books

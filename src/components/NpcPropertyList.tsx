@@ -384,7 +384,7 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
             <Input
               className={`${inlineInput} min-w-[6rem] max-w-[12rem] text-left`}
               value={card.values.value}
-              placeholder="status"
+              placeholder="Choose a status"
               onChange={(e) => {
                 const key = card.polarity === 'have_not' ? 'requires_not_status' : 'requires_status';
                 applyPatch(patchListValue(key, card.index, e.target.value, editingObject.properties));
@@ -408,7 +408,7 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
             <Input
               className={`${inlineInput} min-w-[4rem] max-w-[8rem] text-left`}
               value={card.values.value}
-              placeholder="id"
+              placeholder="Choose an item"
               onChange={(e) => {
                 const key = card.polarity === 'have_not' ? 'requires_not_item' : 'requires_item';
                 const qty = card.values.qty;
@@ -448,7 +448,7 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
             <Input
               className={`${inlineInput} min-w-[5rem] max-w-[10rem] text-left`}
               value={card.values.value}
-              placeholder="class"
+              placeholder="Choose a class"
               onChange={(e) => {
                 const key = card.polarity === 'have_not' ? 'requires_not_class' : 'requires_class';
                 applyPatch(patchListValue(key, card.index, e.target.value, editingObject.properties));
@@ -499,7 +499,7 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
             <Input
               className={`${inlineInput} min-w-[8rem] max-w-[16rem] text-left`}
               value={card.values.file}
-              placeholder="sound.ogg"
+              placeholder="Choose a sound"
               onChange={(e) => applyPatch(patchListValue('vox_intro', card.index, e.target.value, editingObject.properties))}
             />
             {picker('voice', valueOptions.sounds, card.values.file, (value) => {
@@ -514,7 +514,7 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
             <Input
               className={`${inlineInput} min-w-[8rem] max-w-[16rem] text-left`}
               value={card.values.file}
-              placeholder="npcs/base/common.txt"
+              placeholder="Choose a shared NPC file"
               onChange={(e) => applyPatch(patchLineValue('npc_includes', card.index, e.target.value, editingObject.properties))}
             />
             {picker('shared NPC file', valueOptions.npcs, card.values.file, (value) => {
@@ -654,14 +654,14 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
             <Input
               className={`${inlineInput} min-w-[4rem] font-mono text-left`}
               value={card.values.id}
-              placeholder="id"
+              placeholder="Choose an item"
               onChange={(e) => updateEffect(card.index, 'id', e.target.value)}
             />
             {picker('effect', valueOptions.effects, card.values.id, (value) => updateEffect(card.index, 'id', value))}
             <Input
               className={`${inlineInput} min-w-[8rem] max-w-[14rem] font-mono text-left`}
               value={card.values.animation}
-              placeholder="animation"
+              placeholder="Choose an animation"
               onChange={(e) => updateEffect(card.index, 'animation', e.target.value)}
             />
             <Input
@@ -689,14 +689,14 @@ const NpcPropertyList = ({ editingObject, get, setProp, applyPatch, projectPath 
             <Input
               className={`${inlineInput} min-w-[6rem] max-w-[12rem] text-left`}
               value={card.values.requires_status}
-              placeholder="requires status"
+              placeholder="Choose a status"
               onChange={(e) => updateEffect(card.index, 'requires_status', e.target.value)}
             />
             {picker('required status', valueOptions.statuses, card.values.requires_status, (value) => updateEffect(card.index, 'requires_status', value))}
             <Input
               className={`${inlineInput} min-w-[6rem] max-w-[12rem] text-left`}
               value={card.values.requires_not_status}
-              placeholder="requires not status"
+              placeholder="Choose a status"
               onChange={(e) => updateEffect(card.index, 'requires_not_status', e.target.value)}
             />
             {picker('excluded status', valueOptions.statuses, card.values.requires_not_status, (value) => updateEffect(card.index, 'requires_not_status', value))}
